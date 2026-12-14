@@ -2,6 +2,4 @@ Mets ici les autres documents de travail sur le jeu (scenario, personnages, idee
 
 Le document de design complet est a la racine : SDF_Kingdom_Design_Document.md.
 Ses images de reference sont a la racine (carte, monstre, ref_*), dans biomes/ et dans monstre/.
-
-Pas encore ici : 7 images ref_ (Dunmere la nuit 1 et 2, la ligne du chateau, le chateau dans la foret,
-le chemin du chateau, le village de montagne, le gnome). Patrick doit dire d'ou elles viennent avant de les mettre en public.
+Il ne manque que l'image du Pic (biome 13), qui n'est pas encore faite.

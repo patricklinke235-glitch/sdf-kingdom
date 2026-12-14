@@ -97,7 +97,7 @@ __sdf.ev("player.pos.set(GCAMP.x,0,GCAMP.z+15); player.pos.y=hAt(player.pos.x,pl
 | `monstre/` | Les 11 images des parties du monstre du roi (sa 2e forme), pour fabriquer son modèle 3D |
 | `carte_patrick_2026-12-14.jpeg` | La carte de l'île dessinée par Patrick |
 | `monstre_patrick_2026-12-14.jpeg`, `monstre_fiche_gemini_2026-12-14.png` | Le dessin du monstre du roi par Patrick, et sa fiche de modèle faite avec Gemini |
-| `ref_*.png` | Les images de référence nommées dans le document (les îles flottantes, l'arène et les créatures de The Hollow Moon) |
+| `ref_*.png` | Les images de référence de Patrick nommées dans le document : Dunmere la nuit, le château, le village de montagne, le gnome, les îles flottantes, l'arène et les créatures de The Hollow Moon |
 | `Document_Maitre_SDF_Le_Jeu.md` | L'ancien document maître (12 et 13 déc.). Le document de design en est tiré et le remplace |
 | `SDF_Le_Jeu_Concept.md` | Les premiers concepts (v1 et v2) |
 | `JOURNAL_DU_JEU.md` | L'historique de tout ce qui a été décidé et bâti, jour par jour |
