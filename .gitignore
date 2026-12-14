@@ -1,0 +1,10 @@
+# Fichiers systeme
+desktop.ini
+Thumbs.db
+.DS_Store
+~$*
+*.tmp
+# Gros fichiers : ils vont dans les Releases GitHub, pas dans le depot
+*.zip
+*.blend
+*.blend1
