@@ -1,1 +1,10 @@
-Mets ici les documents de travail sur le jeu (scenario, personnages, idees, croquis).
+Mets ici les autres documents de travail sur le jeu (scenario, personnages, idees, croquis).
+
+Le document de design complet est a la racine : SDF_Kingdom_Design_Document.md.
+Ses images de reference sont dans biomes/ et monstre/.
+
+Fichiers que le document nomme mais qui ne sont pas encore ici :
+- carte_patrick_2026-12-14.jpeg (le dessin de la carte)
+- monstre_patrick_2026-12-14.jpeg et monstre_fiche_gemini_2026-12-14.png
+- monstre/prompts_gemini_parties.md
+- les images ref_*_2026-12-14.png (Dunmere la nuit, le chateau, les iles flottantes, le village de montagne, le gnome)

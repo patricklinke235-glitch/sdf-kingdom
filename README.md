@@ -6,6 +6,10 @@ La démo roule dans un navigateur web (Chrome ou Edge) et elle est faite avec [t
 
 ![Le ciel mauve](rendus/jeu_ciel_aurore.jpg)
 
+> **Commence ici : [`SDF_Kingdom_Design_Document.md`](SDF_Kingdom_Design_Document.md)** (14 décembre 2026). C'est le document de design complet de Patrick : les règles, la carte et les 12 biomes, chaque créature, chaque personnage, les armes, les vêtements, le combat, l'histoire et la direction artistique. **C'est la référence.** Sa section 00 dit comment travailler et dans quel ordre bâtir.
+>
+> La démo actuelle ne suit pas encore ce document partout. Par exemple, elle a encore la voiture (touche F), des îles flottantes au-dessus du Glimmerhollow et Ironroot Hold sur la falaise du nord-est. Le document décide autrement.
+
 ---
 
 ## Jouer (2 minutes)
@@ -88,7 +92,10 @@ __sdf.ev("player.pos.set(GCAMP.x,0,GCAMP.z+15); player.pos.y=hAt(player.pos.x,pl
 |---|---|
 | `kingdom/` | **La démo actuelle** (dark fantasy, Dunmere → SDF Kingdom) |
 | `kingdom/assets/` | Les modèles 3D allégés (humains, animations, maisons, monstres) et leurs textures |
-| `Document_Maitre_SDF_Le_Jeu.md` | **La référence** : l'histoire, les règles et toutes les décisions sur le jeu |
+| `SDF_Kingdom_Design_Document.md` | **La référence** : le document de design complet du jeu (14 déc.) |
+| `biomes/` | Les images d'ambiance des 11 premiers biomes (`images_gemini/`) et les textes qui ont servi à les faire (`prompts_biomes.md`) |
+| `monstre/` | Les 11 images des parties du monstre du roi (sa 2e forme), pour fabriquer son modèle 3D |
+| `Document_Maitre_SDF_Le_Jeu.md` | L'ancien document maître (12 et 13 déc.). Le document de design en est tiré et le remplace |
 | `SDF_Le_Jeu_Concept.md` | Les premiers concepts (v1 et v2) |
 | `JOURNAL_DU_JEU.md` | L'historique de tout ce qui a été décidé et bâti, jour par jour |
 | `documents/` | Les documents de travail de Patrick sur le jeu |
