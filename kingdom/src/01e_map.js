@@ -77,6 +77,13 @@ const MEGATREE={x:-790,z:-370,r:34,lean:[0,-1]};   // The Mega Tree, at the fore
 const CROOKBOUGH={x:-792,z:-700};                 // Crookbough Hut : a cabin in a twisted tree, in the heart of the forest (a named anchor : step 7)
 const PEDDLER_SPOTS=[[-700,-1080],[-900,-980],[-680,-820],[-930,-640],[-700,-520],[-900,-420]];   // the Peddler's caravan : a different corner each game day
 const RF_GLADES=[[-760,-1010,9],[-880,-860,8],[-720,-620,10],[-870,-520,9],[-660,-420,8]];   // the small mythic touches : a glowing pond in each glade
+// the Underground (7.14) : a cave under the mountains. 3 ways in from 3 holes round Glimmerhollow, each arriving near a village ; they all meet at The Great Borer
+const UG_HOLES={mine:null,crystal:{x:-531,z:40,ry:Math.PI/2},roots:{x:-531,z:-226,ry:Math.PI/2}};   // the mine way starts in your cave (04e : 'The way down') ; the other two in the Peak's cliff
+const UG_ARRIVE={mine:{x:-684,z:-8},crystal:{x:-800,z:112},roots:{x:-930,z:-96}};   // the rat galleries (top, Candlemoss), the crystal hall (middle, Drip End), the bottom (Grubhollow)
+const CANDLEMOSS={x:-700,z:-70,lake:16}, DRIP_END={x:-760,z:118}, GRUBHOLLOW={x:-930,z:-60};   // the 3 villages : named anchors (their people come later), Candlemoss round a black lake
+const UG_BORER={x:-840,z:10,r:26};                 // where the 3 paths meet : The Great Borer's hall
+const UG_PITS=[[-900,60,7],[-880,-40,6],[-945,10,6]];   // the black pits : bottomless (a fall sends you back up hurt)
+const DUNNA_CART={x:-736,z:128};                  // Old Dunna : an overturned mine cart at the end of an old gallery, behind a rockslide
 // the linen houses of the Moor and the Mire (9.5) : hidden, no marker
 const HARL_MILL={x:-80,z:-1160,dip:5};            // Widow Harl : a ruined mill in a misty hollow of the Moor, you hear her wheel before you see it
 const GRISK_HOUSE={x:-566,z:-1168};               // Grisk : a stilt shack in the tall reeds ; at night, green lanterns lead to it

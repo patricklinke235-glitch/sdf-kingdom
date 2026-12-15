@@ -72,3 +72,13 @@ function linenTick(dt,t){ const P=player.pos;
   const day=(st8().nightN||0)%PEDDLER_SPOTS.length; if(day!==PEDDLER.spot&&(PEDDLER.spot<0||dxz(P,PEDDLER.g.position)>120)) peddlerPlace(day); }   // a new corner each game day (never under your nose)
 { const _ul=updateLights; updateLights=function(dt,focus){ const r=_ul(dt,focus); if(GAME.state==='play'&&!GAME.hold) linenTick(dt,GAME.t); return r; }; }
 try{ peddlerPlace((st8().nightN||0)%PEDDLER_SPOTS.length); }catch(e){ console.error('[28] the Peddler could not set up',e); }
+
+// ---------- (the Underground, 7.14)
+// ---------- Old Dunna (9.5) : a blind old miner, a lantern helmet ; she knows a fabric by touch. An overturned mine cart behind a rockslide
+{ const P=DUNNA_CART, y=hAt(P.x,P.z), fr=new Frame(P.x,y,P.z,.5); fr.box(2.2,1.6,3.2,MC(0x3a3634),0,.9,0,1,0,0,1.9); fr.box(3,.15,3.6,MAT.plankD,0,.1,0,1);
+  for(let i=0;i<14;i++){ const a=RS(-1.2,1.2), r=RS(7,11); new Frame(P.x+Math.sin(a+.5)*r,hAt(P.x,P.z)-.3,P.z-Math.cos(a)*r*.6-6,0).geo(G('ugHeap',()=>jitter(new THREE.IcosahedronGeometry(1,1),.2)),MC(0x4a4038),0,.6,0,0,RS(0,3),0,RS(1.4,2.4),RS(1,2),RS(1.4,2.4),true); }   // the rockslide to go round
+  addSolid(P.x,P.z,2.2,3.2,.5,y+2); lightSrc(P.x+1.5,y+2,P.z+1,0xffc070,18,1.2);
+  const n=npc8('Old Dunna',{female:true,skin:0xc8b098,hair:0xd8d8d8,hairStyle:'long',top:'robe',topC:0x4a4038,bottom:'hose',botC:0x2a2420,age:2,dirt:2},P.x+2.4,P.z+1.6,-1);
+  n.talk.act=()=>say('Old Dunna',['<i>(She touches your sleeve.)</i> Cheap twill. You need better.','My bins are by the cart. Sacks, rat leather, old-world linen from the galleries. Dig.']);
+  binRow('dunna',P.x-1.2,P.z+4.6,.5,1.5); }
+

@@ -31,7 +31,11 @@ function landH(x,z,pass){
     m=Math.max(m,lerp(m,7,smooth((x-MIRE.x1+10)/8)));               // the bank at the end of the Moor road
     h=lerp(h,m,k); }
   if((k=boxK(x,z,RFOREST,16))>0) h=lerp(h,32+(n-.5)*22+(n2-.5)*3,k);   // the Random Forest : rolling woodland, higher up
-  if((k=boxK(x,z,UNDERGROUND,18))>0) h=lerp(h,24+(n-.5)*14+(n2-.5)*4,k);   // the Underground : a closed hollow
+  if((k=boxK(x,z,UNDERGROUND,18))>0){ const w=clamp((-684-x)/250,0,1); let m=28-18*w+(n-.5)*8+(n2-.5)*2;   // the Underground : a closed cave, going down from the mine (top) to the black pits
+    { const d=Math.hypot(x-UG_BORER.x,z-UG_BORER.z); if(d<UG_BORER.r+10) m=lerp(12,m,smooth((d-UG_BORER.r)/10)); }
+    { const d=Math.hypot(x-CANDLEMOSS.x,z-CANDLEMOSS.z); if(d<CANDLEMOSS.lake+6) m-=3*(1-smooth((d-CANDLEMOSS.lake*.7)/6)); }
+    for(const [px,pz,pr] of UG_PITS){ const d=Math.hypot(x-px,z-pz); if(d<pr+3) m=lerp(-40,m,smooth((d-pr)/3)); }
+    h=lerp(h,m,k); }
   if(pass) for(const P of BIOME_PASSES){ const [d,t]=segDT(x,z,P.a,P.b); if(d>P.w+10) continue;
     if(P._h0==null){ P._h0=P.h0??landH(P.a[0],P.a[1],false); P._h1=P.h1??landH(P.b[0],P.b[1],false); }
     const ph=lerp(P._h0,P._h1,smooth(t)), kk=1-smooth((d-P.w)/10); if(ph<h) h=lerp(h,ph,kk); }
