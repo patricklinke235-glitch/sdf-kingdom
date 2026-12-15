@@ -175,3 +175,38 @@ L'étape 5, « la couture et les armes » (sections 11, 12, 13, 14.1). Quand le 
 | E5-27 | **Les teintures** (11.6) | Depuis l'inventaire (I), n'importe où (pas seulement à la machine). 1 teinture = 1 pièce. « wash » enlève la couleur. Les sources des teintures viendront avec leur biome. Le hoodie garde son motif de tissu | `data/dyes_minerals.json` |
 | E5-28 | **Les minéraux** (12.6) | Vêtements : posés par toi depuis l'inventaire, sans mini-jeu de sertissage pour l'instant. Armes : posés par Varn (50 / 150 / 400 $ selon Brut / Taillé / Pur). On peut en retirer un : il casse. Seul l'Ember Crystal brut se trouve déjà (ta grotte) ; il sert aussi au manteau de Hobb | `data/dyes_minerals.json`, `16f_dyes_minerals.js` |
 | E5-29 | **Les outils de Dagny** (les noms sont DÉCIDÉ) | Iron Needle 40 $ : la bande verte +25 %. Bone Needle 60 $ : 0,15 s de plus pour chaque coin. Tailor's Shears 120 $ : ligne de coupe 10 px et +3 % de coupe | `data/shops.json` (`dagny.tools`), `data/machines.json` (`shears.tailor`) |
+## Étape 6 : choix en attente
+
+Le culte et la Garde (sections 4, 3.6, 5.3, 5.4, 20). Fichiers : `kingdom/src/17_cult.js`, `17b_guard.js`, `17c_sharters.js`, `kingdom/data/cult.json`, `kingdom/data/guard.json`. Chaque chiffre se change dans les JSON. Patrick, dis oui ou change :
+
+- **E6-1 · Les gardes dans le % de la ville.** 4.16 compte 40 gardes (340 habitants), mais 8.5 dit que les gardes ne rejoignent jamais. Avec eux, 99 % est impossible. Choix : on compte seulement les 300 civils (`guards_in_denominator: false`).
+- **E6-2 · Trust de Recruiter et Thief.** 4.4 dit 20 et 65, 4.5 met « recruter » à 50. Choix : le tableau 4.4.
+- **E6-3 · L'horloge.** Il n'y a pas encore d'horloge de 24 h. Le culte a sa petite horloge (1 heure = 30 s, le jour commence à 8 h) pour les jobs. La Garde et les Sharters utilisent la nuit du ciel (touche T). Quand la vraie horloge existe, on branche les deux dessus.
+- **E6-4 · La chance de vente.** La formule du doc donne plus de 100 % pour les riches. Choix : 100 % jusqu'à 0,8 × la valeur, 0 % à 1,3 (pauvres), 1,6 (moyens), 2,0 (riches), une ligne droite entre les deux, × 1,3 si la pièce lui plaît.
+- **E6-5 · Tobin.** 00.7 dit qu'il devient membre à la première vente, 4.2 veut une barre pleine. Choix : sa première vente remplit sa barre (s'il paie 30 $ ou moins).
+- **E6-6 · Guard et Gatherer** n'ont pas de trust minimum dans le doc. Choix : 0.
+- **E6-7 · Ce que le voleur ramène.** Pas de chiffre. Choix : 5 à 40 $ par nuit réussie.
+- **E6-8 · Les 34 passants visibles** ont chacun leur fiche pour toujours. Les 266 autres habitants existent seulement en chiffres (les vendeurs et recruteurs travaillent avec eux). Les prénoms se répètent (19 prénoms permis pour 300) : on ajoute la rue (« Edda of Mudlark Lane »). Des nouveaux prénoms ?
+- **E6-9 · Le menu P ne met pas le jeu en pause** (comme un Souls). La Garde peut te frapper pendant que tu lis.
+- **E6-10 · L'arrestation (mode Facile).** On perd les tissus et les pièces du sac. On garde ce qu'on porte, les pièces sacrées, les cadeaux, les bandages et l'argent. Le mode Difficile (10 % de l'argent) est dans le JSON, sans menu pour le choisir.
+- **E6-11 · On ne montre pas le % de vente.** On montre un mot : Eager, Unsure, Won't.
+- **E6-12 · Les chevaliers (4 étoiles) et Captain Bristol Berry (5 étoiles)** sont pour l'instant des gardes plus gros, avec plus de vie et des coups plus forts. Leurs vraies attaques (bouclier, charge, lance qui tourne) viendront plus tard. Pas encore de drones.
+- **E6-13 · Frapper un Sharter**, c'est de la légitime défense : pas d'étoile.
+- **E6-14 · Question : Recast Navigation ?** La poursuite contourne les murs toute seule (elle essaie 9 directions). Ça marche dans les rues, mais un garde peut rester coincé derrière une grande maison. Une vraie carte de chemins (Recast) serait mieux. Est-ce qu'on peut ajouter cette librairie ?
+- **E6-15 · À 1 étoile**, le garde te dit de t'arrêter. Si tu restes immobile, il te laisse partir (« Move along ») et l'étoile tombe. Si tu bouges, il frappe.
+- **E6-16 · Le pickpocket** se fait seulement de dos (l'action remplace « Talk to »). Une fois par jour par personne.
+- **E6-17 · La menace des Sharters** arrive la première fois que tu es dans le Low après ton premier membre. Le cadenas s'achète chez Gideon, le paiement de 50 $ se fait dans le menu P (onglet Sharters). Qui vient chercher l'argent, en vrai ?
+
+- **E6-18 · Le niveau du joueur.** Il n'existe pas encore. Pour les commandes (+1 % par niveau), on prend 100 XP du culte = 1 niveau, en attendant le vrai niveau.
+- **E6-19 · Un drone abattu** ne donne pas d'étoile (il ne voit personne te frapper). Il tombe après 2 coups de poing et laisse une « Drone Battery ». Les drones viennent à 2 étoiles (1 drone) et à 3 étoiles ou plus (2 drones). Tant qu'un drone te voit (25 m), l'étoile ne baisse pas.
+- **E6-20 · Le vol à l'étalage.** Une fois par jour par étal. Il donne un tissu commun (coton ou peau). Vu = +1 étoile.
+- **E6-21 · La porte arrière de Mother Agathe.** Seulement la nuit, une fois par nuit. Une fouille gratuite des bacs (mêmes chances qu'à 3 $). Vu = +1 étoile et la cloche d'alarme.
+- **E6-22 · Les commandes (4.13, proposé).** 30 % de chance par jour (+1 % par niveau, max 80 %). On a 3 jours. Ça paie 1,5 × la valeur et donne +25 Join. Une commande ratée enlève 10.
+- **E6-23 · Les jumps (4.6).** Ils se lancent dans le menu P, onglet Members, touche K. Ils demandent 2 membres à 80 de trust ou plus, la nuit. Si ça rate, un membre est arrêté 3 jours et tu prends +1 étoile.
+- **E6-24 · Les chapitres et la réunion** marchent dans le moteur (coûts, jours, effets). On les lance depuis la chapelle, donc à l'étape 7. Les grades se lisent sur la trust : Recruit, Faithful (25), Stitcher (50), Warden (75), Apostle (100).
+
+Limites connues de l'étape 6 :
+- Pas encore : les boutons des chapitres et de la réunion (avec la chapelle, étape 7), les animations de travail (vendre, recruter, voler), les races autres qu'humain, les vraies attaques des chevaliers et de Captain Berry. La Drone Battery n'a pas encore d'usage.
+- Un membre qui part garde sa tuque visible (on ne sait pas encore enlever un chapeau sur un passant).
+- Les pièces vendues ne s'affichent pas sur le passant (sauf la tuque de membre).
+- `kingdom/game.js` n'est pas dans les commits de l'étape 6 : faire `node build.js` après la fusion.

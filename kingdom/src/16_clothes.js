@@ -32,7 +32,7 @@ function makePiece(id,{q=1,logo=false,fab=null,sewn=true,starter=false,given=fal
     name:d.name,pat:lookOf(d),dye:null,sockets:[],sewn,starter,given,gear:!!CGEAR[id]}; }
 const pieceNo=p=>p.no?'SDF N°'+String(p.no).padStart(3,'0'):'';
 // 4.9 : value = rarity base x quality x 1.2 with the logo
-function pieceValue(p){ return Math.round(SEWQ.value_base_by_rarity[p.r]*(p.q||1)*(p.logo?SEWQ.logo_value_mult:1)); }
+// pieceValue(p) : la valeur d'une pièce (section 4.9) est dans 17_cult.js (mêmes nombres que machines.json).
 // a piece's own stats at its quality (10.8). Penalties stay fixed unless the data says otherwise (question E5 for Patrick)
 function pieceStats(p,qOver){ const d=pieceDef(p.id); if(!d) return {}; const q=qOver??(p.q||1), out={};
   for(const [k,v] of Object.entries(d.stats||{})) out[k]=(v<0&&!SEWQ.penalties_scale_with_quality)?v:v*q;

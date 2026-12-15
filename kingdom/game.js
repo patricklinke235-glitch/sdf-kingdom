@@ -5217,7 +5217,7 @@ function makePiece(id,{q=1,logo=false,fab=null,sewn=true,starter=false,given=fal
     name:d.name,pat:lookOf(d),dye:null,sockets:[],sewn,starter,given,gear:!!CGEAR[id]}; }
 const pieceNo=p=>p.no?'SDF N°'+String(p.no).padStart(3,'0'):'';
 // 4.9 : value = rarity base x quality x 1.2 with the logo
-function pieceValue(p){ return Math.round(SEWQ.value_base_by_rarity[p.r]*(p.q||1)*(p.logo?SEWQ.logo_value_mult:1)); }
+// pieceValue(p) : la valeur d'une pièce (section 4.9) est dans 17_cult.js (mêmes nombres que machines.json).
 // a piece's own stats at its quality (10.8). Penalties stay fixed unless the data says otherwise (question E5 for Patrick)
 function pieceStats(p,qOver){ const d=pieceDef(p.id); if(!d) return {}; const q=qOver??(p.q||1), out={};
   for(const [k,v] of Object.entries(d.stats||{})) out[k]=(v<0&&!SEWQ.penalties_scale_with_quality)?v:v*q;
@@ -5844,6 +5844,656 @@ S.sew.tools=S.sew.tools||{};
     if(!rows.length) rows.push({name:`${w.name} : ${o.stones.length}/${holes} holes`,r:0,sub:'Bring minerals : Ember Crystals from your cave, the rest from the Underground.',price:'',btn:'—',ok:false,act:()=>{}});
     return rows; }]);
   return T; }; }
+
+// ----- 17_cult.js
+// ===================== 17 CULT (build step 6) : the townspeople as people, selling, the Join and Trust bars, members (not followers),
+// jobs, the town %, the banners, the P menu. Design document section 4 and the renames of section 20. Numbers : data/cult.json.
+// Members never walk behind you (4.3 [DÉCIDÉ]) : they live where they live, and work where you send them.
+const CULT=await loadData('cult');
+const C6R=a=>a[Math.floor(Math.random()*a.length)], C6I=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const C6STATS=['sewing','selling','recruiting','cunning','brawn'];
+const C6CLS={low:'poor',square:'mid',high:'rich'}, C6WORD={poor:'The Low',mid:'Market Square',rich:'The High Street'};
+
+// ---------- the state : ids and numbers only (no THREE objects), so a save (18.6) can write it as it is
+S.cult={cit:[],stock:[],prices:{},flags:{},hour:CULT.clock.start_hour,hourT:0,day:0,xp:0,banners:0,padlock:false,paidWeek:-1};
+function c6MakeCit(id,district){ const R=CULT.stats_by_district[district], st={};
+  for(const k of C6STATS) st[k]=C6I(R[0],R[1]); st.selling+=CULT.stats_by_district.human_selling;
+  const talent=Math.random()<CULT.talent.chance; if(talent) st[C6R(C6STATS)]+=CULT.talent.bonus;
+  return {id,name:C6R(CULT.passerby_names),street:C6R(CULT.streets[district]),district,cls:C6CLS[district],race:'human',state:'unknown',join:0,trust:0,doubt:false,doubtDay:0,
+    job:null,arrestedUntil:-1,bailDue:false,stats:st,talent,spent:0,bought:[],banned:false,triesDay:-1,tries:0,askDay:-1}; }
+for(const [d,n] of Object.entries(CULT.town.population)) for(let i=0;i<n;i++) S.cult.cit.push(c6MakeCit(S.cult.cit.length,d));
+// Tobin (8.2, 15.4 scene 2) : the first member. He stands at the Low market (04d) ; his record is the first of the Low.
+const C6TOBIN=S.cult.cit[0]; Object.assign(C6TOBIN,{name:'Tobin',named:'tobin',street:'the Low market',talent:false});
+// the 34 people you can meet carry a record each, for good (E6-8 : no rebinding yet, so who you sold to is who you meet again)
+{ const next={low:1,square:0,high:0}, base={low:0,square:CULT.town.population.low,high:CULT.town.population.low+CULT.town.population.square};
+  for(const v of FOLK){ const d=v.cls==='poor'?'low':v.cls==='mid'?'square':'high'; const r=S.cult.cit[base[d]+next[d]++]; if(!r) continue; v.cid=r.id; r.actor=true; v.name=r.name; } }
+const c6Rec=v=>v&&v.cid!=null?S.cult.cit[v.cid]:null;
+const c6Actor=r=>r===C6TOBIN?null:FOLK.find(v=>v.cid===r.id);
+const c6Members=()=>S.cult.cit.filter(r=>r.state==='member');
+function c6Day(){ return S.cult.day; }
+function cultXP(n){ S.cult.xp+=n; }   // 4.10. No levels yet (a later step reads S.cult.xp)
+
+// ---------- pieces : value, what pleases whom (4.1, 4.9). Step 5 gives quality, logo and the clothes table ; until then q = 1 and logo = true
+function pieceInfo(p){ const P=(typeof BAL!=='undefined'&&BAL.pieces[p.id])||{}, R=RECIPES.find(x=>x.id===p.id)||{};
+  return {r:Math.max(0,Math.min(5,p.r|0)),q:p.q||1,logo:p.logo!==false,warm:(P.health||0)+(P.defense||0)+(P.cold_res||0),style:P.style||0,sacred:!!(R.forCreature||R.gift||p.forCreature||p.gift),perk:p.perk||null}; }
+function pieceValue(p){ const I=pieceInfo(p); return Math.max(1,Math.round(CULT.selling.rarity_base[I.r]*I.q*(I.logo?CULT.selling.logo_mult:1))); }
+function c6Likes(rec,p){ const I=pieceInfo(p), A=CULT.likes_avg_by_rarity, w=CULT.classes[rec.cls].wants;
+  const warm=I.warm>A.warm[I.r], style=I.style>A.style[I.r]; return w==='warm'?warm:w==='style'?style:warm||style; }
+// the chance he buys : 100 % up to 0.8 x the value, 0 % at the class limit, a straight line between (E6-4)
+function saleChance(rec,p,price,budget,mult=1){ if(price>budget) return 0; const S_=CULT.selling, T=CULT.classes[rec.cls].zero_ratio, ratio=price/pieceValue(p);
+  let c=ratio<=S_.full_ratio?1:Math.max(0,(T-ratio)/(T-S_.full_ratio)); if(c<1&&c6Likes(rec,p)) c*=S_.likes_mult; return Math.max(0,Math.min(1,c*mult)); }
+function c6HeroStyle(){ try{ return heroStats().style||0; }catch(e){ return 0; } }
+function joinGain(rec,p,style){ const J=CULT.join, I=pieceInfo(p);
+  return (J.base+J.per_rank*I.r)*(c6Likes(rec,p)?J.likes_mult:1)*(1+style/J.style_div)*I.q*(rec.talent?CULT.join.talent_mult:1); }
+function c6PriceBonus(){ return Object.values(S.worn||{}).some(p=>pieceInfo(p).r>=5)?CULT.selling.mythic_worn_price_bonus:0; }   // 4.15 : a Mythic piece worn, +15 %
+function c6Worn(p){ return S.wear===p||Object.values(S.worn||{}).includes(p); }
+function c6Sellable(p){ return p&&p.kind==='piece'&&!p.given&&!pieceInfo(p).sacred&&!c6Worn(p); }
+function c6Budget(rec){ const B=CULT.classes[rec.cls].budget; return C6I(B[0],B[1]); }
+
+// ---------- the town % (4.16) : human members / inhabitants, 99 % while the King lives
+function c6Pop(){ return Object.values(CULT.town.population).reduce((a,b)=>a+b,0)+(CULT.town.guards_in_denominator?CULT.town.guards:0); }
+function townPct(){ const pop=c6Pop();
+  const m=S.cult.cit.filter(r=>r.state==='member'&&r.race==='human').length; return Math.min(S.kingDead?100:CULT.town.lock_pct,m/pop*100); }
+function c6PctCheck(){ const pct=townPct();
+  for(const e of CULT.events.list) if(pct>=e.pct&&!S.cult.flags[e.key]){ S.cult.flags[e.key]=true; msg(`<small style="font-size:12px;letter-spacing:.3em;color:#ffcf7a">DUNMERE · ${e.pct} %</small><br>${e.line}`,4.5); }
+  c6Banners(pct); }
+
+// ---------- membership
+function c6Join(rec,amount){ if(rec.state==='member'||rec.banned) return;
+  if(rec.state==='unknown'){ rec.state='interested'; cultXP(CULT.xp.interested); }
+  rec.join=Math.min(100,rec.join+amount);
+  const cap=CULT.town.lock_pct; if(rec.join>=100&&!S.kingDead&&townPct()+100/c6Pop()>cap+1e-9){ rec.join=99; msg('Not while the King stands.',2.4); return; }   // 99 % lock : the bar stops at 99
+  if(rec.join>=100) c6BecomeMember(rec); }
+function c6BecomeMember(rec){ rec.state='member'; rec.join=100; rec.trust=0; cultXP(CULT.xp.member);
+  const v=c6Actor(rec); toast(2,`${rec.name} joined SDF`,'A member, not a follower. He stays where he lives, and wears the tuque.');
+  SFX.good(); const at=v?v.pos:rec===C6TOBIN&&DUNMERE.npcs.tobin?DUNMERE.npcs.tobin.g.position:player.pos; burst(at.clone().add(V3(0,1.9,0)),0xefe9df,40,4,1);
+  if(v){ v.joined=true; try{ const tq=newPiece('tuque',['flannel'],2,'Cult Tuque'); PIECE_NO--; buildHat(v.g.userData.hat,'tuque',null,tq,v.g.userData); dropImpostor(v.g); }catch(e){} }
+  if(S.followers.length<5) S.followers.push(v||{name:rec.name,joined:true,pos:at.clone()});   // the demo's square goal still counts the first five (they do not follow : v.follower stays false)
+  renderLife(); renderGoals(); c6PctCheck(); }
+function c6Leave(rec){ const v=c6Actor(rec); rec.state='interested'; rec.join=0; rec.trust=0; rec.job=null; rec.doubt=false; rec.left=true;
+  if(v){ v.joined=false; const i=S.followers.indexOf(v); if(i>=0) S.followers.splice(i,1); }
+  for(const o of S.cult.cit) if(o!==rec&&o.state==='interested'&&o.district===rec.district) o.join=Math.max(0,o.join-CULT.join.leave_loss_nearby);
+  msg(`${rec.name} left SDF. ${C6R(CULT.lines.leave)}`,3.2); renderLife(); c6PctCheck(); }
+// asking too much (4.5) : 50 % minus 5 % per 5 trust missing ; yes = -10 trust and Doubt ; again in Doubt = he leaves. At 100 he never doubts.
+function c6TooMuch(rec,need){ if(rec.trust>=100) return true; const T=CULT.trust, miss=Math.max(0,need-rec.trust);
+  if(rec.doubt){ c6Leave(rec); return false; }
+  const ok=Math.random()*100<T.too_much_base-T.too_much_per5*Math.ceil(miss/5);
+  if(ok){ rec.trust=Math.max(0,rec.trust-T.too_much_loss); rec.doubt=true; rec.doubtDay=c6Day(); msg(`${rec.name} : "${C6R(CULT.lines.doubt)}"  <i>(Doubt)</i>`,3); }
+  else msg(`${rec.name} won't. Not yet.`,2.2);
+  return ok; }
+function c6AskMoney(rec){ if(rec.state!=='member') return; if(rec.askDay===c6Day()){ msg(`${rec.name} already gave today.`,2); return; }
+  const T=CULT.trust; if(rec.trust<25&&!c6TooMuch(rec,25)) return;
+  const pct=T.donation_pct_at_25+(T.donation_pct_at_75-T.donation_pct_at_25)*Math.max(0,Math.min(1,(rec.trust-25)/50));
+  const n=Math.max(1,Math.round(c6Budget(rec)*pct/100)); rec.askDay=c6Day(); S.money+=n; c6Cash(); msg(`${rec.name} : "${C6R(CULT.lines.money_yes)}"  +${n} $`,2.6); }
+
+// ---------- a sale by hand (4.9). One budget per conversation ; three tries a day per person (no haggling forever)
+function c6Sell(rec,p,price){ const C=C6CARD; if(rec.triesDay!==c6Day()){ rec.triesDay=c6Day(); rec.tries=0; }
+  if(rec.tries>=3){ say(rec.name,['I said no. Come back tomorrow.']); return false; } rec.tries++;
+  if(C.budget==null) C.budget=c6Budget(rec);
+  const scripted=rec===C6TOBIN&&rec.state!=='member'&&price<=Math.max(C.budget,30);   // scene 2 : Tobin buys, and his first purchase fills his bar (E6-5)
+  if(!scripted&&Math.random()>=saleChance(rec,p,price,C.budget)){ const L=price>C.budget?CULT.lines.refuse_budget:CULT.lines['refuse_'+rec.cls]; say(rec.name,[C6R(L)]); return false; }
+  const got=Math.round(price*(1+c6PriceBonus())); S.money+=got; c6Cash(); cultXP(CULT.xp.sale_base+CULT.xp.sale_pct*price);
+  const i=S.pieces.indexOf(p); if(i>=0) S.pieces.splice(i,1); rec.bought.push(p.no); rec.spent+=price;
+  const gain=scripted?100:joinGain(rec,p,c6HeroStyle()); SFX.loot(); renderInv(); renderGoals();
+  say(rec.name,[C6R(CULT.lines.buy),`<i>+${got} $ · ${p.name}</i>`],()=>c6Join(rec,gain)); return true; }
+function c6Gift(rec,p){ const i=S.pieces.indexOf(p); if(i<0) return; S.pieces.splice(i,1); rec.bought.push(p.no); renderInv();
+  if(rec.state==='member'){ rec.trust=Math.min(100,rec.trust+CULT.trust.gift_by_rarity[pieceInfo(p).r]+(pieceInfo(p).perk?10:0)); say(rec.name,[C6R(CULT.lines.gift),`<i>Trust ${Math.round(rec.trust)}</i>`]); }
+  else say(rec.name,[C6R(CULT.lines.gift)],()=>c6Join(rec,joinGain(rec,p,c6HeroStyle())*CULT.join.gift_factor)); }
+function c6Cash(){ renderMoney(); const e=$('money'); if(e){ e.classList.remove('pulse'); void e.offsetWidth; e.classList.add('pulse'); } }
+
+// ---------- the look-at card (E on someone) and the sell list
+{ const st=document.createElement('style'); st.textContent=
+  '.c6p{position:fixed;padding:16px 20px;background:rgba(40,32,22,.94);border:2px dashed rgba(239,233,223,.35);outline:6px solid rgba(58,46,32,.95);color:#efe9df;font:15px Spectral,serif;pointer-events:none;display:none;z-index:30}'+
+  '.c6p.on{display:block}.c6p h2{margin:0 0 2px;font:900 22px "Times New Roman",serif;letter-spacing:.18em;transform:scaleY(1.35);transform-origin:left;color:#e8d8b0}.c6p .s{opacity:.7;font-style:italic;margin:6px 0 8px}'+
+  '.c6p .row{display:flex;justify-content:space-between;gap:16px}.c6p .k{display:inline-block;min-width:18px;padding:0 4px;border:1px solid rgba(239,233,223,.5);font:600 11px Cinzel,serif;text-align:center;margin-right:6px}'+
+  '.c6p .bar{height:8px;background:rgba(0,0,0,.45);border:1px solid rgba(239,233,223,.3);margin:4px 0 8px}.c6p .bar i{display:block;height:100%;background:#d8c090}.c6p .bar.t i{background:#8ab8e8}'+
+  '.c6p .sel{background:rgba(216,192,144,.18)}.c6p .dim{opacity:.45}.c6p table{border-collapse:collapse;width:100%}.c6p td{padding:2px 6px;font-size:14px}'+
+  '#c6card{right:24px;top:50%;transform:translateY(-50%);width:340px}#c6menu{left:50%;top:50%;transform:translate(-50%,-50%);width:min(860px,94vw);max-height:84vh;overflow:hidden}'+
+  '#c6menu .tabs span{margin-right:18px;font:700 13px Cinzel,serif;letter-spacing:.2em;opacity:.55}#c6menu .tabs span.on{opacity:1;color:#e8d8b0}'+
+  '#c6ov{position:fixed;transform:translate(-50%,-100%);pointer-events:none;display:none;text-align:center;font:600 12px Cinzel,serif;letter-spacing:.12em;color:#efe9df;text-shadow:0 1px 2px #000;z-index:5}'+
+  '#c6ov .bar{width:90px;height:6px;margin:3px auto 0;background:rgba(20,16,10,.7);border:1px dashed rgba(239,233,223,.45)}#c6ov .bar i{display:block;height:100%;background:#d8c090}#c6ov .bar.t i{background:#8ab8e8}'+
+  '#money.pulse{animation:c6pulse .6s}@keyframes c6pulse{0%{transform:scale(1)}30%{transform:scale(1.25);filter:brightness(1.6)}100%{transform:scale(1)}}';
+  document.head.appendChild(st);
+  for(const id of['c6card','c6menu']){ const d=document.createElement('div'); d.id=id; d.className='c6p'; document.body.appendChild(d); }
+  const o=document.createElement('div'); o.id='c6ov'; document.body.appendChild(o); }
+UI.cult=null;   // null, 'card', 'sell', 'gift', 'menu'
+let C6CARD={rec:null,sel:0,budget:null};
+const C6ICON={warm:'⛨',style:'★',either:'⛨ ★'};
+function c6StateWord(r){ return r.state==='member'?(r.doubt?'Member · <b style="color:#aaa">? Doubt</b>':'Member'):r.state==='interested'?'Interested':'Unknown'; }
+function c6Bar(r,cls=''){ const m=r.state==='member'; return `<div class="bar ${m?'t':''} ${cls}"><i style="width:${Math.round(m?r.trust:r.join)}%"></i></div>`; }
+function openCard(rec){ if(!rec) return; if(rec.banned){ say(rec.name,["Don't touch me. Guard!"]); return; }
+  if(rec.state==='unknown'){ rec.state='interested'; cultXP(CULT.xp.interested); }   // 4.2 [DÉCIDÉ] : a conversation is enough to make him Interested
+  C6CARD={rec,sel:0,budget:C6CARD.rec===rec?C6CARD.budget:null}; UI.cult='card'; c6Draw(); SFX.blip(); }
+function closeCult(){ UI.cult=null; $('c6card').classList.remove('on'); $('c6menu').classList.remove('on'); }
+function c6List(){ return S.pieces.filter(c6Sellable); }
+function c6Draw(){ const r=C6CARD.rec, el=$('c6card'); if(!r) return; el.classList.add('on');
+  let h=`<h2>${r.name}${r.talent?' <span style="color:#ffcf7a">★</span>':''}${r.doubt?' <span style="color:#aaa">?</span>':''}</h2><div class="s">${r.named?r.street:'of '+r.street} · ${C6WORD[r.cls]}</div>`;
+  h+=`<div class="row"><span>${c6StateWord(r)}</span><span title="what he wants">${C6ICON[CULT.classes[r.cls].wants]}</span></div>`;
+  h+=`<div class="row"><span style="opacity:.7">${r.state==='member'?'Trust':'Join'}</span><span>${Math.round(r.state==='member'?r.trust:r.join)} %</span></div>`+c6Bar(r);
+  h+=`<div class="s" style="margin:0 0 6px">Human · ${C6STATS.map(k=>`${k[0].toUpperCase()+k.slice(1,4)} ${r.stats[k]}`).join(' · ')}${r.job?` · <b>${CULT.jobs[r.job].name}</b>`:''}</div>`;
+  if(UI.cult==='card') h+=`<div><span class="k">1</span>Offer a piece</div><div><span class="k">2</span>Give a piece</div>`+(r.state==='member'?`<div><span class="k">3</span>Ask for money</div>`:`<div><span class="k">3</span>Talk</div>`)+`<div style="opacity:.6;margin-top:6px"><span class="k">Esc</span>Leave</div>`;
+  else { const L=c6List(); if(!L.length) h+='<div class="s">Nothing in your bag to sell. (Pieces you wear or sacred pieces stay with you.)</div>';
+    L.forEach((p,i)=>{ const v=pieceValue(p), pr=S.cult.prices[p.no]??v; h+=`<div class="row ${i===C6CARD.sel?'sel':''}"><span style="color:${RARITY[pieceInfo(p).r].c}">${p.name}</span><span>${UI.cult==='sell'?`${pr} $ <span style="opacity:.6">(value ${v})</span> · ${c6Hint(r,p,pr)}`:'gift'}</span></div>`; });
+    h+=`<div style="opacity:.6;margin-top:8px"><span class="k">↑↓</span>piece ${UI.cult==='sell'?'<span class="k">←→</span>price ':''}<span class="k">E</span>${UI.cult==='sell'?'offer':'give'} <span class="k">Esc</span>back</div>`; }
+  el.innerHTML=h; }
+// what you read on his face, not the raw % (E6-11)
+function c6Hint(r,p,price){ const ref=CULT.classes[r.cls].budget, c=saleChance(r,p,price,(ref[0]+ref[1])/2); return price>ref[1]?'<i>Won\'t</i>':c>.8?'<i>Eager</i>':c>.3?'<i>Unsure</i>':'<i>Won\'t</i>'; }
+pitch=function(v){ const r=c6Rec(v); if(r) openCard(r); };   // E on a townsperson : the card (replaces the demo's instant join)
+if(DUNMERE.npcs.tobin) DUNMERE.npcs.tobin.talk.act=()=>{ if(C6TOBIN.state==='unknown') say('Tobin',['Grey wool my whole life. How much?'],()=>openCard(C6TOBIN)); else openCard(C6TOBIN); };
+
+// ---------- the P menu (4.12) : Members, Stock, SDF, Sharters. The town % shows only here (16.9). The world does not pause (E6-9)
+let C6M={tab:0,sel:0};
+const C6TABS=['MEMBERS','STOCK','SDF','SHARTERS'];
+function c6StaffLimit(){ return CULT.staff.start_limit+CULT.staff.per_chapel_level*(S.chapelLevel||0); }
+const c6Staff=()=>c6Members().filter(r=>r.job);
+function c6JobBlock(rec,job){ const J=CULT.jobs[job]; if(!J) return 'no such job';
+  if(J.needs==='workshop'&&S.st.base==='cave') return 'no workshop in the cave (6.1)'; if(J.needs==='mount') return 'needs a mount (later step)'; if(J.needs==='biome_building') return 'needs a building in a biome (later step)'; return null; }
+function c6SetJob(rec,job){ if(!job){ rec.job=null; return; } const b=c6JobBlock(rec,job); if(b){ msg(`${CULT.jobs[job].name} : ${b}.`,2.4); return; }
+  if(!rec.job&&c6Staff().length>=c6StaffLimit()){ msg(`Staff ${c6Staff().length} / ${c6StaffLimit()}. The cave can't hold more.`,2.6); return; }
+  if(rec.trust<CULT.jobs[job].min_trust&&!c6TooMuch(rec,CULT.jobs[job].min_trust)) return;
+  if(rec.state!=='member') return; rec.job=job; const v=c6Actor(rec); if(v) c6SendToWork(v,rec); msg(`${rec.name} : "${C6R(CULT.lines.job_ok)}" · ${CULT.jobs[job].name}`,2.4); }
+function c6Rows(){ return S.cult.cit.filter(r=>r.state==='member'||(r.state==='interested'&&r.actor)).sort((a,b)=>(b.state==='member')-(a.state==='member')||b.trust-a.trust||b.join-a.join); }
+function c6Status(r){ return r.arrestedUntil>=c6Day()?`Arrested${r.bailDue?' · bail '+CULT.trust.bail+' $':''}`:r.job?'Working':'Idle'; }
+function c6MenuDraw(){ const el=$('c6menu'); el.classList.add('on'); const pct=townPct();
+  let h=`<h2>SDF</h2><div class="tabs" style="margin:10px 0 10px">${C6TABS.map((t,i)=>`<span class="${i===C6M.tab?'on':''}">${i+1} ${t}</span>`).join('')}</div>`;
+  if(C6M.tab===0){ const R=c6Rows(); C6M.sel=Math.max(0,Math.min(C6M.sel,R.length-1));
+    h+=`<div class="row"><span>Dunmere : <b>${pct.toFixed(1)} %</b> SDF</span><span>${c6Members().length} members · Staff ${c6Staff().length} / ${c6StaffLimit()} · day ${S.cult.day+1}, ${String(S.cult.hour).padStart(2,'0')} h</span></div>`;
+    if(!R.length) h+='<div class="s">Nobody yet. Talk to people (E), sell them a piece.</div>';
+    const top=Math.max(0,C6M.sel-9); h+='<table>'+R.slice(top,top+12).map((r,k)=>{ const i=top+k; return `<tr class="${i===C6M.sel?'sel':''} ${r.state==='member'?'':'dim'}"><td>${r.name}${r.talent?' ★':''}${r.doubt?' ?':''}</td><td>Human</td><td>${r.state==='member'?(r.job?CULT.jobs[r.job].name:'—'):'Interested'}</td><td style="width:120px">${c6Bar(r)}</td><td>${Math.round(r.state==='member'?r.trust:r.join)}</td><td>${r.state==='member'?c6Status(r):''}</td><td style="opacity:.7">${C6WORD[r.cls]}</td></tr>`; }).join('')+'</table>';
+    h+='<div style="opacity:.6;margin-top:10px"><span class="k">↑↓</span>member <span class="k">J</span>give a job <span class="k">C</span>call <span class="k">A</span>ask for money <span class="k">B</span>pay bail <span class="k">P</span>close</div>'; }
+  else if(C6M.tab===1){ const L=S.pieces.filter(c6Sellable).concat(S.cult.stock); C6M.sel=Math.max(0,Math.min(C6M.sel,L.length-1));
+    h+='<div class="s">Your sellers sell what is in the stock, at your prices. "Prices are yours to set." (4.9)</div>';
+    if(!L.length) h+='<div class="s">Nothing to put in the stock. Sew something.</div>';
+    h+=L.map((p,i)=>{ const v=pieceValue(p), pr=S.cult.prices[p.no]??v, inS=S.cult.stock.includes(p); return `<div class="row ${i===C6M.sel?'sel':''}"><span style="color:${RARITY[pieceInfo(p).r].c}">${p.name}</span><span>${pr} $ (value ${v}) · ${inS?'<b>IN STOCK</b>':'in your bag'}</span></div>`; }).join('');
+    h+='<div style="opacity:.6;margin-top:10px"><span class="k">↑↓</span>piece <span class="k">←→</span>price <span class="k">E</span>stock / bag</div>'; }
+  else if(C6M.tab===2) h+='<div class="s">SDF Fulfilled, the chapters and the meeting open with your chapel (4.7, 4.8 : a later step).</div>';
+  else h+=c6SharterTab();
+  el.innerHTML=h; }
+function c6SharterTab(){ return '<div class="s">The Sharters leave you alone, for now.</div>'; }   // 17c fills this
+function c6Call(rec){ const v=c6Actor(rec); if(!v){ msg(`${rec.name} stays at the Low market.`,2); return; }
+  const d=dxz(v.pos,player.pos); if(d>90){ const a=player.h+Math.PI+RS(-.6,.6); for(let k=0;k<8;k++){ const x=player.pos.x+Math.sin(a)*14, z=player.pos.z+Math.cos(a)*14; if(!solidAt(x,z,.6)){ v.pos.set(x,hAt(x,z),z); break; } } }
+  v.called=GAME.t+60; msg(`${rec.name} is coming.`,2); }
+const C6JOBS=['seller','recruiter','thief','guard','tailor','driver','gatherer'];
+function c6MenuKey(code){ const R=C6M.tab===0?c6Rows():S.pieces.filter(c6Sellable).concat(S.cult.stock);
+  if(/^Digit[1-4]$/.test(code)){ C6M.tab=+code.slice(5)-1; C6M.sel=0; }
+  else if(code==='ArrowUp') C6M.sel=Math.max(0,C6M.sel-1); else if(code==='ArrowDown') C6M.sel=Math.min(R.length-1,C6M.sel+1);
+  else if(C6M.tab===0&&R[C6M.sel]){ const r=R[C6M.sel]; if(r.state!=='member'){ if(code==='KeyC') c6Call(r); }
+    else if(code==='KeyJ'){ const i=r.job?C6JOBS.indexOf(r.job):-1; let nj=null; for(let k=i+1;k<C6JOBS.length;k++) if(!c6JobBlock(r,C6JOBS[k])){ nj=C6JOBS[k]; break; } if(nj) c6SetJob(r,nj); else { r.job=null; msg(`${r.name} : no job.`,1.6); } }
+    else if(code==='KeyC') c6Call(r); else if(code==='KeyA') c6AskMoney(r);
+    else if(code==='KeyB'&&r.bailDue){ if(S.money>=CULT.trust.bail){ S.money-=CULT.trust.bail; c6Cash(); r.bailDue=false; r.arrestedUntil=-1; msg(`Bail paid. ${r.name} is out.`,2.2); } else msg('Not enough money for the bail.',2); } }
+  else if(C6M.tab===1&&R[C6M.sel]){ const p=R[C6M.sel], v=pieceValue(p), pr=S.cult.prices[p.no]??v;
+    if(code==='ArrowLeft') S.cult.prices[p.no]=Math.max(1,Math.round(pr-Math.max(1,v*CULT.selling.price_step))); if(code==='ArrowRight') S.cult.prices[p.no]=Math.round(pr+Math.max(1,v*CULT.selling.price_step));
+    if(code==='KeyE'){ const i=S.cult.stock.indexOf(p); if(i>=0){ S.cult.stock.splice(i,1); S.pieces.push(p); } else { S.pieces.splice(S.pieces.indexOf(p),1); S.cult.stock.push(p); } renderInv(); } }
+  else if(C6M.tab===3) c6SharterKey(code);
+  c6MenuDraw(); }
+function c6SharterKey(code){}
+
+// ---------- keys : P opens the menu ; the card and lists take their keys while open
+{ const _ok=onKey; onKey=function(code,e){
+  if(GAME.state==='play'&&!UI.dlg&&!UI.sewOpen){
+    if(UI.cult==='menu'){ if(code==='KeyP'||code==='Escape'){ closeCult(); SFX.blip(); } else c6MenuKey(code); return; }
+    if(UI.cult==='card'){ const r=C6CARD.rec;       if(code==='Digit1'||code==='Digit2'){ UI.cult=code==='Digit1'?'sell':'gift'; C6CARD.sel=0; c6Draw(); return; }
+      if(code==='Digit3'){ closeCult(); if(r.state==='member') c6AskMoney(r); else say(r.name,[C6R(r.state==='interested'?CULT.lines.talk_interested:CULT.lines.talk_unknown),`<i>${C6ICON[CULT.classes[r.cls].wants]} ${CULT.classes[r.cls].wants==='warm'?'Warm, useful clothes.':CULT.classes[r.cls].wants==='style'?'Style.':'Warm or stylish, either.'}</i>`]); return; }
+      if(code==='Escape') closeCult(); return; }
+    if(UI.cult==='sell'||UI.cult==='gift'){ const r=C6CARD.rec, L=c6List(), p=L[C6CARD.sel];
+      if(code==='Escape'){ UI.cult='card'; c6Draw(); return; }
+      if(code==='ArrowUp') C6CARD.sel=Math.max(0,C6CARD.sel-1); if(code==='ArrowDown') C6CARD.sel=Math.min(L.length-1,C6CARD.sel+1);
+      if(p&&UI.cult==='sell'){ const v=pieceValue(p), pr=S.cult.prices[p.no]??v; if(code==='ArrowLeft') S.cult.prices[p.no]=Math.max(1,Math.round(pr-Math.max(1,v*CULT.selling.price_step))); if(code==='ArrowRight') S.cult.prices[p.no]=Math.round(pr+Math.max(1,v*CULT.selling.price_step)); }
+      if(p&&code==='KeyE'){ const mode=UI.cult; closeCult(); if(mode==='sell') c6Sell(r,p,S.cult.prices[p.no]??pieceValue(p)); else c6Gift(r,p); return; }
+      c6Draw(); return; }
+    if(code==='KeyP'&&!cam.cine){ UI.cult='menu'; C6M.sel=0; c6MenuDraw(); SFX.blip(); return; } }
+  return _ok(code,e); }; }
+{ const _hb=heroBusy; heroBusy=function(){ return !!UI.cult||_hb(); }; }
+
+// ---------- the HUD says members (section 20), never followers
+{ const _rl=renderLife; renderLife=function(){ _rl(); const f=$('fol'); if(f) f.textContent=`MEMBERS ${c6Members().length}`; }; }
+
+// ---------- the bar over the head of the person you look at (16.9 [DÉCIDÉ] : only when you look at him)
+const _c6v=V3(), _c6f=V3();
+function c6Looked(){ camera.getWorldDirection(_c6f); let best=null, bd=1e9;
+  const cand=FOLK.filter(v=>!v.dead&&v.cid!=null).map(v=>({p:v.pos,r:c6Rec(v)})); if(DUNMERE.npcs.tobin) cand.push({p:DUNMERE.npcs.tobin.g.position,r:C6TOBIN});
+  for(const c of cand){ const d=dxz(c.p,player.pos); if(d>7) continue; _c6v.copy(c.p).sub(camera.position).normalize(); if(_c6v.dot(_c6f)<.85) continue; if(d<bd){ bd=d; best=c; } } return best; }
+function c6Overhead(){ const el=$('c6ov'), L=GAME.state==='play'&&!UI.cult?c6Looked():null; if(!L||L.r.state==='unknown'){ el.style.display='none'; return; }
+  _c6v.copy(L.p); _c6v.y+=2.25; _c6v.project(camera); if(_c6v.z>1){ el.style.display='none'; return; }
+  el.style.display='block'; el.style.left=((_c6v.x+1)/2*innerWidth)+'px'; el.style.top=((1-_c6v.y)/2*innerHeight)+'px';
+  const r=L.r; el.innerHTML=`${r.name}${r.talent?' <span style="color:#ffcf7a">★</span>':''}${r.doubt?' <span style="color:#aaa">?</span>':''} <span style="opacity:.8">${r.state==='interested'?C6ICON[CULT.classes[r.cls].wants]:''}</span>`+`<div class="bar ${r.state==='member'?'t':''}"><i style="width:${Math.round(r.state==='member'?r.trust:r.join)}%"></i></div>`; }
+
+// ---------- members at work, visible where they work (4.3 [DÉCIDÉ]). They walk there ; far from the camera they are simply there
+function c6Work(rec){ const j=rec.job; if(!j||rec.arrestedUntil>=c6Day()) return null;
+  if(j==='seller') return V3(LOWMKT.x+RS(-4,4),0,LOWMKT.z+RS(-4,4)); if(j==='recruiter') return V3(PLAZA.x+RS(-8,8),0,PLAZA.z+RS(-8,8));
+  if(j==='guard'){ const p=caveAt(RS(-3,3),-5); return V3(p.x,0,p.z); } if(j==='thief') return C6NIGHT()?V3(RS(-40,30),0,RS(82,106)):null; return null; }
+function c6SendToWork(v,rec){ const w=c6Work(rec); if(!w) return; v.home=w; v.tgt=null; if(dxz(v.pos,camera.position)>90&&!solidAt(w.x,w.z,.5)) v.pos.set(w.x,hAt(w.x,w.z),w.z); }
+{ const _uf=updateFolk; updateFolk=function(v,dt,t){ if(v.dead) return; const r=c6Rec(v);
+  if(r&&v.called){ if(GAME.t>v.called){ v.called=0; v.home=v.home0||v.home; } else if(dxz(v.pos,player.pos)>2.5){ v.home0=v.home0||v.home.clone(); v.home=player.pos.clone(); v.tgt=player.pos.clone(); v.idle=0; } }
+  else if(r&&r.state==='member'&&(GAME.t%5<dt)){ v.home0=v.home0||v.home.clone(); const w=c6Work(r); if(w&&dxz(v.home,w)>14) c6SendToWork(v,r); else if(!w&&v.home!==v.home0&&!r.job) v.home=v.home0; }
+  return _uf(v,dt,t); }; }
+const C6NIGHT=()=>S.cult.hour>=22||S.cult.hour<4;
+
+// ---------- the cult's clock (E6-3) : 1 game hour = 30 s (3.1). It only drives the jobs ; the sky keeps its own dusk and night
+function c6Tick(dt){ if(GAME.state!=='play') return; c6Overhead();
+  S.cult.hourT+=dt; while(S.cult.hourT>=CULT.clock.hour_s){ S.cult.hourT-=CULT.clock.hour_s; S.cult.hour++; if(S.cult.hour>=24){ S.cult.hour=0; S.cult.day++; c6OnDay(); } c6OnHour(S.cult.hour); }
+  if(UI.cult==='menu'&&(C6M.drawT=(C6M.drawT||0)+dt)>1){ C6M.drawT=0; c6MenuDraw(); } }
+function c6OnDay(){ const d=c6Day();
+  for(const r of S.cult.cit){ if(r.doubt&&d-r.doubtDay>=CULT.trust.doubt_clear_days) r.doubt=false;
+    if(r.arrestedUntil>=0&&r.arrestedUntil<d){ if(r.bailDue){ r.trust=Math.max(0,r.trust-CULT.trust.bail_unpaid_loss); r.bailDue=false; msg(`${r.name} is out of the cells. Nobody paid his bail.`,3); } r.arrestedUntil=-1; } } }
+function c6OnHour(h){ const J=CULT.jobs;
+  for(const r of c6Staff()){ if(r.arrestedUntil>=c6Day()) continue; const fast=r.trust>=100?1.25:1;
+    if(r.job==='seller'&&h>=J.seller.day_from&&h<J.seller.day_to&&S.cult.stock.length&&Math.random()<fast){ const p=C6R(S.cult.stock), price=S.cult.prices[p.no]??pieceValue(p);
+      const pool=S.cult.cit.filter(o=>o.district===r.district&&o.state!=='member'&&!o.banned), c=C6R(pool); if(!c) continue;
+      const mult=CULT.selling.seller_penalty*(1+(r.stats.selling-20)/200);
+      if(Math.random()<saleChance(c,p,price,c6Budget(c),mult)){ S.cult.stock.splice(S.cult.stock.indexOf(p),1); S.money+=price; c6Cash(); c.bought.push(p.no); c.spent+=price; c6Join(c,joinGain(c,p,0));
+        msg(`${r.name} sold ${p.name} to ${c.name} : +${price} $`,2.8); } }
+    if(r.job==='recruiter'&&(h===10||h===16)){ const pool=S.cult.cit.filter(o=>o.state==='unknown'&&!o.banned), c=C6R(pool); if(c){ c.state='interested'; c.mark=c6Day()+1; cultXP(CULT.xp.interested); msg(`${r.name} found someone : ${c.name} of ${c.street} is Interested.`,2.6); } }
+    if(r.job==='thief'&&h===23){ const ok=Math.random()*100<J.thief.base+r.trust/J.thief.trust_div;
+      if(ok){ const n=C6I(J.thief.loot[0],J.thief.loot[1]); S.money+=n; c6Cash(); msg(`${r.name} came back from the night : +${n} $`,2.6); }
+      else { r.arrestedUntil=c6Day()+J.thief.arrest_days; r.bailDue=true; msg(`${r.name} was caught by the Guard. Bail : ${CULT.trust.bail} $ (P, Members, B).`,3.4); } } } }
+{ const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); c6Tick(dt); }; }
+
+// ---------- the 40 banners (4.16) : one grey banner turns SDF at each 2.5 %, from the Low up to the castle. The last one waits for the finale
+const C6BAN=[];
+{ const grey=new THREE.MeshLambertMaterial({map:bannerTex(false).map,alphaTest:.5,side:THREE.DoubleSide}), sdf=new THREE.MeshLambertMaterial({map:bannerTex(true).map,alphaTest:.5,side:THREE.DoubleSide});
+  const poleM=new THREE.MeshLambertMaterial({color:0x3a2e22}), poleG=new THREE.CylinderGeometry(.06,.08,4.6,6), flagG=new THREE.PlaneGeometry(.9,2.2);
+  const spots=[]; const add=(n,x0,x1,z0,z1)=>{ const L=[]; for(let i=0;i<n;i++) L.push(freeSpot(x0,x1,z0,z1)); L.sort((a,b)=>b[1]-a[1]); spots.push(...L); };
+  add(12,-45,45,78,108); add(12,-28,28,-8,64); add(11,-26,26,-118,-30);
+  for(const [x,z] of spots){ const y=hAt(x,z), pole=new THREE.Mesh(poleG,poleM); pole.position.set(x,y+2.3,z); scene.add(pole);
+    const f=new THREE.Mesh(flagG,grey); f.position.set(x+.47,y+3.4,z); f.rotation.y=RS(0,6.28); scene.add(f); C6BAN.push({m:f,grey,sdf}); }
+  if(POLE_FLAG) C6BAN.push({m:POLE_FLAG,grey:POLE_FLAG.material,sdf:null,flag:true});
+  for(const b of BANNERS) C6BAN.push({m:b,grey:b.material,sdf:null,castle:true}); }
+function c6Banners(pct){ const n=Math.min(C6BAN.length-1,Math.floor(pct/CULT.town.banner_step_pct+1e-9)); if(n===S.cult.banners) return; S.cult.banners=n;
+  C6BAN.forEach((b,i)=>{ const on=i<n; if(b.sdf){ b.m.material=on?b.sdf:b.grey; } else { b.m.material.map=bannerTex(on).map; b.m.material.needsUpdate=true; } }); }
+
+// ---------- test hook : ?cult-test checks the formulas of 4.2, 4.5, 4.9 (PASS / FAIL in the console)
+if(new URLSearchParams(location.search).has('cult-test')){ const T=(n,a,b)=>console.log((Math.abs(a-b)<.01?'PASS':'FAIL')+' cult '+n+' : '+a+' (want '+b+')');
+  const mid=c6MakeCit(-1,'square'); mid.talent=false; const poor=c6MakeCit(-2,'low'), rich=c6MakeCit(-3,'high');
+  const unc={kind:'piece',r:1,no:-1,name:'t'}, rare={kind:'piece',r:2,no:-2,name:'t',q:.8,logo:false}, com={kind:'piece',r:0,no:-3,name:'t'};
+  T('value uncommon',pieceValue(unc),30); T('value rare q.8 no logo',pieceValue(rare),160);
+  T('chance mid ratio 1',saleChance(mid,unc,30,999),.75); T('chance mid ratio .8',saleChance(mid,unc,24,999),1); T('chance mid ratio 1.6',saleChance(mid,unc,48,999),0); T('chance over budget',saleChance(mid,unc,30,20),0);
+  T('chance poor ratio 1',saleChance(poor,unc,30,999),.6); T('chance rich ratio 1',saleChance(rich,unc,30,999),.8333);
+  T('join common',joinGain(mid,com,0),4); }
+
+// ---------- probe : ?probe&cult runs a short scripted session (sell to Tobin, a job, a day of selling, the % events)
+if(new URLSearchParams(location.search).has('cultprobe')) setTimeout(()=>{ try{
+  const P=(...a)=>console.log('CULTPROBE',...a);
+  const pc=(r,n)=>{ const p=newPiece('tuque',['cotton'],r,n); p.id='probe'; S.pieces.push(p); return p; };
+  const a=pc(1,'Probe Tuque'); openCard(C6TOBIN); P('card open',UI.cult,C6TOBIN.state); closeCult();
+  C6CARD={rec:C6TOBIN,sel:0,budget:30}; c6Sell(C6TOBIN,a,20); while(UI.dlg) nextLine(); P('tobin',C6TOBIN.state,'money',S.money,'members',c6Members().length,'fol',$('fol').textContent);
+  c6SetJob(C6TOBIN,'seller'); P('job',C6TOBIN.job,'staff',c6Staff().length);
+  for(let i=0;i<4;i++){ const p=pc(1,'Stock '+i); S.cult.prices[p.no]=20; S.pieces.splice(S.pieces.indexOf(p),1); S.cult.stock.push(p); }
+  const m0=S.money; for(let h=0;h<16;h++) c6OnHour(8+h); P('after a day of selling : stock',S.cult.stock.length,'money +',S.money-m0);
+  c6AskMoney(C6TOBIN); P('ask at trust 0 -> trust',C6TOBIN.trust,'doubt',C6TOBIN.doubt,'state',C6TOBIN.state);
+  for(let i=0;i<16;i++){ const r=S.cult.cit[1+i]; r.join=99; c6Join(r,5); } P('pct',townPct().toFixed(2),'flags',JSON.stringify(S.cult.flags),'banners',S.cult.banners);
+  UI.cult='menu'; c6MenuDraw(); P('menu has %',$('c6menu').textContent.slice(0,80)); closeCult();
+}catch(e){ console.log('CULTPROBE FAIL',e.stack); } },3000);
+
+// ----- 17b_guard.js
+// ===================== 17b GUARD (build step 6) : heat stars, the King's Guard on patrol, who sees what, the chase, the arrest.
+// Design document 3.5, 3.6 [DÉCIDÉ : 0 to 5 stars, killing a civilian = the maximum], 3.7, 5.3, 7.4. Numbers : data/guard.json.
+// The chase steers around solids by itself : no pathfinding library (Recast needs Patrick's OK, E6-14).
+const GUARD=await loadData('guard'); const GH=GUARD.heat, GSI=GUARD.sight, GG=GUARD.guard;
+S.heat={stars:0,unseenT:0,lastPos:null,zone:'',closedDone:false,edictDone:false,seen:false};
+const G6R=a=>a[Math.floor(Math.random()*a.length)];
+const g6Night=()=>S.nightK>.55;   // the sky's night (E6-3) : the same edge the Blackwood uses
+
+// ---------- the guards : grey plate, closed helm, a shock lance (7.4). Patrollers + a pool the dispatch sends in
+const ROYALS=[];
+function g6Make(kind){ const cap=kind==='captain', kn=kind==='knight';
+  const g=makeFolk({skin:pickS(SKINS),hair:cap?0x9a968e:0x2a1d14,female:cap,hairStyle:cap?'short':'short',top:'armor',topC:cap?0x8a8478:0x6e6e72,tabard:cap?0x2e2e36:0x5e5e64,bottom:'armor',feet:'armor',hat:cap?null:'helm',hatC:0x6e6e72,build:'big',hgt:kn?1.14:1});
+  compactRig(g); scene.add(g); g.visible=false; g.traverse(m=>{ if(m.isMesh) m.castShadow=true; });
+  const lance=new THREE.Group(), shaft=new THREE.Mesh(new THREE.CylinderGeometry(.03,.035,2.5,6),new THREE.MeshLambertMaterial({color:0x3a3a40}));
+  const tip=new THREE.Mesh(new THREE.ConeGeometry(.06,.32,6),new THREE.MeshLambertMaterial({color:0x9ad8ff,emissive:0x5ab8ff,emissiveIntensity:1.4})); tip.position.y=1.4; lance.add(shaft,tip);
+  if(kn){ shaft.scale.set(1.6,.6,1.6); tip.scale.set(2.2,2.6,.5); tip.material=new THREE.MeshLambertMaterial({color:0xb8b8c0}); }   // the knight's greatsword, roughly
+  try{ inHand({g},lance); }catch(e){}
+  const hp=kn?GUARD.knight.hp:cap?GUARD.captain.hp:GG.hp;
+  const c={g,kind,pos:V3(),h:0,speed:0,hp,max:hp,state:'off',route:null,wp:0,slot:0,t:0,active:false,chasing:false,dead:false,hitOnce:false,warned:false,stillT:0,stuck:0,side:1,cd:0,alt:0};
+  ROYALS.push(c); return c; }
+const G6PATROL=[], G6POOL=[];
+{ const P=GUARD.patrols, need=Math.max(...[P.day,P.night].map(L=>L.reduce((a,g)=>a+g.n,0)));
+  for(let i=0;i<need;i++) G6PATROL.push(g6Make('guard'));
+  for(let i=0;i<P.dispatch_pool;i++) G6POOL.push(g6Make(i<2?'knight':'guard'));
+  G6POOL.push(g6Make('captain')); }
+{ const _la=lookActors; lookActors=function(all){ const a=_la(all); for(const c of ROYALS) a.push(c.g); return a; }; }
+function g6Place(c,x,z){ c.pos.set(x,hAt(x,z),z); c.g.position.copy(c.pos); }
+// day : 2 + 2 ; night : 4 on the High Street + 2 in the Low (7.4)
+let G6SHIFT=null;
+function g6Shift(){ const night=g6Night(); if(G6SHIFT===night) return; G6SHIFT=night; const groups=GUARD.patrols[night?'night':'day']; let k=0;
+  for(const c of G6PATROL){ c.route=null; if(!c.chasing){ c.active=false; c.g.visible=false; } }
+  for(const gr of groups) for(let i=0;i<gr.n;i++){ const c=G6PATROL[k++]; if(!c) break; c.route=gr.route; c.slot=i; c.wp=0; if(!c.chasing){ c.active=true; c.state='patrol'; const [x,z]=gr.route[0]; g6Place(c,x+i*1.3,z+i*.8); } } }
+
+// ---------- who sees : a guard's cone and range (30 m by day, 15 m at night), a civilian 12 m around, both need a clear line
+function g6Los(a,b){ const dx=b.x-a.x, dz=b.z-a.z, L=Math.hypot(dx,dz), n=Math.ceil(L/1.5); for(let i=1;i<n;i++){ const k=i/n; if(insideSolid(a.x+dx*k,Math.max(a.y,b.y)+1.4,a.z+dz*k)) return false; } return true; }
+function g6Sees(c){ if(!c.active||c.dead||player.dead) return false; const dx=player.pos.x-c.pos.x, dz=player.pos.z-c.pos.z, d=Math.hypot(dx,dz);
+  if(c.chasing){ if(d>GSI.chaser_m) return false; }
+  else { const R=g6Night()?GSI.guard_night_m:GSI.guard_day_m; if(d>R) return false; if(d>2&&(dx*Math.sin(c.h)+dz*Math.cos(c.h))/d<Math.cos(GSI.guard_cone_deg/2*Math.PI/180)) return false; }
+  return g6Los(c.pos,player.pos); }
+function g6CivSees(){ for(const v of FOLK){ if(v.dead) continue; const r=typeof c6Rec==='function'?c6Rec(v):null; if(r&&r.state==='member') continue;   // members look away
+  if(dxz(v.pos,player.pos)<GSI.civilian_m&&g6Los(v.pos,player.pos)) return v; } return null; }
+
+// ---------- stars
+{ const hw=$('hpbar'); if(hw){ const d=document.createElement('div'); d.id='heat'; d.innerHTML='<span>★</span><span>★</span><span>★</span><span>★</span><span>★</span><i></i>'; hw.after(d); }
+  const st=document.createElement('style'); st.textContent='#heat{display:none;margin:5px 0 2px;font:700 17px Cinzel,serif;letter-spacing:4px;color:rgba(239,233,223,.18);position:relative}#heat.on{display:block}#heat span.f{color:#e8d8b0;text-shadow:0 0 6px rgba(255,220,150,.5)}'+
+    '#heat.seen span.f{color:#ffcf7a;animation:g6p .5s infinite alternate}@keyframes g6p{to{color:#fff}}#heat i{position:absolute;left:0;bottom:-3px;height:2px;background:#8ab8e8;width:0}';
+  document.head.appendChild(st); }
+function renderHeat(){ const e=$('heat'); if(!e) return; e.classList.toggle('on',S.heat.stars>0); e.classList.toggle('seen',S.heat.seen);
+  e.querySelectorAll('span').forEach((s,i)=>s.classList.toggle('f',i<S.heat.stars)); e.querySelector('i').style.width=S.heat.seen?'0':(100-S.heat.unseenT/GH.decay_unseen_s*100)+'%'; }
+function g6Whistle(){ try{ beep(2300,.14,'sine',.05,0,1); beep(1900,.2,'sine',.05,.16,1); }catch(e){} }   // 17.2 : the stars sound is a whistle
+function heatAdd(n,max){ const was=S.heat.stars; S.heat.stars=max?GH.max_stars:Math.min(GH.max_stars,S.heat.stars+n); S.heat.unseenT=0; S.heat.lastPos=player.pos.clone();
+  if(S.heat.stars>was){ g6Whistle(); if(was===0) msg(`<b style="color:#ffcf7a">${G6R(GUARD.barks.notice)}</b>`,2.2); }
+  renderHeat(); g6Dispatch(); }
+function heatSet(n){ S.heat.stars=Math.max(0,Math.min(GH.max_stars,n)); S.heat.unseenT=0; if(!S.heat.stars) for(const c of ROYALS) if(c.chasing){ c.chasing=false; c.state='search'; c.t=2; } renderHeat(); }
+// an illegal act : it counts only if somebody sees it (3.6), except killing a civilian [DÉCIDÉ : always the maximum]
+function crime(kind){ const g=GH.gains[kind]||1, watcher=ROYALS.find(g6Sees), civ=watcher?null:g6CivSees();
+  if(kind==='kill_civilian'||kind==='kill_guard'){ heatAdd(0,true); return true; }
+  if(!watcher&&!civ) return false;
+  if(watcher){ watcher.chasing=true; watcher.state=S.heat.stars+g>1?'chase':'warn'; }
+  heatAdd(g); return true; }
+
+// ---------- dispatch : who runs after you, by stars (3.6)
+function g6Dispatch(){ const want=GH.chasers_by_stars[S.heat.stars]||0; let n=ROYALS.filter(c=>c.chasing&&!c.dead).length; if(n>=want) return;
+  const free=G6PATROL.filter(c=>c.active&&!c.chasing&&!c.dead).sort((a,b)=>dxz(a.pos,player.pos)-dxz(b.pos,player.pos));
+  for(const c of free){ if(n>=want) break; if(dxz(c.pos,player.pos)>90) continue; c.chasing=true; c.state=S.heat.stars>1?'chase':'warn'; n++; }
+  const pool=G6POOL.filter(c=>!c.active&&!c.dead&&(c.kind==='guard'||c.kind==='knight'&&S.heat.stars>=GH.knights_from||c.kind==='captain'&&S.heat.stars>=GH.captain_at));
+  pool.sort((a,b)=>(b.kind==='captain')-(a.kind==='captain')||(b.kind==='knight')-(a.kind==='knight'));
+  for(const c of pool){ if(n>=want&&c.kind!=='captain') break; const a=player.h+Math.PI+RS(-1.2,1.2);   // they come from behind you, out of the camera
+    for(let k=0;k<10;k++){ const r=RS(32,44), x=player.pos.x+Math.sin(a+k*.4)*r, z=player.pos.z+Math.cos(a+k*.4)*r; if(hAt(x,z)>.5&&!solidAt(x,z,.6)){ g6Place(c,x,z); c.active=true; c.g.visible=true; c.chasing=true; c.state='chase'; c.hp=c.max; n++;
+      if(c.kind==='captain') msg(`<b style="color:#ffcf7a">${GUARD.captain.name}</b> is here.`,3); break; } } } }
+
+// ---------- one guard, every frame
+const G6ANG=[0,.6,-.6,1.2,-1.2,1.9,-1.9,2.6,-2.6];
+function g6Steer(c,tx,tz,sp,dt){ const dx=tx-c.pos.x, dz=tz-c.pos.z, d=Math.hypot(dx,dz); if(d<.05) return d; const base=Math.atan2(dx,dz);
+  let h=base; for(const o of G6ANG){ const a=base+o*c.side, px=c.pos.x+Math.sin(a)*1.3, pz=c.pos.z+Math.cos(a)*1.3; if(!solidAt(px,pz,.45)&&hAt(px,pz)>-.2){ h=a; break; } }
+  c.h+=angDiff(h,c.h)*Math.min(1,dt*8); const ox=c.pos.x, oz=c.pos.z, st=Math.min(sp*dt,d);
+  c.pos.x+=Math.sin(c.h)*st; c.pos.z+=Math.cos(c.h)*st; collide(c.pos,.45);
+  if(Math.hypot(c.pos.x-ox,c.pos.z-oz)<st*.3){ c.stuck+=dt; if(c.stuck>.7){ c.side=-c.side; c.stuck=0; } } else c.stuck=0;
+  c.speed=sp; return d; }
+function g6Run(c){ const k=c.kind==='knight'?GUARD.knight.speed_mult:c.kind==='captain'?GUARD.captain.speed_mult:1; return MV.run_mps*GG.run_pct_of_hero/100*k; }
+function g6Hit(c){ const shock=S.heat.stars>=GG.shock_from_stars&&(c.alt++%2===1)&&c.kind!=='knight';
+  const n=c.kind==='knight'?GUARD.knight.sword:c.kind==='captain'?(shock?GUARD.captain.shock:GUARD.captain.lance):shock?GG.shock:GG.lance;
+  c.pos.x+=Math.sin(c.h)*.25; c.pos.z+=Math.cos(c.h)*.25; SFX.punch();
+  if(dxz(c.pos,player.pos)<GG.reach_m+.4&&hurtPlayer(n,c.pos)){ player.byGuard=GAME.t; if(shock){ try{ addEffect('shock',{s:GG.shock_s}); }catch(e){} } } }
+function g6Update(c,dt,t){ if(!c.active) return; if(c.dead){ c.t-=dt; if(c.t<=0){ humRevive(c.g); c.dead=false; c.hp=c.max; c.active=false; c.g.visible=false; c.chasing=false; G6SHIFT=null; } return; }
+  const camD=dxz(c.pos,camera.position); c.speed=0;
+  if(c.state==='patrol'&&c.route){ if(camD>160){ c.g.visible=false; return; } const P=c.route, [wx,wz]=P[c.wp], ox=(c.slot%2?1:-1)*.9*Math.ceil(c.slot/2), oz=-1.4*Math.floor(c.slot/2);
+    if(g6Steer(c,wx+ox,wz+oz,GG.walk_mps,dt)<1.4) c.wp=(c.wp+1)%P.length;
+    if(S.heat.stars>0&&g6Sees(c)){ c.chasing=true; c.state='chase'; } }
+  else if(c.state==='warn'){ const d=dxz(c.pos,player.pos);   // 1 star : one guard asks you to stop, then hits (3.6)
+    if(d>3) g6Steer(c,player.pos.x,player.pos.z,GG.walk_mps*1.6,dt); else { if(!c.warned){ c.warned=true; c.t=GG.warn_s; c.stillT=0; say('Royal Guard',[G6R(GUARD.barks.warn)]); }
+      c.h+=angDiff(Math.atan2(player.pos.x-c.pos.x,player.pos.z-c.pos.z),c.h)*Math.min(1,dt*6); }
+    if(c.warned&&!UI.dlg){ c.t-=dt; if(Math.hypot(player.vx||0,player.vz||0)<GG.warn_still_mps) c.stillT+=dt;
+      if(c.t<=0){ if(c.stillT>=GG.warn_s*.8){ msg(G6R(GUARD.barks.let_go),2.6); c.warned=false; heatSet(0); } else { c.state='chase'; c.warned=false; } } } }
+  else if(c.state==='chase'){ const sees=g6Sees(c), tgt=sees?player.pos:S.heat.lastPos||player.pos; if(sees) S.heat.lastPos=player.pos.clone();
+    const d=g6Steer(c,tgt.x,tgt.z,g6Run(c),dt);
+    if(sees&&dxz(c.pos,player.pos)<GG.reach_m&&!player.dead){ c.state='wind'; c.t=GG.wind_s*(c.kind==='knight'?1.5:1); }
+    else if(!sees&&d<2){ c.state='search'; c.t=GG.search_s; } }
+  else if(c.state==='wind'){ c.t-=dt; c.h+=angDiff(Math.atan2(player.pos.x-c.pos.x,player.pos.z-c.pos.z),c.h)*Math.min(1,dt*8); if(c.t<=0){ g6Hit(c); c.state='recover'; c.t=GG.recover_s; } }
+  else if(c.state==='recover'){ c.t-=dt; if(c.t<=0) c.state=S.heat.stars?'chase':'search'; }
+  else if(c.state==='search'){ c.t-=dt; c.h+=dt*1.4; if(S.heat.stars&&g6Sees(c)){ c.chasing=true; c.state='chase'; } else if(c.t<=0){ c.chasing=false; c.state='return'; } }
+  else if(c.state==='return'){ if(G6POOL.includes(c)){ if(camD>50||!S.heat.stars){ c.active=false; c.g.visible=false; c.state='off'; } else g6Steer(c,c.pos.x+1,c.pos.z,GG.walk_mps,dt); }
+    else if(c.route){ const [x,z]=c.route[c.wp]; if(g6Steer(c,x,z,GG.walk_mps,dt)<2) c.state='patrol'; } else { c.active=false; c.g.visible=false; } }
+  if(dxz(c.pos,c.route?V3(c.route[0][0],0,c.route[0][1]):c.pos)>GG.leash_m&&!S.heat.stars){ c.state='return'; }
+  c.pos.y=hAt(c.pos.x,c.pos.z); c.g.position.copy(c.pos); c.g.rotation.y=c.h; c.g.visible=camD<110;
+  if(c.g.visible){ farFolk(c.g,camD); animFolk(c.g,c.speed,dt,t); } }
+
+// ---------- every frame : guards, star decay, closed zones, the Rag Edict
+function g6Tick(dt){ if(GAME.state!=='play') return; g6Shift(); const t=GAME.t;
+  for(const c of ROYALS) g6Update(c,dt,t);
+  const H=S.heat; H.seen=H.stars>0&&ROYALS.some(c=>c.chasing&&g6Sees(c));
+  if(H.stars>0){ if(H.seen) H.unseenT=0; else { H.unseenT+=dt; if(H.unseenT>=GH.decay_unseen_s){ H.stars--; H.unseenT=0; if(!H.stars){ heatSet(0); msg('The Guard lost you.',2.2); } } }
+    if(!H.seen&&inCave(player.pos.x,player.pos.z)){ heatSet(0); msg('Home. Nobody saw you come in.',2.4); }   // entering one of your buildings unseen : 0 stars (3.6)
+    if((H.dispT=(H.dispT||0)+dt)>2){ H.dispT=0; g6Dispatch(); } }
+  // closed zone (the High Street at night) and the Rag Edict (SDF on the High Street from 50 %) : once per passage, if someone sees
+  const z=zoneName(player.pos); if(z!==H.zone){ H.zone=z; H.closedDone=false; H.edictDone=false; if(z==='THE HIGH STREET'&&g6Night()) msg(GUARD.barks.closed,2.4); }
+  if(z==='THE HIGH STREET'){ if(g6Night()&&!H.closedDone&&crime('closed_zone')) H.closedDone=true;
+    const sdf=S.wear||Object.keys(S.worn||{}).length; if(S.cult&&S.cult.flags.ragEdict&&sdf&&!H.edictDone&&crime('edict_logo')){ H.edictDone=true; msg(GUARD.barks.edict,2.6); } }
+  if((H.uiT=(H.uiT||0)+dt)>.25){ H.uiT=0; renderHeat(); } }
+{ const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); g6Tick(dt); }; }
+
+// ---------- fists on people : civilians, guards (and the Sharters, 17c, through G6HIT). The demo's strike only sees creatures
+const G6HIT=[];
+function g6InReach(p,sw){ const F=CB.fists, dx=p.x-player.pos.x, dz=p.z-player.pos.z, d=Math.hypot(dx,dz); if(d>F.reach_m+.3) return false;
+  return (dx*Math.sin(player.h)+dz*Math.cos(player.h))/(d||1)>=Math.cos(F.arc_deg*Math.PI/180)||d<1.2; }
+function g6Dmg(sw){ return heroHitDamage({def:0},Math.random()<heroCritChance(),sw.mult||1); }
+function g6Fx(p,dmg){ const hp=p.clone().add(V3(0,1.3,0)); sparks(hp,18,0xffd8a0,6); dmgNum(hp,dmg); SFX.hit(); HITSTOP=HF.hitstop_frames*STEP; }
+{ const _st=strike; strike=function(sw){ const r=_st(sw); if(!sw||GAME.state!=='play') return r;
+  for(const c of ROYALS){ if(!c.active||c.dead||sw.hit.has(c)||!g6InReach(c.pos,sw)) continue; sw.hit.add(c); const dmg=g6Dmg(sw); c.hp-=dmg; g6Fx(c.pos,dmg);
+    if(!c.hitOnce){ c.hitOnce=true; heatAdd(GH.gains.hit_guard); } c.chasing=true; if(c.state!=='wind') c.state='chase';
+    if(c.hp<=0){ c.dead=true; c.t=90; humDie(c.g); if(c.kind==='captain'){ c.dead=false; c.active=false; c.g.visible=false; heatSet(0); cultXP&&cultXP(500); msg(`${GUARD.captain.name} pulls back. "Not today, Ragstitch."`,3.4); } else heatAdd(0,true); } }   // Berry retreats when beaten in town (7.4)
+  for(const v of FOLK){ if(v.dead||sw.hit.has(v)||!g6InReach(v.pos,sw)) continue; sw.hit.add(v); const dmg=g6Dmg(sw); v.hp=(v.hp??GUARD.civilians.hp)-dmg; g6Fx(v.pos,dmg);
+    v.tgt=V3(v.pos.x*2-player.pos.x,0,v.pos.z*2-player.pos.z); v.idle=0;   // he runs
+    if(v.hp<=0){ v.dead=true; humDie(v.g); const rec=typeof c6Rec==='function'?c6Rec(v):null; if(rec){ rec.state='dead'; rec.banned=true; if(typeof c6PctCheck==='function') c6PctCheck(); } crime('kill_civilian'); setTimeout(()=>{ v.g.visible=false; },20000); }
+    else crime('hit_civilian'); }
+  for(const f of G6HIT) f(sw);
+  return r; }; }
+
+// ---------- pickpocket (3.7) : from behind, once a day per person. Seen = +1 star, and he never joins (4.1)
+{ const _in=interactions; interactions=function(){ const L=_in(); if(GAME.state!=='play') return L;
+  for(const v of FOLK){ if(v.dead) continue; const d=dxz(v.pos,player.pos); if(d>2.1) continue; const rec=typeof c6Rec==='function'?c6Rec(v):null; if(rec&&rec.state==='member') continue;
+    const bx=player.pos.x-v.pos.x, bz=player.pos.z-v.pos.z; if((bx*Math.sin(v.h)+bz*Math.cos(v.h))/(d||1)>-.4) continue;   // only from behind
+    const i=L.findIndex(o=>Math.abs(o.d-d)<1e-6&&/^Talk to /.test(o.label)); if(i>=0) L.splice(i,1);
+    L.push({d,label:`Pickpocket ${v.name}`,act:()=>g6Pickpocket(v,rec)}); }
+  L.sort((a,b)=>a.d-b.d); return L; }; }
+function g6Pickpocket(v,rec){ const day=S.cult?S.cult.day:0; if(v.picked===day){ msg('Empty pockets. You already looked.',1.8); return; } v.picked=day;
+  const R=GUARD.civilians.pickpocket[v.cls==='poor'?'low':v.cls==='mid'?'square':'high'], n=R[0]+Math.floor(Math.random()*(R[1]-R[0]+1));
+  S.money+=n; if(typeof c6Cash==='function') c6Cash(); else renderMoney(); SFX.blip(); msg(`+${n} $`,1.6);
+  if(crime('pickpocket')){ if(rec) rec.banned=true; say(v.name,['Hey! Thief!']); } }
+
+// ---------- the arrest (3.5) : beaten with stars = a night in the King's cells, out in the Low at dawn, the bag lost (Easy, E6-10)
+{ const _die=die; die=function(){ if(!(S.heat.stars>0||GAME.t-(player.byGuard||-99)<3)) return _die(); g6Arrest(); }; }
+function g6Arrest(){ player.dead=true; humDie(player.g); msg(GUARD.barks.arrest,2.2); setTimeout(()=>fade(true),900);
+  setTimeout(()=>{ const lost=[]; for(const k of Object.keys(S.mat)) if(S.mat[k]>0){ lost.push(`${FABRICS[k]?FABRICS[k].n:k} ×${S.mat[k]}`); S.mat[k]=0; }
+    for(const p of S.pieces.filter(p=>typeof c6Sellable==='function'?c6Sellable(p):false)){ S.pieces.splice(S.pieces.indexOf(p),1); lost.push(p.name); }
+    if(GUARD.arrest.mode==='hard'){ const m=Math.round(S.money*GUARD.arrest.hard_money_pct/100); S.money-=m; lost.push(m+' $'); }
+    heatSet(0); for(const c of ROYALS){ c.chasing=false; c.hitOnce=false; c.warned=false; if(G6POOL.includes(c)){ c.active=false; c.g.visible=false; c.state='off'; } else c.state='return'; }
+    for(let k=0;k<30;k++){ const x=LOWMKT.x+RS(-12,12), z=LOWMKT.z+RS(9,16); if(!solidAt(x,z,.6)&&hAt(x,z)>1){ player.pos.set(x,hAt(x,z),z); break; } }
+    S.nightTarget=0; if(S.cult){ S.cult.day++; S.cult.hour=6; S.cult.hourT=0; if(typeof c6OnDay==='function') c6OnDay(); }
+    humRevive(player.g); player.dead=false; S.hp=STATS_READY?heroMaxHp():100; renderLife(); renderInv(); renderMoney(); fade(false);
+    say('',[`<i>${GUARD.barks.cell}</i>`,`<i>${GUARD.barks.wake}</i>`+(lost.length?`<br><small>Taken : ${lost.join(', ')}</small>`:'')]); },2600); }
+
+// ---------- test hooks : ?heat=N starts with N stars ; ?guardprobe runs a short check in the console
+{ const q=new URLSearchParams(location.search); if(q.has('heat')) setTimeout(()=>heatAdd(+q.get('heat')||1),1500); }
+if(new URLSearchParams(location.search).has('guardprobe')) setTimeout(()=>{ try{ const P=(...a)=>console.log('GUARDPROBE',...a);
+  P('patrol actors',G6PATROL.length,'pool',G6POOL.length,'active',ROYALS.filter(c=>c.active).length);
+  player.pos.set(0,hAt(0,38),38); heatAdd(2); P('stars',S.heat.stars,'chasers',ROYALS.filter(c=>c.chasing).length,'hud',$('heat').className);
+  __sdf.sim(60*8); P('after 8 s : stars',S.heat.stars,'nearest chaser m',Math.min(...ROYALS.filter(c=>c.chasing).map(c=>dxz(c.pos,player.pos))).toFixed(1),'hp',S.hp);
+  heatSet(0); player.pos.set(-545,hAt(-545,-130),-130); heatAdd(1); for(const c of ROYALS) c.chasing=false; __sdf.sim(60); P('cave unseen -> stars',S.heat.stars);
+  S.mat.cotton=3; heatAdd(3); S.hp=1; player.iframe=0; player.hitTimes=[]; P('hurt ok',hurtPlayer(50,player.pos)); setTimeout(()=>P('arrest : dead',player.dead,'stars',S.heat.stars,'zone',zoneName(player.pos),'cotton',S.mat.cotton,'card',UI.dlg?UI.dlg.lines.join(' | '):''),4000);
+}catch(e){ console.log('GUARDPROBE FAIL',e.stack); } },3500);
+
+// ----- 17c_sharters.js
+// ===================== 17c SHARTERS (build step 6) : the thieves of the Low (5.3, 5.4 [DÉCIDÉ : they rob passers-by, your stock, your sellers ;
+// the three protections are all kept]). Their threat once your first member joins, groups at night in the Low that take 5 % of your money
+// and run, and from 10 % of the town the nightly roll on your stock and your sellers. Numbers : data/guard.json, block "sharters".
+const SHX=GUARD.sharters, SHARTERS=[];
+function sh6Make(){ const g=makeFolk({skin:pickS(SKINS),hair:0x2a1d14,top:'tunic',topC:0x5a4a3a,fab:'twill',ragged:true,cloak:0x4a3e30,hat:'hood',hatC:0x3a3028,bottom:'hose',botC:0x2a2420,feet:'boots',build:'thin'});
+  compactRig(g); scene.add(g); g.visible=false; g.traverse(m=>{ if(m.isMesh) m.castShadow=true; });
+  const coin=new THREE.Mesh(new THREE.TorusGeometry(.05,.018,6,10),new THREE.MeshLambertMaterial({color:0xb89a58,emissive:0x5a4a20})); coin.position.set(0,1.25,.2); g.add(coin);   // the Holed Coin on its cord
+  const c={g,pos:V3(),h:0,speed:0,hp:SHX.hp,state:'off',t:0,cd:0,stolen:0,active:false,side:1,stuck:0}; SHARTERS.push(c); return c; }
+for(let i=0;i<3;i++) sh6Make();
+{ const _la=lookActors; lookActors=function(all){ const a=_la(all); for(const c of SHARTERS) a.push(c.g); return a; }; }
+S.sharters={nextNight:0,threat:false,threatT:-1,weeksPaid:0};
+const sh6Week=()=>Math.floor((S.cult?S.cult.day:0)/7);
+function sh6Protected(){ return S.cult.padlock||S.cult.paidWeek===sh6Week()||(typeof c6Staff==='function'&&c6Staff().some(r=>r.job==='guard')); }
+
+// ---------- spawning : a group of 2 or 3 at night in the Low, out of the camera ; one collector for the threat
+function sh6Spawn(n,state){ let k=0; for(const c of SHARTERS){ if(c.active||k>=n) continue; const a=player.h+Math.PI+RS(-1,1);
+  for(let j=0;j<10;j++){ const r=RS(20,28), x=player.pos.x+Math.sin(a+j*.5)*r, z=player.pos.z+Math.cos(a+j*.5)*r; if(hAt(x,z)>1&&!solidAt(x,z,.6)){ c.pos.set(x,hAt(x,z),z); c.active=true; c.g.visible=true; c.hp=SHX.hp; c.state=state; c.t=0; c.cd=RS(.5,1.5); c.stolen=0; k++; humRevive(c.g); break; } } } return k; }
+function sh6Run(c,tx,tz,sp,dt){ return g6Steer(c,tx,tz,sp,dt); }
+function sh6Update(c,dt,t){ if(!c.active) return; const d=dxz(c.pos,player.pos);
+  if(c.state==='dead'){ c.t-=dt; if(c.t<=0){ c.active=false; c.g.visible=false; } return; }
+  if(c.state==='collect'){ if(d>2.4) sh6Run(c,player.pos.x,player.pos.z,3.2,dt); else { c.state='leave'; c.t=12; say('A Sharter',[...SHX.threat]); S.sharters.threat=true; } }
+  else if(c.state==='rob'){ c.cd-=dt; if(d>1.5) sh6Run(c,player.pos.x,player.pos.z,4.6,dt);
+    else if(c.cd<=0){ c.cd=1.6; SFX.slash();
+      if(!SHARTERS.some(o=>o.stolen)&&S.money>0){ const n=Math.max(1,Math.round(S.money*SHX.steal_money_pct/100)); S.money-=n; c.stolen=n; renderMoney(); msg(`A Sharter cut your purse : -${n} $`,2.4); for(const o of SHARTERS) if(o.active&&o.state==='rob'){ o.state='flee'; o.t=14; } }
+      else if(hurtPlayer(SHX.knife,c.pos)) player.bySharter=GAME.t; } }
+  else if(c.state==='flee'||c.state==='leave'){ c.t-=dt; const ax=c.pos.x*2-player.pos.x, az=c.pos.z*2-player.pos.z; sh6Run(c,ax,az,c.state==='flee'?5.2:1.6,dt);
+    if(c.t<=0||d>55){ c.active=false; c.g.visible=false; c.state='off'; } }
+  c.pos.y=hAt(c.pos.x,c.pos.z); c.g.position.copy(c.pos); c.g.rotation.y=c.h; const cd=dxz(c.pos,camera.position); farFolk(c.g,cd); animFolk(c.g,c.speed,dt,t); c.speed=0; }
+// hitting a Sharter is self-defence, not a crime (E6-13). Beaten : he drops what he took, and a little more
+G6HIT.push(sw=>{ for(const c of SHARTERS){ if(!c.active||c.state==='dead'||sw.hit.has(c)||!g6InReach(c.pos,sw)) continue; sw.hit.add(c); const dmg=g6Dmg(sw); c.hp-=dmg; g6Fx(c.pos,dmg);
+  if(c.state==='collect'||c.state==='leave'){ c.state='rob'; }
+  if(c.hp<=0){ c.state='dead'; c.t=15; humDie(c.g); const n=c.stolen+SHX.loot[0]+Math.floor(Math.random()*(SHX.loot[1]-SHX.loot[0]+1)); S.money+=n; c.stolen=0; if(typeof c6Cash==='function') c6Cash(); msg(`The Sharter drops his purse : +${n} $`,2.4); }
+  else if(c.state==='rob'&&c.hp<SHX.hp*.5){ c.state='flee'; c.t=10; } } });
+
+// ---------- every frame
+function sh6Tick(dt){ if(GAME.state!=='play') return; const t=GAME.t, X=S.sharters;
+  for(const c of SHARTERS) sh6Update(c,dt,t);
+  // the threat (5.4) : the first time you are in the Low after your first member joins, a collector comes to say how it works
+  if(!X.threat&&S.cult&&S.cult.cit.some(r=>r.state==='member')&&zoneName(player.pos)==='THE LOW'&&!UI.dlg&&!SHARTERS.some(c=>c.active)){ if(X.threatT<0) X.threatT=t+8; else if(t>X.threatT) sh6Spawn(1,'collect'); }
+  // at night in the Low, now and then a group (5.3 : groups of 2 to 4, at night, in the Low)
+  if(g6Night()&&zoneName(player.pos)==='THE LOW'&&t>X.nextNight&&!SHARTERS.some(c=>c.active)&&!UI.dlg&&!player.dead){ X.nextNight=t+RS(90,160);
+    const n=SHX.night_group[0]+Math.floor(Math.random()*(SHX.night_group[1]-SHX.night_group[0]+1)); if(sh6Spawn(n,'rob')) msg('Footsteps behind you…',2); } }
+{ const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); sh6Tick(dt); }; }
+
+// ---------- the nightly roll on your stock and your sellers (from 10 % of the town). Any one protection : 1 in 100
+{ const _od=c6OnDay; c6OnDay=function(){ _od(); if(townPct()<SHX.from_pct) return; const ch=sh6Protected()?SHX.protected_chance:SHX.stock_chance;
+  if(S.cult.stock.length&&Math.random()<ch){ const n=Math.min(S.cult.stock.length,SHX.stock_pieces[0]+Math.floor(Math.random()*(SHX.stock_pieces[1]-SHX.stock_pieces[0]+1)));
+    const gone=S.cult.stock.splice(0,n).map(p=>p.name); toast(1,'The Sharters were in your stock',gone.join(', ')); }
+  const sellers=c6Staff().filter(r=>r.job==='seller'); if(sellers.length&&!S.cult.chapters?.us_and_them&&Math.random()<ch){ const r=sellers[Math.floor(Math.random()*sellers.length)];
+    r.trust=Math.max(0,r.trust-SHX.seller_trust_loss); const lost=S.cult.stock.splice(0,S.cult.stock.length).length; msg(`The Sharters robbed ${r.name}${lost?` : ${lost} pieces gone`:''}. Trust -${SHX.seller_trust_loss}.`,3.4); } }; }
+
+// ---------- the three protections : a Padlock at Gideon's Machine Stall, a member posted as Guard, or the weekly payment (P menu)
+if(DUNMERE.npcs.gideon){ const g=DUNMERE.npcs.gideon; addInteract({pos:g.talk.pos,r:2.4,label:()=>`Buy a Padlock (${SHX.padlock_price} $)`,when:()=>S.sharters.threat&&!S.cult.padlock,
+  act:()=>{ if(S.money<SHX.padlock_price){ say('Gideon Thrupp',[`${SHX.padlock_price}. Not a coin less. Sharters don't do discounts either.`]); return; } S.money-=SHX.padlock_price; S.cult.padlock=true; c6Cash(); say('Gideon Thrupp',['There. Iron. Let them chew on that.']); }}); }
+c6SharterTab=function(){ const w=sh6Week(), paid=S.cult.paidWeek===w, gs=c6Staff().filter(r=>r.job==='guard').map(r=>r.name);
+  return `<div class="s">${S.sharters.threat?'The Sharters run the Low. From 10 % of Dunmere they come for your stock and your sellers (1 night in 10).':'Nobody has come asking for money. Yet.'}</div>`+
+   `<div class="row"><span>Padlock on your stock</span><span>${S.cult.padlock?'<b>yes</b>':`no · Gideon's Machine Stall, ${SHX.padlock_price} $`}</span></div>`+
+   `<div class="row"><span>A member posted as Guard</span><span>${gs.length?'<b>'+gs.join(', ')+'</b>':'nobody'}</span></div>`+
+   `<div class="row"><span>Paid this week (${SHX.weekly_payment} $)</span><span>${paid?'<b>yes</b>':'no'}</span></div>`+
+   `<div class="row"><span>Protected</span><span>${sh6Protected()?'<b>yes · 1 night in 100</b>':'<b style="color:#e88">no</b>'}</span></div>`+
+   (S.sharters.threat&&!paid?`<div style="opacity:.6;margin-top:10px"><span class="k">W</span>pay the Sharters ${SHX.weekly_payment} $ for this week</div>`:''); };
+c6SharterKey=function(code){ if(code==='KeyW'&&S.sharters.threat&&S.cult.paidWeek!==sh6Week()){ if(S.money<SHX.weekly_payment){ msg('Not enough money.',1.8); return; } S.money-=SHX.weekly_payment; S.cult.paidWeek=sh6Week(); S.sharters.weeksPaid++; c6Cash(); msg('Paid. The Low leaves your rags alone this week.',2.4); } };
+if(new URLSearchParams(location.search).has('sharterprobe')) setTimeout(()=>{ try{ const P=(...a)=>console.log('SHPROBE',...a);
+  C6TOBIN.state='member'; player.pos.set(0,hAt(0,96),96); __sdf.sim(60*10); P('threat collector active',SHARTERS.filter(c=>c.active).map(c=>c.state).join(','),'dlg',!!UI.dlg);
+  while(UI.dlg) nextLine(); P('threat',S.sharters.threat); S.nightTarget=1; S.nightK=1; S.sharters.nextNight=0; for(const c of SHARTERS){ c.active=false; c.g.visible=false; } S.money=200;
+  __sdf.sim(60*12); P('night group',SHARTERS.filter(c=>c.active).map(c=>c.state).join(','),'money',S.money);
+  S.cult.flags={}; for(let i=1;i<40;i++) S.cult.cit[i].state='member'; P('pct',townPct().toFixed(1)); S.cult.stock.push(newPiece('tuque',['cotton'],1,'A'),newPiece('tuque',['cotton'],1,'B')); SHX.stock_chance=1; c6OnDay(); P('stock after roll',S.cult.stock.length);
+  UI.cult='menu'; C6M.tab=3; c6MenuDraw(); P('tab',$('c6menu').textContent.slice(30,140)); closeCult();
+}catch(e){ console.log('SHPROBE FAIL',e.stack); } },3500);
+
+// ----- 17d_cult_more.js
+// ===================== 17d CULT, the rest of step 6 : custom orders (4.13), jumps (4.6), the 11 chapters of SDF Fulfilled and the weekly
+// meeting (4.7, 4.8 : the engine ; their buttons wait for the chapel, step 7), grades, the chapter effects in the formulas. Numbers : data/cult.json.
+S.cult.orders=[]; S.cult.chapters=S.cult.chapters||{}; S.cult.sold={}; S.cult.writing=null; S.cult.meetingWeek=-1;
+const c7Week=()=>Math.floor(S.cult.day/7), c7Ch=k=>!!S.cult.chapters[k];
+const c7Level=()=>Math.floor((S.cult.xp||0)/100);   // no player level yet : 100 XP a level until a later step gives the real one (E6-18)
+
+// ---------- remember who bought what (for orders and jumps)
+{ const _s=c6Sell; c6Sell=function(rec,p,price){ const o=S.cult.orders.find(o=>o.cid===rec.id&&!o.done&&o.id===p.id);
+  if(o){ const i=S.pieces.indexOf(p); if(i>=0) S.pieces.splice(i,1); const pay=Math.round(pieceValue(p)*CULT.orders.pay_mult); S.money+=pay; c6Cash(); o.done=true; rec.bought.push(p.no); S.cult.sold[p.no]={p,cid:rec.id};
+    renderInv(); say(rec.name,['Exactly what I asked for.',`<i>Order delivered : +${pay} $</i>`],()=>c6Join(rec,CULT.orders.join_gain)); return true; }
+  const ok=_s(rec,p,price); if(ok) S.cult.sold[p.no]={p,cid:rec.id}; return ok; }; }
+
+// ---------- custom orders (4.13) : someone asks for a piece ; 3 days ; delivered in person (E on him, Offer)
+function c7OrderRoll(){ const O=CULT.orders; if(Math.random()>=Math.min(O.max,O.base_chance+O.per_level*c7Level())) return;
+  const kinds=RECIPES.filter(r=>!r.forCreature&&!r.gift&&!r.consumable&&r.pat); const pool=S.cult.cit.filter(r=>r.actor&&!r.banned&&r.state!=='dead'&&!S.cult.orders.some(o=>o.cid===r.id&&!o.done));
+  if(!kinds.length||!pool.length) return; const k=C6R(kinds), r=C6R(pool);
+  S.cult.orders.push({cid:r.id,id:k.id,name:k.n,due:S.cult.day+O.days,done:false});
+  toast(k.r,`Order : ${k.n}`,`${r.name} of ${r.street} wants one. ${O.days} days. Pays ${O.pay_mult} x its value.`); }
+function c7OrderDay(){ for(const o of S.cult.orders) if(!o.done&&!o.failed&&S.cult.day>o.due){ o.failed=true; const r=S.cult.cit[o.cid]; if(r.state==='member') r.trust=Math.max(0,r.trust-CULT.orders.fail_loss); else r.join=Math.max(0,r.join-CULT.orders.fail_loss); msg(`${r.name}'s order is late. -${CULT.orders.fail_loss}`,2.6); }
+  S.cult.orders=S.cult.orders.filter(o=>!o.done&&!o.failed||S.cult.day-o.due<3); }
+
+// ---------- jumps (4.6) : at night, 2 members at 80+ trust take back a piece someone bought. P menu, Members, K
+function c7JumpTargets(){ return Object.entries(S.cult.sold).map(([no,s])=>({no:+no,...s,rec:S.cult.cit[s.cid]})).filter(t=>t.rec&&t.rec.state!=='member'&&!t.rec.banned&&!t.taken); }
+function jumpChance(value,avgTrust){ const J=CULT.jump; return Math.max(J.min,Math.min(J.max,J.base-value/J.value_div+avgTrust/J.trust_div)); }
+function c7Jump(){ const J=CULT.jump, crew=c6Members().filter(r=>r.trust>=J.need_trust&&r.arrestedUntil<S.cult.day).sort((a,b)=>b.trust-a.trust).slice(0,J.need_members);
+  if(crew.length<J.need_members){ msg(`A jump needs ${J.need_members} members at ${J.need_trust} trust or more.`,2.6); return; }
+  if(!C6NIGHT()&&!g6Night()){ msg('Jumps happen at night.',2); return; }
+  const T=c7JumpTargets().sort((a,b)=>pieceValue(b.p)-pieceValue(a.p))[0]; if(!T){ msg('Nobody outside SDF owns one of your pieces.',2.4); return; }
+  const ch=jumpChance(pieceValue(T.p),crew.reduce((a,r)=>a+r.trust,0)/crew.length);
+  if(Math.random()*100<ch){ T.taken=true; S.cult.sold[T.no].taken=true; S.pieces.push(T.p); T.rec.banned=true; renderInv(); toast(T.p.r,`${T.p.name} is back`,`${crew.map(r=>r.name).join(' and ')} took it from ${T.rec.name}. He will never join now.`); }
+  else { const r=C6R(crew); r.arrestedUntil=S.cult.day+J.arrest_days; r.bailDue=true; heatAdd(J.heat); msg(`The jump went wrong. ${r.name} was caught (${J.arrest_days} days).`,3.2); } }
+
+// ---------- chapters (4.7) and the meeting (4.8). They need the chapel : S.chapelLevel > 0 (step 7 sets it)
+function cultWriteChapter(i){ const C=CULT.chapters.list[i]; if(!C) return false; if(!(S.chapelLevel>0)){ msg('Chapters are written in your chapel.',2.2); return false; }
+  if(c7Ch(C.key)||S.cult.writing){ msg(S.cult.writing?'A chapter is already being written.':'Already written.',2); return false; }
+  if(i>0&&!c7Ch(CULT.chapters.list[i-1].key)){ msg('Write the chapters in order.',2); return false; }
+  if(S.money<C.cost){ msg(`${C.name} costs ${C.cost} $.`,2); return false; } S.money-=C.cost; c6Cash(); S.cult.writing={key:C.key,done:S.cult.day+C.days}; msg(`Writing ${C.name}… ${C.days} day${C.days>1?'s':''}.`,2.4); return true; }
+function c7Wrote(key){ S.cult.chapters[key]=true; S.cult.writing=null; const C=CULT.chapters.list.find(c=>c.key===key); for(const r of c6Members()) r.trust=Math.min(100,r.trust+3);   // each chapter : +3 trust to all (4.5)
+  toast(4,`SDF Fulfilled : ${C.name}`,'A new chapter in the book. +3 trust to every member.');
+  if(key==='wall') for(const r of c6Members()){ if(r.trust>=100) continue; r.trust=Math.min(100,r.trust+CULT.chapters.wall_trust); if(Math.random()<CULT.chapters.wall_report){ heatAdd(CULT.chapters.wall_heat); c6Leave(r); } } }
+function cultMeeting(){ if(!(S.chapelLevel>0)){ msg('The meeting is held in your chapel.',2); return false; } if(S.cult.meetingWeek===c7Week()){ msg('Already met this week.',2); return false; }
+  S.cult.meetingWeek=c7Week(); const M=CULT.meeting, g=c7Ch('word')?M.trust_word:M.trust; for(const r of c6Members()){ r.trust=Math.min(100,r.trust+g); r.doubt=false; }
+  if(c7Ch('gathering')) for(const r of S.cult.cit) if(r.state==='interested') c6Join(r,M.interested);
+  msg(`The meeting. +${g} trust to every member.`,2.6); return true; }
+function c7Grade(r){ const R=CULT.chapters.ranks; return r.trust>=100?R[4]:R[Math.min(3,Math.floor(r.trust/25))]; }
+{ const _od=c6OnDay; c6OnDay=function(){ _od(); c7OrderDay(); c7OrderRoll();
+  if(S.cult.writing&&S.cult.day>=S.cult.writing.done) c7Wrote(S.cult.writing.key);
+  if(S.chapelLevel>0&&S.cult.day%7===0&&S.cult.day>0&&S.cult.meetingWeek<c7Week()-1){ for(const r of c6Members()) r.trust=Math.max(0,r.trust-CULT.meeting.skip_loss); msg(`No meeting last week. -${CULT.meeting.skip_loss} trust to all.`,2.6); S.cult.meetingWeek=c7Week()-1; } }; }
+
+// ---------- chapter effects in the formulas
+{ const _pb=c6PriceBonus; c6PriceBonus=function(){ let b=_pb(); if(c7Ch('uniform')){ const n=c6Members().filter(r=>r.bought.length+1>=2).length; b+=Math.min(CULT.chapters.uniform_max,n*CULT.chapters.uniform_per_member)/100; } return b; }; }
+{ const _g=c6Gift; c6Gift=function(rec,p){ const t0=rec.trust, j0=rec.join, mem=rec.state==='member'; _g(rec,p);
+  if(mem&&c7Ch('gift')) rec.trust=Math.min(100,t0+(rec.trust-t0)*CULT.chapters.gift_trust_mult); }; }   // The Gift : +50 % on gifts. (The Welcome doubles gifts to the Interested : in c7GiftJoin)
+{ const _j=c6Join; c6Join=function(rec,a){ return _j(rec,a*(C7GIFTING&&c7Ch('welcome')?2:1)); }; }
+let C7GIFTING=false; { const _g=c6Gift; c6Gift=function(rec,p){ C7GIFTING=true; try{ _g(rec,p); } finally{ setTimeout(()=>C7GIFTING=false,0); } }; }
+// The Sacrifice : losses halved for a member who spent 500 $ or more. Applied to Doubt losses and the Sharters' seller loss
+{ const _tm=c6TooMuch; c6TooMuch=function(rec,need){ const t0=rec.trust, r=_tm(rec,need); if(c7Ch('sacrifice')&&rec.spent>=CULT.chapters.sacrifice_spent&&rec.trust<t0) rec.trust=t0-(t0-rec.trust)/2; return r; }; }
+
+// ---------- the menu : the Orders tab (5), grades in the SDF tab, K for a jump, Compliment with The Welcome
+C6TABS.push('ORDERS');
+{ const _st=c6SharterTab; c6SharterTab=function(){ if(C6M.tab!==4) return _st();
+  const L=S.cult.orders.filter(o=>!o.done&&!o.failed); if(!L.length) return '<div class="s">No orders. People ask now and then (4.13).</div>';
+  return L.map(o=>{ const r=S.cult.cit[o.cid]; return `<div class="row"><span>${o.name}</span><span>${r.name} of ${r.street} · ${Math.max(0,o.due-S.cult.day)} days left</span></div>`; }).join('')+'<div class="s" style="margin-top:8px">Deliver in person : E on him, Offer the piece.</div>'; }; }
+{ const _mk=c6MenuKey; c6MenuKey=function(code){ if(code==='Digit5'){ C6M.tab=4; C6M.sel=0; c6MenuDraw(); return; } if(C6M.tab===0&&code==='KeyK'){ c7Jump(); c6MenuDraw(); return; } return _mk(code); }; }
+{ const _md=c6MenuDraw; c6MenuDraw=function(){ _md(); const el=$('c6menu');
+  if(C6M.tab===2){ const W=S.cult.writing; el.innerHTML=el.innerHTML.replace(/<div class="s">SDF Fulfilled[^<]*<\/div>/,'<div class="s">SDF Fulfilled. Chapters are written and the meeting is held in your chapel (step 7).</div>'+
+    CULT.chapters.list.map((c,i)=>`<div class="row ${c7Ch(c.key)?'':'dim'}"><span>${i+1}. ${c.name}</span><span>${c7Ch(c.key)?'<b>written</b>':W&&W.key===c.key?'writing…':`${c.cost} $ · ${c.days} d`}</span></div>`).join('')); }
+  if(C6M.tab===0) el.innerHTML=el.innerHTML.replace('<span class="k">P</span>close','<span class="k">K</span>jump (night) <span class="k">P</span>close'); }; }
+{ const _cd=c6Draw; c6Draw=function(){ _cd(); if(UI.cult==='card'&&c7Ch('welcome')&&C6CARD.rec&&C6CARD.rec.state==='interested') $('c6card').insertAdjacentHTML('beforeend','<div><span class="k">4</span>Compliment</div>');
+  if(c7Ch('ranks')&&C6CARD.rec&&C6CARD.rec.state==='member'){ const s=$('c6card').querySelector('.s'); if(s) s.insertAdjacentHTML('beforeend',' · '+c7Grade(C6CARD.rec)); } }; }
+{ const _ok=onKey; onKey=function(code,e){ if(UI.cult==='card'&&code==='Digit4'&&c7Ch('welcome')){ const r=C6CARD.rec; if(r.state==='interested'&&r.compDay!==S.cult.day){ r.compDay=S.cult.day; closeCult(); c6Join(r,CULT.chapters.compliment); say(r.name,['…Thank you. Nobody says that.']); } return; } return _ok(code,e); }; }
+
+if(new URLSearchParams(location.search).has('cult-test')){ const T=(n,a,b)=>console.log((Math.abs(a-b)<.01?'PASS':'FAIL')+' cult '+n+' : '+a+' (want '+b+')');
+  T('jump value 200 trust 80',jumpChance(200,80),95); T('jump value 2100 trust 80',jumpChance(2100,80),68); }
+if(new URLSearchParams(location.search).has('moreprobe')) setTimeout(()=>{ try{ const P=(...a)=>console.log('MOREPROBE',...a);
+  CULT.orders.base_chance=1; c6OnDay(); const o=S.cult.orders[0]; P('order',o&&o.name,o&&S.cult.cit[o.cid].name);
+  const k=RECIPES.find(r=>r.id===o.id), p=newPiece(k.pat,k.fab,k.r,k.n); p.id=k.id; S.pieces.push(p); const m0=S.money; C6CARD={rec:S.cult.cit[o.cid],sel:0,budget:5}; c6Sell(S.cult.cit[o.cid],p,1); while(UI.dlg) nextLine(); P('delivered',o.done,'paid',S.money-m0);
+  const a=S.cult.cit[2], b=S.cult.cit[3]; for(const r of [a,b]){ r.state='member'; r.trust=90; } S.cult.hour=23; const n0=S.pieces.length; c7Jump(); P('jump : pieces',n0,'->',S.pieces.length,'stars',S.heat.stars);
+  S.chapelLevel=1; S.money=99999; P('write 1',cultWriteChapter(0)); S.cult.day+=1; c6OnDay(); P('welcome',c7Ch('welcome')); P('meeting',cultMeeting(),'trust a',a.trust);
+  UI.cult='menu'; C6M.tab=2; c6MenuDraw(); P('sdf tab',$('c6menu').textContent.slice(40,140)); C6M.tab=4; c6MenuDraw(); closeCult();
+}catch(e){ console.log('MOREPROBE FAIL',e.stack); } },3500);
+
+// ----- 17e_guard_more.js
+// ===================== 17e GUARD, the rest of step 6 : Guard Drones (3.6, 5.3 : from 2 stars, they follow and reveal you, never hit ; 2 hits
+// destroy one), shoplifting at the stalls and Mother Agathe's back door at night (3.7). Numbers : data/guard.json, block "drones".
+const GDR=Object.assign({drones_by_stars:[0,0,1,2,2,2],radius_m:25,height_m:2.7,speed_mps:7.5,hits:2},GH.drones||{});
+const DRONES=[];
+for(let i=0;i<2;i++){ const g=new THREE.Group(), M=new THREE.MeshLambertMaterial({color:0x6e6e72}), D=new THREE.MeshLambertMaterial({color:0x2a2a2e});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(.5,.16,.5),M); g.add(body); const rot=[];
+  for(const [x,z] of [[.36,.36],[-.36,.36],[.36,-.36],[-.36,-.36]]){ const r=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.02,10),D); r.position.set(x,.1,z); g.add(r); rot.push(r); }
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),new THREE.MeshBasicMaterial({color:0xffffff})); eye.position.set(0,-.1,.2); g.add(eye);
+  const cone=new THREE.Mesh(new THREE.ConeGeometry(1.6,2.6,16,1,true),new THREE.MeshBasicMaterial({color:0xe8f0ff,transparent:true,opacity:.07,depthWrite:false,side:THREE.DoubleSide})); cone.position.y=-1.4; g.add(cone);   // a fake searchlight (no real light : the light count stays the same)
+  g.visible=false; scene.add(g); DRONES.push({i,g,eye,cone,rot,pos:V3(),active:false,hits:0,seen:false}); }
+function gd7Tick(dt){ if(GAME.state!=='play') return; const want=GDR.drones_by_stars[S.heat.stars]||0; let n=0; const t=GAME.t;
+  for(const d of DRONES){ if(d.active&&!d.down){ if(n>=want){ d.active=false; d.g.visible=false; continue; } n++; } }
+  for(const d of DRONES){ if(n>=want) break; if(d.active||d.down) continue; const a=player.h+Math.PI; d.pos.set(player.pos.x+Math.sin(a)*30,player.pos.y+GDR.height_m,player.pos.z+Math.cos(a)*30); d.active=true; d.hits=0; d.g.visible=true; n++; }
+  for(const d of DRONES){ if(d.down){ d.pos.y-=dt*6; d.g.position.copy(d.pos); d.g.rotation.z+=dt*6; if(d.pos.y<hAt(d.pos.x,d.pos.z)){ d.down=false; d.active=false; d.g.visible=false; } continue; } if(!d.active) continue;
+    const tp=S.heat.lastPos||player.pos, oa=GAME.t*.4+d.i*Math.PI, tgt={x:tp.x+Math.sin(oa)*3,z:tp.z+Math.cos(oa)*3}, dx=tgt.x-d.pos.x, dz=tgt.z-d.pos.z, L=Math.hypot(dx,dz), s=Math.min(L,GDR.speed_mps*dt);
+    if(L>.4){ d.pos.x+=dx/L*s; d.pos.z+=dz/L*s; } d.pos.y=lerp(d.pos.y,Math.max(hAt(d.pos.x,d.pos.z),player.pos.y)+GDR.height_m+Math.sin(t*2+d.pos.x)*.12,Math.min(1,dt*3));
+    d.g.position.copy(d.pos); d.g.rotation.y=Math.atan2(player.pos.x-d.pos.x,player.pos.z-d.pos.z); for(const r of d.rot) r.rotation.y+=dt*60;
+    d.seen=dxz(d.pos,player.pos)<GDR.radius_m&&g6Los({x:d.pos.x,y:d.pos.y-1.6,z:d.pos.z},player.pos);
+    d.eye.material.color.setHex(d.seen&&Math.sin(t*14)>0?0xff2a2a:0xffffff);   // it blinks red once it has seen you
+    if(d.seen){ S.heat.seen=true; S.heat.unseenT=0; S.heat.lastPos=player.pos.clone(); } } }
+{ const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); gd7Tick(dt); }; }
+// fists : a drone hovers low enough to punch. 2 hits, it falls and drops a Drone Battery (no star for a drone : E6-19)
+G6HIT.push(sw=>{ for(const d of DRONES){ if(!d.active||d.down||sw.hit.has(d)||!g6InReach(d.pos,sw)) continue; sw.hit.add(d); d.hits++; g6Fx(V3(d.pos.x,d.pos.y-1.3,d.pos.z),'!');
+  if(d.hits>=GDR.hits){ d.down=true; S.cult.batteries=(S.cult.batteries||0)+1; msg('The drone falls. <i>Drone Battery</i> +1',2.2); SFX.forge(); } } });
+
+// ---------- shoplifting (3.7) : a stall, once a day each. One cheap fabric. Seen = +1 star
+const SL7={};
+STALLS.forEach((s,i)=>addInteract({pos:V3(s.x,hAt(s.x,s.z),s.z),r:2.6,label:()=>'Steal from the stall',when:()=>SL7[i]!==S.cult.day,
+  act:()=>{ SL7[i]=S.cult.day; const k=Math.random()<.7?'cotton':'hide'; if(FABRICS[k]){ S.mat[k]=(S.mat[k]||0)+1; renderInv(); msg(`${FABRICS[k].n} +1`,1.6); } SFX.blip(); if(crime('shoplift')) say('Stall keeper',['Thief! THIEF!']); }}));
+// ---------- Mother Agathe's back door at night (3.7) : a free dig in the bins. Seen = +1 star and the alarm
+{ const bx=HOARD.x-Math.cos(HOARD.ry)*9, bz=HOARD.z+Math.sin(HOARD.ry)*9; let night=-1;
+  addInteract({pos:V3(bx,hAt(bx,bz),bz),r:2.4,label:()=>"Mother Agathe's back door",when:()=>g6Night()&&night!==S.cult.day,
+    act:()=>{ night=S.cult.day; const B=VBIN(), o=B.odds, r=Math.random(), tier=r<o[0]?0:r<o[0]+o[1]?1:2; let k=pickS(B.pool[tier]); if(!FABRICS[k]) k='cotton';
+      S.mat[k]=(S.mat[k]||0)+1; renderInv(); const f=FABRICS[k]; SFX.blip(); toast(f.r,f.n,'From the bins, through the back door. Free.'); msg('<i>(You slip in the back and dig a bin for free.)</i>',1.8);
+      if(crime('back_door')){ for(let k=0;k<6;k++) setTimeout(()=>{ try{ beep(880,.18,'square',.05,0,1); }catch(e){} },k*260); msg('<b>The alarm bell!</b>',2.2); } } }); }
+
+if(new URLSearchParams(location.search).has('droneprobe')) setTimeout(()=>{ try{ const P=(...a)=>console.log('DRONEPROBE',...a);
+  player.pos.set(0,hAt(0,38),38); heatAdd(3); __sdf.sim(60*6); P('stars',S.heat.stars,'drones',DRONES.filter(d=>d.active).length,'seen',DRONES.map(d=>d.seen).join(','),'dist',DRONES.map(d=>dxz(d.pos,player.pos).toFixed(1)).join(','));
+  const d=DRONES.find(d=>d.active); d.pos.set(player.pos.x+Math.sin(player.h)*1,d.pos.y,player.pos.z+Math.cos(player.h)*1); for(let k=0;k<2;k++) G6HIT.forEach(f=>f({hit:new Set(),mult:1})); P('drone down',d.down,'batteries',S.cult.batteries);
+  heatSet(0); P('stall interacts',INTERACT.filter(o=>o.label()==='Steal from the stall').length);
+}catch(e){ console.log('DRONEPROBE FAIL',e.stack); } },3500);
 
 // ----- 99_start.js
 // ===================== 99 START : always the last file. Everything above is loaded, so the loop can start
