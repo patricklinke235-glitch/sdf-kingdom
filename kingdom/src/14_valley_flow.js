@@ -93,7 +93,7 @@ function knockTick(dt){ const K=FLOW.knock; if(!K) return; K.t+=dt;
     if(st.machine==='placed') add('m3',"Optional · Dig in Mother Agathe's bins",`Behind the Hoard House, in the Low. ${VBIN().price} $ a dig. Fabric to sew with.`,st.binSpins>0,true);
     add('m4','Find a way out of the valley','The old road leaves the High Street and climbs to Blackwood. Somebody guards it.',st.hobb>=1);
     if(st.hobb>=1){
-      add('m5',`Ember Crystals (${Math.min(need.ember,S.mat.ember||0)}/${need.ember})`,'Red light in the rock : the low room at the back of your cave. Strike them loose.',coat||(S.mat.ember||0)>=need.ember);
+      add('m5',`Ember Crystals (${coat?need.ember:Math.min(need.ember,S.mat.ember||0)}/${need.ember})`,'Red light in the rock : the low room at the back of your cave. Strike them loose.',coat||(S.mat.ember||0)>=need.ember);
       add('m6','Old Fur',`Mother Agathe's bins, in the Low. ${VBIN().price} $ a dig.`,coat||(S.mat.oldfur||0)>=need.oldfur);
       add('m7','Sew the Ember Coat','At your machine.',coat);
       add('m8','Give the Ember Coat to Hobb Garrow','The barrier on the old road. He is freezing.',st.gateOpen); }
@@ -111,7 +111,8 @@ function setJournal(on){ FLOW.journal=on; $('goals').classList.toggle('shut',!on
 { const st=document.createElement('style'); st.textContent=
     '#goals.shut{width:auto;padding:7px 12px}#goals.shut h3{margin:0}#goals.shut #glist{display:none}#goals h3 kbd{font:600 10px Spectral,serif;letter-spacing:0;opacity:.7;margin-left:8px}'+
     // the cinema bars : 2.35:1 (section 15)
-    'body.cine #bars:before,body.cine #bars:after{height:max(0px,calc((100vh - 100vw / 2.35) / 2))}';
+    'body.cine #bars:before,body.cine #bars:after{height:max(0px,calc((100vh - 100vw / 2.35) / 2))}'+
+    'body.cine #dlg{z-index:16;left:50%;bottom:calc(max(0px,(100vh - 100vw / 2.35) / 2) + 14px)}';   // (the dialogue box stays above the bars)
   document.head.appendChild(st);
   const g=$('goals'); if(g){ g.querySelector('h3').innerHTML='JOURNAL<kbd>J</kbd>'; setJournal(false); }
   const f=$('fol'); if(f) f.style.display='none'; }
