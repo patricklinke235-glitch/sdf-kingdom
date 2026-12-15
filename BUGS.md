@@ -162,8 +162,16 @@ Le culte et la Garde (sections 4, 3.6, 5.3, 5.4, 20). Fichiers : `kingdom/src/17
 - **E6-16 · Le pickpocket** se fait seulement de dos (l'action remplace « Talk to »). Une fois par jour par personne.
 - **E6-17 · La menace des Sharters** arrive la première fois que tu es dans le Low après ton premier membre. Le cadenas s'achète chez Gideon, le paiement de 50 $ se fait dans le menu P (onglet Sharters). Qui vient chercher l'argent, en vrai ?
 
+- **E6-18 · Le niveau du joueur.** Il n'existe pas encore. Pour les commandes (+1 % par niveau), on prend 100 XP du culte = 1 niveau, en attendant le vrai niveau.
+- **E6-19 · Un drone abattu** ne donne pas d'étoile (il ne voit personne te frapper). Il tombe après 2 coups de poing et laisse une « Drone Battery ». Les drones viennent à 2 étoiles (1 drone) et à 3 étoiles ou plus (2 drones). Tant qu'un drone te voit (25 m), l'étoile ne baisse pas.
+- **E6-20 · Le vol à l'étalage.** Une fois par jour par étal. Il donne un tissu commun (coton ou peau). Vu = +1 étoile.
+- **E6-21 · La porte arrière de Mother Agathe.** Seulement la nuit, une fois par nuit. Une fouille gratuite des bacs (mêmes chances qu'à 3 $). Vu = +1 étoile et la cloche d'alarme.
+- **E6-22 · Les commandes (4.13, proposé).** 30 % de chance par jour (+1 % par niveau, max 80 %). On a 3 jours. Ça paie 1,5 × la valeur et donne +25 Join. Une commande ratée enlève 10.
+- **E6-23 · Les jumps (4.6).** Ils se lancent dans le menu P, onglet Members, touche K. Ils demandent 2 membres à 80 de trust ou plus, la nuit. Si ça rate, un membre est arrêté 3 jours et tu prends +1 étoile.
+- **E6-24 · Les chapitres et la réunion** marchent dans le moteur (coûts, jours, effets). On les lance depuis la chapelle, donc à l'étape 7. Les grades se lisent sur la trust : Recruit, Faithful (25), Stitcher (50), Warden (75), Apostle (100).
+
 Limites connues de l'étape 6 :
-- Pas encore : les commandes, les sauts (jumps), les chapitres et la réunion (avec la chapelle, étape 7), le vol à l'étalage, les drones, la porte arrière de Mother Agathe, les animations de travail (vendre, recruter, voler), les races autres qu'humain.
+- Pas encore : les boutons des chapitres et de la réunion (avec la chapelle, étape 7), les animations de travail (vendre, recruter, voler), les races autres qu'humain, les vraies attaques des chevaliers et de Captain Berry. La Drone Battery n'a pas encore d'usage.
 - Un membre qui part garde sa tuque visible (on ne sait pas encore enlever un chapeau sur un passant).
 - Les pièces vendues ne s'affichent pas sur le passant (sauf la tuque de membre).
 - `kingdom/game.js` n'est pas dans les commits de l'étape 6 : faire `node build.js` après la fusion.
