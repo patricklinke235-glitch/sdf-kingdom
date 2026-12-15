@@ -155,6 +155,6 @@ Ce que le document ne dit pas, et ce qui a été choisi par défaut pour l'histo
 | E10-7 | **Le choix du raid** (scène 10) | 10 secondes pour choisir (touches 1, 2, 3). Sans choix : **défendre**. « Tenir tête » demande la confiance de Berry à 70 ou plus | `choice` de la scène 10 dans `scenes.json` |
 | E10-8 | **Quand les scènes arrivent** | Scène 3 : après le cadeau à Old Moss de la démo. Scène 9 (l'édit des chiffons) : à 50 % de la ville. Le raid : à la réunion après 75 %. Scène 13 : roi battu, 100 % et tout acheté. Chaque scène ne joue **qu'une fois** | `storyWatch` dans `40c_scenes.js` |
 | E10-9 | **La fin de la démo actuelle** | La bannière levée sur la place change déjà l'enseigne en « SDF KINGDOM » (démo, [DÉCIDÉ]). Elle n'est plus la vraie fin : le texte dit maintenant que l'histoire continue. La vraie fin est la scène 13 et le générique | `40d_finish.js` |
-| E10-10 | **La scène 13 dure 76 s** | Le document dit environ 90 s. On peut allonger les plans | `scenes.json`, scène 13 |
+| E10-10 | **La durée de la scène 13** | 90 s, comme le document (6 plans de 14 à 16 s) | `scenes.json`, scène 13 |
 | E10-11 | **Le générique** | Patrick, Claude Code, Quaternius, three.js, les polices, la musique faite par le code. Bouton CREDITS sur l'écran titre. À relire par Patrick | `CREDITS` dans `40d_finish.js` |
 | E10-12 | **Les messages du jeu pendant une scène** | Ils attendent la fin de la scène (sinon ils couvrent le cinéma) | fin de `40c_scenes.js` |
