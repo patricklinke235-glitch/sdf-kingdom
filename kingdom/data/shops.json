@@ -1,14 +1,90 @@
 {
-  "_about": "Step 5 (design document 6.6 #2, 5.7, 9.4). What each counter sells. Dagny : ready-made Commons, forging from your materials plus her fee, raising a Common one notch, iron and nails. Her sewing tools wait for their effects (Patrick). [PROPOSÉ].",
-  "dagny": {
-    "name": "Dagny's Rolling Forge",
-    "sells_weapons": ["rusty_knife", "scrap_knuckles", "nail_club"],
-    "forges": ["rusty_knife", "scrap_knuckles", "nail_club", "goblin_hatchet", "machete", "hunting_spear", "chitin_dagger"],
-    "supplies": {"iron": 15, "nails": 1},
-    "tools": [{"name": "Iron Needle", "enabled": false}, {"name": "Bone Needle", "enabled": false}, {"name": "Tailor's Shears", "enabled": false}],
-    "price_coef": 1.0,
-    "first_line": ["A weapon? You've got the arms for it, I suppose. Dwarves forge, everyone else pays. It's always been that way."],
-    "lines": ["Mind the anvil. It bites.", "Iron's fifteen. Don't haggle, I can hear you thinking it.", "You hold that like a broom. Practice.", "Come back when you've got something worth hitting."]
+ "_about": "Step 5 (design document 6.6 #2, 5.7, 9.4). What each counter sells. Dagny : ready-made Commons, forging from your materials plus her fee, raising a Common one notch, iron and nails. Her sewing tools wait for their effects (Patrick). [PROPOSÉ].",
+ "dagny": {
+  "name": "Dagny's Rolling Forge",
+  "sells_weapons": [
+   "rusty_knife",
+   "scrap_knuckles",
+   "nail_club"
+  ],
+  "forges": [
+   "rusty_knife",
+   "scrap_knuckles",
+   "nail_club",
+   "goblin_hatchet",
+   "machete",
+   "hunting_spear",
+   "chitin_dagger"
+  ],
+  "supplies": {
+   "iron": 15,
+   "nails": 1
   },
-  "lucan": {"name": "Lucan's Pawn", "sells_weapons": ["nail_club"], "prices": {"nail_club": 30}}
+  "tools": [
+   {
+    "name": "Iron Needle",
+    "enabled": false
+   },
+   {
+    "name": "Bone Needle",
+    "enabled": false
+   },
+   {
+    "name": "Tailor's Shears",
+    "enabled": false
+   }
+  ],
+  "price_coef": 1.0,
+  "first_line": [
+   "A weapon? You've got the arms for it, I suppose. Dwarves forge, everyone else pays. It's always been that way."
+  ],
+  "lines": [
+   "Mind the anvil. It bites.",
+   "Iron's fifteen. Don't haggle, I can hear you thinking it.",
+   "You hold that like a broom. Practice.",
+   "Come back when you've got something worth hitting."
+  ]
+ },
+ "lucan": {
+  "name": "Lucan's Pawn",
+  "sells_weapons": [
+   "nail_club"
+  ],
+  "prices": {
+   "nail_club": 30
+  }
+ },
+ "varn": {
+  "name": "Varn's Anvil, Ironroot Hold",
+  "opens": "when Thane Gorrim joins (S.dw >= 2)",
+  "forges": [
+   "rune_knuckles",
+   "bog_axe",
+   "chitin_mace",
+   "dwarven_crossbow",
+   "harpoon",
+   "ironroot_hammer",
+   "spore_staff",
+   "reed_sickle",
+   "queens_stinger",
+   "shock_lance",
+   "ice_pick",
+   "frost_mace",
+   "motor_crossbow",
+   "khemdeck_sawaxe",
+   "blood_blade",
+   "nail_gun",
+   "cloud_whip",
+   "deathspitter",
+   "elders_axe",
+   "hollow_blade",
+   "cloak_fang"
+  ],
+  "price_coef": 1.0,
+  "lines": [
+   "Bring me the stuff. I'll make it sing.",
+   "Ironroot forges for SDF now. Don't make me regret it.",
+   "Rare and better : that's my anvil. The little smith in town does the rest."
+  ]
+ }
 }

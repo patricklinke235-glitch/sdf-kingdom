@@ -1,9 +1,197 @@
 {
-  "_about": "Step 5 (design document 9.4, 12.3). Materials for the dwarves' weapons and for some clothes. They go in the same bag as the fabrics (S.mat). price = what Dagny asks for one, when she sells it. [PROPOSÉ].",
-  "materials": {
-    "scrap":  {"name": "Scrap", "rarity": 0, "color": "#7a7a74", "weave": "nylon", "say": "Bent metal. Dagny can use it.", "sources": "goblins, garage sales"},
-    "timber": {"name": "Blackwood Timber", "rarity": 0, "color": "#2a2018", "weave": "leather", "say": "Black wood, hard as bone.", "sources": "a dead tree in Blackwood gives 2 (later)"},
-    "nails":  {"name": "Nails", "rarity": 0, "color": "#8a8a90", "weave": "nylon", "say": "A fistful of crooked nails.", "sources": "Dagny, 1 $"},
-    "iron":   {"name": "Iron", "rarity": 0, "color": "#6a6a70", "weave": "nylon", "say": "A bar of iron.", "sources": "Dagny 15 $, Varn 12 $"}
+ "_about": "Step 5 (design document 9.4, 12.3). Materials for the dwarves' weapons and for some clothes. They go in the same bag as the fabrics (S.mat). price = what Dagny asks for one, when she sells it. [PROPOSÉ].",
+ "materials": {
+  "scrap": {
+   "name": "Scrap",
+   "rarity": 0,
+   "color": "#7a7a74",
+   "weave": "nylon",
+   "say": "Bent metal. Dagny can use it.",
+   "sources": "goblins, garage sales"
+  },
+  "timber": {
+   "name": "Blackwood Timber",
+   "rarity": 0,
+   "color": "#2a2018",
+   "weave": "leather",
+   "say": "Black wood, hard as bone.",
+   "sources": "a dead tree in Blackwood gives 2 (later)"
+  },
+  "nails": {
+   "name": "Nails",
+   "rarity": 0,
+   "color": "#8a8a90",
+   "weave": "nylon",
+   "say": "A fistful of crooked nails.",
+   "sources": "Dagny, 1 $"
+  },
+  "iron": {
+   "name": "Iron",
+   "rarity": 0,
+   "color": "#6a6a70",
+   "weave": "nylon",
+   "say": "A bar of iron.",
+   "sources": "Dagny 15 $, Varn 12 $"
+  },
+  "bog_bone": {
+   "name": "Bog Brute Bone",
+   "rarity": 1,
+   "color": "#d8d0b0",
+   "weave": "nylon",
+   "say": "Bog Brute Bone.",
+   "sources": "Bog Brutes (the mire)"
+  },
+  "soldier_chitin": {
+   "name": "Soldier Ant Chitin",
+   "rarity": 2,
+   "color": "#5a2a1a",
+   "weave": "nylon",
+   "say": "Soldier Ant Chitin.",
+   "sources": "Soldier Ants"
+  },
+  "brute_sinew": {
+   "name": "Bog Brute Sinew",
+   "rarity": 1,
+   "color": "#8a4a3a",
+   "weave": "nylon",
+   "say": "Bog Brute Sinew.",
+   "sources": "Bog Brutes"
+  },
+  "oxtoad_bone": {
+   "name": "Ox-Toad Bone",
+   "rarity": 2,
+   "color": "#c8c0a0",
+   "weave": "nylon",
+   "say": "Ox-Toad Bone.",
+   "sources": "Ox-Toads (the mire)"
+  },
+  "rope": {
+   "name": "Rope",
+   "rarity": 0,
+   "color": "#b09a70",
+   "weave": "nylon",
+   "say": "Rope.",
+   "sources": "Mother Agathe, 10 $"
+  },
+  "ironroot_iron": {
+   "name": "Ironroot Iron",
+   "rarity": 2,
+   "color": "#8a6a40",
+   "weave": "nylon",
+   "say": "Ironroot Iron.",
+   "sources": "Ironroot Hold"
+  },
+  "leech_teeth": {
+   "name": "Leech Teeth",
+   "rarity": 1,
+   "color": "#e8e0d0",
+   "weave": "nylon",
+   "say": "Leech Teeth.",
+   "sources": "leeches (the mire)"
+  },
+  "wingguard_stinger": {
+   "name": "Wingguard Stinger",
+   "rarity": 3,
+   "color": "#d8c020",
+   "weave": "nylon",
+   "say": "Wingguard Stinger.",
+   "sources": "the Wingguard"
+  },
+  "drone_battery": {
+   "name": "Guard Drone Battery",
+   "rarity": 3,
+   "color": "#6ab0ff",
+   "weave": "nylon",
+   "say": "Guard Drone Battery.",
+   "sources": "Guard Drones (Khemdeck)"
+  },
+  "eternal_ice": {
+   "name": "Eternal Ice",
+   "rarity": 2,
+   "color": "#8fe4ff",
+   "weave": "nylon",
+   "say": "Eternal Ice.",
+   "sources": "the Peak"
+  },
+  "frozen_heart": {
+   "name": "Frozen Heart",
+   "rarity": 3,
+   "color": "#8fd0f0",
+   "weave": "nylon",
+   "say": "Frozen Heart.",
+   "sources": "the Peak"
+  },
+  "khemdeck_motor": {
+   "name": "Khemdeck Motor",
+   "rarity": 3,
+   "color": "#5a5a60",
+   "weave": "nylon",
+   "say": "Khemdeck Motor.",
+   "sources": "Khemdeck"
+  },
+  "bleeder_teeth": {
+   "name": "Bleeder Teeth",
+   "rarity": 2,
+   "color": "#e0d8c8",
+   "weave": "nylon",
+   "say": "Bleeder Teeth.",
+   "sources": "Bleeders (Blood Quarter)"
+  },
+  "red_sap": {
+   "name": "Red Sap",
+   "rarity": 3,
+   "color": "#8a0a1a",
+   "weave": "nylon",
+   "say": "Red Sap.",
+   "sources": "the Blood Quarter"
+  },
+  "dwarf_powder": {
+   "name": "Dwarf Powder",
+   "rarity": 2,
+   "color": "#3a3a3a",
+   "weave": "nylon",
+   "say": "Dwarf Powder.",
+   "sources": "Ironroot"
+  },
+  "acid_mushroom": {
+   "name": "Acid Mushroom",
+   "rarity": 3,
+   "color": "#7aff40",
+   "weave": "nylon",
+   "say": "Acid Mushroom.",
+   "sources": "the gnomes' caves"
+  },
+  "elder_horn": {
+   "name": "Elder Horn",
+   "rarity": 4,
+   "color": "#e0d0a0",
+   "weave": "nylon",
+   "say": "Elder Horn.",
+   "sources": "the Elder, on the Peak"
+  },
+  "wraith_silk": {
+   "name": "Wraith Silk",
+   "rarity": 5,
+   "color": "#5ad8ff",
+   "weave": "nylon",
+   "say": "Wraith Silk.",
+   "sources": "the Hollow Rider's land"
+  },
+  "broken_blade": {
+   "name": "Hollow Rider's Broken Blade",
+   "rarity": 5,
+   "color": "#5ad8ff",
+   "weave": "nylon",
+   "say": "Hollow Rider's Broken Blade.",
+   "sources": "the Hollow Rider"
+  },
+  "thousand_hide_shred": {
+   "name": "Shred of the Thousand-Hide Cloak",
+   "rarity": 5,
+   "color": "#c8c0b0",
+   "weave": "nylon",
+   "say": "Shred of the Thousand-Hide Cloak.",
+   "sources": "after the King"
   }
+ }
 }
