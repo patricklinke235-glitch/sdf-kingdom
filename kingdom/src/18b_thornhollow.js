@@ -89,7 +89,7 @@ const THC_PLATE=bldPlate('thornhollow',thW(0,0,-.2),THC.fy);
 const THC_CHEST=bldChestSpot(thW(THC.W/2-1.3,0,-.6),'thornhollow');
 const THC_MACH=bldMachineSpot(thW(-THC.W/2+1.3,0,-1.0),'thornhollow');
 addInteract({pos:thW(-THC.W/2+1.25,0,1.15),r:1.4,label:()=>'Room for a second machine',when:()=>bldOwned('thornhollow'),act:()=>say('',['(A chalk outline on the planks. Room for a second machine. Your sewing members will use it.)'])});
-addInteract({pos:thW(-1,0,-THC.D/2+1.2),r:1.7,label:()=>bldOwned('thornhollow')?'The workbench':'An old table',act:()=>bldOwned('thornhollow')?openSew():say('',['(An old table, grey with dust.)'])});
+addInteract({pos:thW(-1,0,-THC.D/2+1.2),r:1.7,label:()=>bldOwned('thornhollow')?'The workbench':'An old table',act:()=>say('',[bldOwned('thornhollow')?'(Your workbench : patterns, chalk, scissors. You sew at the machine.)':'(An old table, grey with dust.)'])});   // a piece of furniture : you sew at the machine (P70, step 4)
 // ---------- the cabin itself, for the maps, the teleporter and waking up
 bldPlaceCabin('thornhollow',{pos:V3(THC.T.x,THC.y0,THC.T.z),plate:THC_PLATE,wake:{p:thW(0,0,1.4),h:THC.T.ry+Math.PI},inside:p=>inRoom(THC_ROOM,p,-.1)});
 // ---------- every frame : the furniture follows the deed, the fire, the plate ; scene 4 the first time you walk into it once it is yours
