@@ -835,12 +835,25 @@ function recipeOpen(r){ return !r.needPattern||!!(S.st&&S.st.patterns&&S.st.patt
 const CREATURE_UPDATE={};                       // kind -> function(c,dt,t). 09_main.js fills the demo kinds ; an unknown kind does nothing
 const MAPSTATE={dirty:true};                    // the minimap repaints its roads and solids when this is set
 function mapDirty(){ MAPSTATE.dirty=true; }
-// far culling : the valley is 5x bigger than the fog lets you see (fog density .0036 at least : 99% fog at 600 m). Big static meshes
-// registered here are hidden when their nearest point is past FAR_CULL_D from the camera (09_main.js, 4 times a second).
+// far culling : the valley is 5x bigger than the fog lets you see. Big static meshes registered here are hidden when their nearest
+// point is past the distance where the fog covers 99 % of them (exp2 fog : 2.2 / density, so ~600 m at dusk, ~460 m at night ;
+// never more than 600 m). 09_main.js runs it 4 times a second.
 // Only for meshes in world coordinates that nothing else hides or shows (terrain chunks, merged static cells, tree groves)
-const FAR_CULL=[], FAR_CULL_D=600;
+const FAR_CULL=[], FAR_CULL_D=600, FAR_CULL_K=2.2;
 function farCull(o){ if(o.isInstancedMesh) o.computeBoundingSphere(); else if(!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); FAR_CULL.push(o); return o; }
-function farCullTick(cp){ for(const o of FAR_CULL){ const s=o.isInstancedMesh?o.boundingSphere:o.geometry.boundingSphere; o.visible=s.center.distanceTo(cp)-s.radius<FAR_CULL_D; } }
+function farCullD(){ return Math.min(FAR_CULL_D,FAR_CULL_K/Math.max(1e-4,scene.fog?scene.fog.density:0)); }
+// every other top-level object of the scene (people, props, gates, creatures...) is found once at the end of the load (farCullScan, 99_start.js).
+// Those are hidden through layer 1, never through .visible, so the code that shows or hides them keeps its own say
+const FAR_OBJ=[];
+function farCullScan(){ const skip=new Set(FAR_CULL), box=new THREE.Box3(), sp=new THREE.Sphere(); for(const c of CREATURES) if(c.wrap) skip.add(c.wrap);
+  for(const o of scene.children){ if(skip.has(o)||o.isLight||o.isInstancedMesh||o.frustumCulled===false||o===player.g||o.name==='terrain') continue;
+    const meshes=[]; o.traverse(m=>{ if((m.isMesh||m.isLine||m.isPoints||m.isSprite)&&!skip.has(m)&&!m.isInstancedMesh&&m.frustumCulled!==false) meshes.push(m); }); if(!meshes.length) continue;
+    box.setFromObject(o); if(box.isEmpty()) continue; box.getBoundingSphere(sp); if(sp.radius>150) continue;   // spread all over the world : leave it
+    const near=o.position.distanceTo(sp.center)<sp.radius+5;   // a group placed where its parts are (it may move) or a container at the origin (its parts stay put)
+    FAR_OBJ.push({o,meshes,fixed:!near,c:sp.center.clone(),r:(near?o.position.distanceTo(sp.center):0)+sp.radius+20,off:false}); } }
+function farCullTick(cp){ const D=farCullD();
+  for(const o of FAR_CULL){ const s=o.isInstancedMesh?o.boundingSphere:o.geometry.boundingSphere; o.visible=s.center.distanceTo(cp)-s.radius<D; }
+  for(const f of FAR_OBJ){ const off=(f.fixed?f.c.distanceTo(cp):f.o.position.distanceTo(cp))-f.r>D; if(off!==f.off){ f.off=off; for(const m of f.meshes) m.layers.set(off?1:0); } } }
 
 // ----- 02_terrain.js
 // ===================== 02 TERRAIN : the valley of Dunmere (sea doc west, castle doc east, the Peak doc north), roads, pads, sky, water, grass
@@ -871,12 +884,13 @@ function rawH(x,z){
 function valleyH(x,z,h){
   h-=20*smooth((-z-235)/190);                                       // past the castle the land steps down toward Blackwood
   h+=12*smooth((-x-110)/90)*(1-smooth((z-coastZ(x)+8)/30));         // the north band stays above the sea up to its own beach
-  h=lerp(h,-6,smooth((x-222)/40)*smooth((z+497)/10));               // doc south : the valley slides into the sea
+  h=lerp(h,-6,smooth((x-222)/40)*smooth((z+514)/10));               // doc south : the valley slides into the sea (down to Blackwood's rim)
   const bw=smooth((-z-508)/16); if(bw>0) h=lerp(h,17+(fbm2(x*.02+7,z*.02)-.5)*8,bw);   // Blackwood's floor
   { const r=1-smooth((Math.abs(z-RIDGE_Z)-2)/7); if(r>0) h+=r*9*smooth((Math.abs(x-BARRIER.x-3)-10)/8); }   // the bank, open at the barrier
   h=biomeH(x,z,h);                                                  // Blackwood's rims, then the land past them (step 8, 20_world8.js)
   const d=chainD(x,z); if(d<48) h+=CHAIN_H*(1-smooth((d-8)/40))*(.8+fbm2(x*.025+3,z*.025)*.4);
   const dp=Math.hypot(x-PEAK.x,z-PEAK.z); if(dp<115) h+=PEAK.h*(1-smooth((dp-20)/95));
+  h=lerp(h,-6,smooth((z-184)/14)*smooth((-x-470)/40));   // doc north-west : the chain's foot ends in the sea, not at the world's edge
   return peakH(x,z,h); }   // step 8 : the Peak's ledge road and Summit Road (20_world8.js)
 const ROADS=[];
 function addRoad(ctrl,w,kind,name){ const curve=new THREE.CatmullRomCurve3(ctrl.map(([x,z])=>V3(x,0,z)),false,'catmullrom',.5); const len=curve.getLength(); const n=Math.max(8,Math.round(len/1.5));
@@ -2693,7 +2707,7 @@ function treadle(f,x,z,ry){ const t=f.sub(x,0,z,ry);
   for(const y of[.07,.17]) D.geo(G('dmcoil2',()=>new THREE.TorusGeometry(.28,.06,5,12)),MAT.rope,.6,dy+y,24.6,Math.PI/2,0,0);
   for(const x of[-1.2,1.2]) D.cyl(.12,.14,.4,MAT.iron,x,dy+.2,22,8);
   addSolid(-24,125.4,3.4,1.0,0,dy); DUNMERE.pos.dockRoot=V3(-24,hAt(-24,124.4),124.4);
-  spot('dock',DUNMERE.pos.dockRoot,2.2,'The old dock',think('Rotten. Not today.'));
+  spot('dock',DUNMERE.pos.dockRoot,2.2,'The old dock',think('Rotten through. Nobody sails from Dunmere any more.'));
   // three rotten boats : two half sunk, one on the sand
   const hull=G('dmhull',()=>{ const g=new THREE.CylinderGeometry(.75,.75,4.2,10,1,true,Math.PI/2,Math.PI); g.rotateX(-Math.PI/2); g.scale(1,.7,1); return g; });
   const boat=(x,y,z,ry,rx,rz,beached)=>{ const f=new Frame(x,y,z,ry); f.geo(hull,HULL,0,0,0,rx,0,rz);
@@ -3599,7 +3613,7 @@ function caveDA(x,z){ const dx=x-CAVE.x, dz=z-CAVE.z, c=Math.cos(CAVE.ry), s=Mat
 function vSpawn(kind,key,g,x,z,o={}){ const st=creatureStats(key), B=VB(key);
   const c=Object.assign({kind,vk:key,g,home:V3(x,0,z),pos:V3(x,0,z),hp:st.health,max:st.health,def:st.defense,rank:st.rank,boss:BOSS_RANKS.includes(st.rank),bname:B.name,
     state:'idle',t:vRS(0,2),cd:0,vel:V3(),dead:false,hold:null,seen:false,h:vRS(0,6.28),dotC:VDOT[kind],rad:.5,respawn:0,dT:0},o);
-  c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); g.rotation.y=c.h; g.userData.sc0=g.scale.clone(); scene.add(g); CREATURES.push(c); VALLEY.push(c); return c; }
+  c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); g.rotation.y=c.h; g.userData.sc0=g.scale.clone(); compactRig(g); scene.add(g); CREATURES.push(c); VALLEY.push(c); return c; }
 function vSees(c,range,leash){ return !player.dead&&GAME.state==='play'&&!cam.cine&&dxz(c.pos,player.pos)<range&&dxz(player.pos,c.home)<leash; }
 function vFace(c,dx,dz,dt,k=8){ c.h+=angDiff(Math.atan2(dx,dz),c.h)*Math.min(1,dt*k); }
 function vKnock(c,dt){ c.pos.x+=c.vel.x*dt; c.pos.z+=c.vel.z*dt; c.vel.multiplyScalar(Math.pow(.02,dt)); collide(c.pos,c.rad); }
@@ -4001,7 +4015,7 @@ function drawMinimap(focus,yaw){ if(MAPSTATE.dirty) mapBase.paint(); const cv=$(
   g.fillStyle='#efe9df'; g.beginPath(); g.moveTo(W/2,W/2-12); g.lineTo(W/2+8,W/2+9); g.lineTo(W/2,W/2+4); g.lineTo(W/2-8,W/2+9); g.closePath(); g.fill();
   g.strokeStyle='rgba(216,180,106,.6)'; g.lineWidth=3; g.beginPath(); g.arc(W/2,W/2,W/2-2,0,7); g.stroke(); }
 function zoneName(p){ if(inCave(p.x,p.z)) return 'YOUR CAVE'; if(p.z<RIDGE_Z-4) return 'BLACKWOOD'; if(hollowK(p.x,p.z)>.35) return 'THE GLIMMERHOLLOW'; if(Math.hypot(p.x-IRONROOT.x,p.z-IRONROOT.z)<42) return 'IRONROOT HOLD';
-  if(p.z<-128&&p.z>-215&&Math.abs(p.x)<70) return 'THE CASTLE'; if(glimK(p.x,p.z)>.5) return 'THE GLIMMERHOLLOW'; if(p.z<-300&&p.x>20) return 'THE OLD ROAD'; if(p.x>88) return 'THE MOOR'; if(p.z>66) return 'THE LOW'; if(p.z<-12) return 'THE HIGH STREET'; return 'MARKET TOWN'; }
+  if(p.z<-128&&p.z>-215&&Math.abs(p.x)<70) return 'THE CASTLE'; if(p.z<-110&&vSegD(p.x,p.z,EXITROAD_PTS)<12) return 'THE OLD ROAD'; if(glimK(p.x,p.z)>.5) return 'THE GLIMMERHOLLOW'; if(p.z<-300&&p.x>20) return 'THE OLD ROAD'; if(p.x>88) return 'THE MOOR'; if(p.z>66) return 'THE LOW'; if(p.z<-12) return 'THE HIGH STREET'; return 'MARKET TOWN'; }
 // ---------- black cards + fades
 function fade(on){ $('fade').classList.toggle('on',on); }
 function cards(list,done){ const c=$('cards'), t=$('cardtxt'); c.classList.add('on'); let i=0, timer=null;
@@ -4087,7 +4101,7 @@ const WRECK=(()=>{ const g=new THREE.Group(), body=new THREE.Group(); g.add(body
   const wheels=[]; const wg=new THREE.CylinderGeometry(.55,.55,.32,10); wg.rotateZ(Math.PI/2);
   for(const sx of[-1,1]) for(const sz of[-1,1]){ if(sx>0&&sz>0) continue; const w=new THREE.Group(); w.position.set(sx*1.12,.55,sz*1.45); body.add(w); const t=new THREE.Mesh(wg,MC(0x1a1612)); t.castShadow=true; w.add(t);
     for(let k=0;k<5;k++){ const sp=new THREE.Mesh(boxGeo(.06,.9,.08,0),MAT.beam); sp.rotation.x=k/5*Math.PI; sp.position.x=sx*.12; w.add(sp); } const hub=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,.36,6).rotateZ(Math.PI/2),MAT.iron); w.add(hub); wheels.push(w); }
-  const px=WRECK_AT.x, pz=WRECK_AT.z; g.position.set(px,hAt(px,pz)-.12,pz); g.rotation.set(.03,2.6,-.09); scene.add(g); addSolid(px,pz,2.5,4.7,2.6,hAt(px,pz)+2.4);
+  const px=WRECK_AT.x, pz=WRECK_AT.z; g.position.set(px,hAt(px,pz)-.12,pz); g.rotation.set(.03,2.6,-.09); compactRig(g); scene.add(g); addSolid(px,pz,2.5,4.7,2.6,hAt(px,pz)+2.4);
   return g; })();
 // ---------- quest
 const QUEST={
@@ -4284,7 +4298,7 @@ function finaleBurst(){ const P=POLE; SFX.fanfare(); msg('<span style="font-size
   let n=0; const fw=setInterval(()=>{ const c=pickS([0xff4a4a,0xffcf5a,0x5ad8ff,0xa55cff,0xefe9df,0x4fff8a]); burst(V3(P.x+RS(-22,22),P.y+RS(16,26),P.z+RS(-34,-8)),c,220,RS(9,14),2.2); beep(RS(200,500),.4,'sine',.03,0,.3); noiseBurst(.3,.08,300,.15); if(++n>26) clearInterval(fw); },320);
   setTimeout(()=>{ const L=V3(P.x,P.y+9,P.z-20); cine(clearShot(L,[V3(P.x+4,P.y+2.6,P.z+14),V3(P.x-4,P.y+2.6,P.z+14),V3(P.x+2,P.y+3.5,P.z+9),V3(P.x,P.y+8,P.z+8)]),L,3); },2600);
   setTimeout(()=>cine(V3(P.x+4,P.y+34,P.z+30),V3(CASTLE.x,50,CASTLE.z+20),4.5),6200);
-  setTimeout(()=>{ $('endtxt').innerHTML=`Dunmere is <b>SDF Kingdom</b> now. ${S.followers.length} members, Old Moss, and a banner nobody can take down.<br><br>Up the hill, behind the blue gate, the King has heard your name.<br><i>— end of the mini demo —</i>`; $('end').classList.add('on'); },11500); }
+  setTimeout(()=>{ $('endtxt').innerHTML=`Dunmere is <b>SDF Kingdom</b> now. ${S.followers.length} members, Old Moss, and a banner nobody can take down.<br><br>Up the hill, in his castle, the King has heard your name.<br><i>— end of the mini demo —</i>`; $('end').classList.add('on'); },11500); }
 // ---------- interaction (E)
 function interactions(){ const L=[]; const near=(p,r)=>dxz(p,player.pos)<r;
   if(near(MOSS_G.position,4.6)&&!S.finale) L.push({d:dxz(MOSS_G.position,player.pos)-1.5,label:S.pieces.some(p=>p.id==='mantle'&&!p.given)?'Offer the Sacred Mantle':'Talk to Old Moss',act:talkMoss});
@@ -4389,7 +4403,7 @@ function talkThane(){ const hood=S.pieces.find(p=>p.id==='ghood'&&!p.given);
   if(S.dw>=2){ say('Thane Gorrim',[pickS(['Ironroot forges for SDF. Hit them with the runes, tall one.','When your banner rises in the square, Ironroot will stand under it.','Warm. Warmer than any helm.'])]); return; }
   if(S.dw===0){ say('Thane Gorrim',['Hold there, tall one. This is Ironroot. The gate does not open for rags.','…Rags. Hm. You sewed those yourself?','The goblins of the Glimmerhollow steal our crystal and grow fat on mushroom felt.','Bring three Glowcap felt. Sew me a hood fit for a Thane, and Ironroot will forge for you.'],
     ()=>{ S.dw=1; renderGoals(); msg('Glowcap felt : goblins wear it. In the sunken Glimmerhollow, north of the castle, and deep in Blackwood.',3.4); }); return; }
-  if(!hood){ say('Thane Gorrim',[(S.mat.spore||0)>=3?'You have the felt. Now sew. At your bench, not at my gate.':`Three Glowcap felt. You have ${S.mat.spore||0}. The goblins have the rest.`]); return; }
+  if(!hood){ say('Thane Gorrim',[(S.mat.spore||0)>=3?'You have the felt. Now sew. At your machine, not at my gate.':`Three Glowcap felt. You have ${S.mat.spore||0}. The goblins have the rest.`]); return; }
   document.body.classList.add('cine'); const p=THANE.pos; cine(V3(p.x+3.2,p.y+2.2,p.z+5.5),V3(p.x,p.y+1.1,p.z),1.4);
   say('Thane Gorrim',['A hood. Purple. Glowing. Hm.','<i>You put the Glowcap Hood on Thane Gorrim.</i>'],()=>{ hood.given=true; glowHood(THANE.g); SFX.mythic(); burst(p.clone().add(V3(0,1.4,0)),0xc070ff,90,5,1.4);
     setTimeout(()=>say('Thane Gorrim',['By the deep roots… it is warm.','Ironroot wears SDF now. Give me your hands, tall one.','<i>Varn hammers two rune knuckles onto your fists.</i>'],()=>{ S.dw=2; giveKnuckles(); endCine(); renderGoals(); renderInv();
@@ -4882,12 +4896,12 @@ function tickEffects(dt){ if(player.dead){ if(Object.keys(S.fx).length){ S.fx={}
   if(S.zonePoison>s.poison_res&&GAME.state==='play'&&!cam.cine) dot+=(S.zonePoison-s.poison_res)*Z.per_point_per_s;
   S.dot=dot; if(dot>0){ S.hp-=dot*dt; _zoneTick-=dt; if(_zoneTick<=0){ _zoneTick=1; dmgNum(player.pos.clone().add(V3(0,2.1,0)),'-'+(Math.round(dot*10)/10),'poison'); } renderLife(); if(S.hp<=0) die(); }
   tickHeal(dt); if(changed) renderEffects(); }
-// ---------- bandages (10.6) : 1 linen = 3 bandages, at the bench. H : 80 Life in 2 seconds. 5 at most. They work in a fight
+// ---------- bandages (10.6) : 1 linen = 3 bandages, at the machine. H : 80 Life in 2 seconds. 5 at most. They work in a fight
 S.bandages=0; S.heal=null;
 function sewBandages(r){ const B=BAL.bandage; if(!canSew(r)||(S.bandages||0)>=B.max){ SFX.blip(); return; } for(const [k,n] of Object.entries(r.need)) S.mat[k]-=n;
   S.bandages=Math.min(B.max,S.bandages+B.per_linen); SFX.sew(); SFX.loot(); toast(0,r.n,'H to use one : '+B.heal+' Life in '+B.heal_s+' s.'); renderInv(); renderSew(); }
 function useBandage(){ const B=BAL.bandage; if(player.dead||GAME.state!=='play'||UI.sewOpen||UI.dlg) return;
-  if(!S.bandages){ msg('No bandages. Sew some at your bench (1 linen = 3).',1.8); SFX.blip(); return; }
+  if(!S.bandages){ msg('No bandages. Sew some at your machine (1 linen = 3).',1.8); SFX.blip(); return; }
   if(S.heal){ return; } if(S.hp>=heroMaxHp()){ msg('You are not hurt.',1.2); return; }
   S.bandages--; S.heal={t:B.heal_s,per:B.heal/B.heal_s}; SFX.sew(); msg('Bandage',1); renderInv(); }
 function tickHeal(dt){ const h=S.heal; if(!h) return; if(player.dead){ S.heal=null; return; } const k=Math.min(dt,h.t); h.t-=dt; S.hp=Math.min(heroMaxHp(),S.hp+h.per*k); renderLife(); if(h.t<=0) S.heal=null; }
@@ -5123,7 +5137,7 @@ function knockTick(dt){ const K=FLOW.knock; if(!K) return; K.t+=dt;
     if(st.machine==='placed') add('m3',"Optional · Dig in Mother Agathe's bins",`Behind the Hoard House, in the Low. ${VBIN().price} $ a dig. Fabric to sew with.`,st.binSpins>0,true);
     add('m4','Find a way out of the valley','The old road leaves the High Street and climbs to Blackwood. Somebody guards it.',st.hobb>=1);
     if(st.hobb>=1){
-      add('m5',`Ember Crystals (${Math.min(need.ember,S.mat.ember||0)}/${need.ember})`,'Red light in the rock : the low room at the back of your cave. Strike them loose.',coat||(S.mat.ember||0)>=need.ember);
+      add('m5',`Ember Crystals (${coat?need.ember:Math.min(need.ember,S.mat.ember||0)}/${need.ember})`,'Red light in the rock : the low room at the back of your cave. Strike them loose.',coat||(S.mat.ember||0)>=need.ember);
       add('m6','Old Fur',`Mother Agathe's bins, in the Low. ${VBIN().price} $ a dig.`,coat||(S.mat.oldfur||0)>=need.oldfur);
       add('m7','Sew the Ember Coat','At your machine.',coat);
       add('m8','Give the Ember Coat to Hobb Garrow','The barrier on the old road. He is freezing.',st.gateOpen); }
@@ -5141,7 +5155,8 @@ function setJournal(on){ FLOW.journal=on; $('goals').classList.toggle('shut',!on
 { const st=document.createElement('style'); st.textContent=
     '#goals.shut{width:auto;padding:7px 12px}#goals.shut h3{margin:0}#goals.shut #glist{display:none}#goals h3 kbd{font:600 10px Spectral,serif;letter-spacing:0;opacity:.7;margin-left:8px}'+
     // the cinema bars : 2.35:1 (section 15)
-    'body.cine #bars:before,body.cine #bars:after{height:max(0px,calc((100vh - 100vw / 2.35) / 2))}';
+    'body.cine #bars:before,body.cine #bars:after{height:max(0px,calc((100vh - 100vw / 2.35) / 2))}'+
+    'body.cine #dlg{z-index:16;left:50%;bottom:calc(max(0px,(100vh - 100vw / 2.35) / 2) + 14px)}';   // (the dialogue box stays above the bars)
   document.head.appendChild(st);
   const g=$('goals'); if(g){ g.querySelector('h3').innerHTML='JOURNAL<kbd>J</kbd>'; setJournal(false); }
   const f=$('fol'); if(f) f.style.display='none'; }
@@ -5189,7 +5204,7 @@ const S1_TRUCK=(()=>{ const g=new THREE.Group(), M=c=>new THREE.MeshLambertMater
 const S1_CARD=(()=>{ const t=canvasTex(160,100,(c,W,H)=>{ c.fillStyle='#e9e4d6'; c.fillRect(0,0,W,H); c.fillStyle='#3a5a8a'; c.fillRect(0,0,W,18);
     c.fillStyle='#efe9df'; c.font='bold 11px sans-serif'; c.fillText('NORTH LINE WORKS · EMPLOYEE',8,13); c.fillStyle='#8a8478'; c.fillRect(10,28,44,56);
     c.fillStyle='#2a2622'; c.font='10px sans-serif'; c.fillText('No. 04417',64,40); c.fillText('Shift : nights',64,56); c.fillText('Section : cold store',64,72); c.fillStyle='#c0392b'; c.fillText('VOID',112,92); });
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(.34,.21),new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide})); m.visible=false; scene.add(m); return m; })();
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(.34,.21),new THREE.MeshBasicMaterial({map:t,color:0x8a8680,side:THREE.DoubleSide})); m.visible=false; scene.add(m); return m; })();
 
 // ---------- the overlay : captions on black, the stretched name, the skip hint
 { const st=document.createElement('style'); st.textContent=
@@ -5227,18 +5242,18 @@ function sceneTick(dt){ if(!SC.on) return; SC.t+=dt; const t=SC.t;
   if(SC.ph==='card'){ // close on the card turning in the wind
     s1Truck(Math.min(.62,SC.u+dt*.06)); s1CardMove(dt); const c=SC.card.p; s1Cam(V3(c.x+1.1,c.y+.25,c.z+1.1),c);
     if(t>2.6){ S1_CARD.visible=false; s1Go('pano');
-      cine(V3(58,96,236),V3(170,24,-600),9,V3(-24,92,232),V3(-470,96,-140)); }   // the slow pan, left to right : the Peak, the castle, Blackwood
+      cine(V3(30,62,172),V3(120,20,-420),9,V3(-40,62,175),V3(-160,60,-200)); }   // the slow pan, left to right : the Peak, the castle, Blackwood
     return; }
   if(SC.ph==='pano'){ if(t>1.6&&t<7.6) $('s1name').classList.add('on'); else $('s1name').classList.remove('on');
     if(t>8.4){ fade(true); s1Go('fadeA'); } return; }
   if(SC.ph==='fadeA'){ if(t>1){ s1Truck(.78); s1Go('drop'); fade(false); } return; }
   if(SC.ph==='drop'){ // the truck stops at the Low market and you get off
     const p=s1Truck(Math.min(1,.78+.22*smooth(t/2.4))), f=fw(), V=DUNMERE.pos.vendorStall;
-    const hx=lerp(p.x,V.x,.45), hz=lerp(p.z,V.z,.45);
-    if(!SC.off&&t>2.5){ SC.off=true; player.pos.set(hx,hAt(hx,hz),hz); player.prev.copy(player.pos); player.h=Math.atan2(V.x-hx,V.z-hz); player.g.visible=true; SFX.punch(); }
+    const N=(DUNMERE.npcs.vendor?DUNMERE.npcs.vendor.g.position:V);   // you get off at her stall, where her customers stand
+    if(!SC.off&&t>2.5){ SC.off=true; player.pos.set(V.x,hAt(V.x,V.z),V.z); player.prev.copy(player.pos); player.h=Math.atan2(N.x-V.x,N.z-V.z); player.g.visible=true; SFX.punch(); }
     if(!SC.off) s1Cam(V3(p.x+f.z*9-f.x*6,p.y+3.4,p.z-f.x*9-f.z*6),V3(p.x,p.y+1.6,p.z));
-    else { const M=V3((hx+V.x)/2,player.pos.y+1.5,(hz+V.z)/2), dx=V.x-hx, dz=V.z-hz, l=Math.hypot(dx,dz)||1;
-      s1Cam(clearShot(M,[V3(M.x-dz/l*5,M.y+.8,M.z+dx/l*5),V3(M.x+dz/l*5,M.y+.8,M.z-dx/l*5),V3(M.x-dx/l*5,M.y+1.6,M.z-dz/l*5),V3(M.x,M.y+5,M.z+5)]),M); }
+    else { const dx=N.x-V.x, dz=N.z-V.z, l=Math.hypot(dx,dz)||1, ux=dx/l, uz=dz/l, y=player.pos.y;   // over his shoulder, on her
+      s1Cam(V3(V.x-ux*2.6+uz*.9,y+2.0,V.z-uz*2.6-ux*.9),V3(N.x,N.y+1.45,N.z)); }
     if(SC.off&&t>3.2&&!SC.money){ SC.money=true; msg('<i>(A bag, and '+S.money+' $. That is all.)</i>',3); renderMoney(); }
     if(SC.off&&t>5&&!SC.talk){ SC.talk=true; s1Vendor(()=>s1Go('leave')); }
     return; }
@@ -8016,7 +8031,7 @@ function fiTick(dt,t){ const P=player.pos, inside=fiIn(P);
 
 // ----- 99_start.js
 // ===================== 99 START : always the last file. Everything above is loaded, so the loop can start
-const nMerged=sFlush(); console.log('kingdom ready · merged meshes',nMerged,'· lights',LIGHT_SRC.length,'· solids',SOLIDS.length);
+const nMerged=sFlush(); farCullScan(); console.log('kingdom ready · merged meshes',nMerged,'· lights',LIGHT_SRC.length,'· solids',SOLIDS.length);
 // hooks for the browser console (F12) and for automatic tests :
 //   __sdf.ev("code")   runs code inside the game            __sdf.play()   skips the title and the cards (or open the page with ?play)
 //   __sdf.hold(true)   freezes the game                     __sdf.sim(n)   then plays n images of 1/60 s by hand, exactly

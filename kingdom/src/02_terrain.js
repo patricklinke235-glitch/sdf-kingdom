@@ -26,12 +26,13 @@ function rawH(x,z){
 function valleyH(x,z,h){
   h-=20*smooth((-z-235)/190);                                       // past the castle the land steps down toward Blackwood
   h+=12*smooth((-x-110)/90)*(1-smooth((z-coastZ(x)+8)/30));         // the north band stays above the sea up to its own beach
-  h=lerp(h,-6,smooth((x-222)/40)*smooth((z+497)/10));               // doc south : the valley slides into the sea
+  h=lerp(h,-6,smooth((x-222)/40)*smooth((z+514)/10));               // doc south : the valley slides into the sea (down to Blackwood's rim)
   const bw=smooth((-z-508)/16); if(bw>0) h=lerp(h,17+(fbm2(x*.02+7,z*.02)-.5)*8,bw);   // Blackwood's floor
   { const r=1-smooth((Math.abs(z-RIDGE_Z)-2)/7); if(r>0) h+=r*9*smooth((Math.abs(x-BARRIER.x-3)-10)/8); }   // the bank, open at the barrier
   h=biomeH(x,z,h);                                                  // Blackwood's rims, then the land past them (step 8, 20_world8.js)
   const d=chainD(x,z); if(d<48) h+=CHAIN_H*(1-smooth((d-8)/40))*(.8+fbm2(x*.025+3,z*.025)*.4);
   const dp=Math.hypot(x-PEAK.x,z-PEAK.z); if(dp<115) h+=PEAK.h*(1-smooth((dp-20)/95));
+  h=lerp(h,-6,smooth((z-184)/14)*smooth((-x-470)/40));   // doc north-west : the chain's foot ends in the sea, not at the world's edge
   return peakH(x,z,h); }   // step 8 : the Peak's ledge road and Summit Road (20_world8.js)
 const ROADS=[];
 function addRoad(ctrl,w,kind,name){ const curve=new THREE.CatmullRomCurve3(ctrl.map(([x,z])=>V3(x,0,z)),false,'catmullrom',.5); const len=curve.getLength(); const n=Math.max(8,Math.round(len/1.5));

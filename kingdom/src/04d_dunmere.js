@@ -371,7 +371,7 @@ function treadle(f,x,z,ry){ const t=f.sub(x,0,z,ry);
   for(const y of[.07,.17]) D.geo(G('dmcoil2',()=>new THREE.TorusGeometry(.28,.06,5,12)),MAT.rope,.6,dy+y,24.6,Math.PI/2,0,0);
   for(const x of[-1.2,1.2]) D.cyl(.12,.14,.4,MAT.iron,x,dy+.2,22,8);
   addSolid(-24,125.4,3.4,1.0,0,dy); DUNMERE.pos.dockRoot=V3(-24,hAt(-24,124.4),124.4);
-  spot('dock',DUNMERE.pos.dockRoot,2.2,'The old dock',think('Rotten. Not today.'));
+  spot('dock',DUNMERE.pos.dockRoot,2.2,'The old dock',think('Rotten through. Nobody sails from Dunmere any more.'));
   // three rotten boats : two half sunk, one on the sand
   const hull=G('dmhull',()=>{ const g=new THREE.CylinderGeometry(.75,.75,4.2,10,1,true,Math.PI/2,Math.PI); g.rotateX(-Math.PI/2); g.scale(1,.7,1); return g; });
   const boat=(x,y,z,ry,rx,rz,beached)=>{ const f=new Frame(x,y,z,ry); f.geo(hull,HULL,0,0,0,rx,0,rz);
