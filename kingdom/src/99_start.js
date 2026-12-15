@@ -1,5 +1,5 @@
 // ===================== 99 START : always the last file. Everything above is loaded, so the loop can start
-const nMerged=sFlush(); console.log('kingdom ready · merged meshes',nMerged,'· lights',LIGHT_SRC.length,'· solids',SOLIDS.length);
+const nMerged=sFlush(); farCullScan(); console.log('kingdom ready · merged meshes',nMerged,'· lights',LIGHT_SRC.length,'· solids',SOLIDS.length);
 // hooks for the browser console (F12) and for automatic tests :
 //   __sdf.ev("code")   runs code inside the game            __sdf.play()   skips the title and the cards (or open the page with ?play)
 //   __sdf.hold(true)   freezes the game                     __sdf.sim(n)   then plays n images of 1/60 s by hand, exactly
