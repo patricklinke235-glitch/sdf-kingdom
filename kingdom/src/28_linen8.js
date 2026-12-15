@@ -82,3 +82,15 @@ try{ peddlerPlace((st8().nightN||0)%PEDDLER_SPOTS.length); }catch(e){ console.er
   n.talk.act=()=>say('Old Dunna',['<i>(She touches your sleeve.)</i> Cheap twill. You need better.','My bins are by the cart. Sacks, rat leather, old-world linen from the galleries. Dig.']);
   binRow('dunna',P.x-1.2,P.z+4.6,.5,1.5); }
 
+// ---------- (the Blood Quarter, 7.7) The Carmine Chapel : Sister Carmine, a nun in a dark red robe and a black veil. A small red chapel,
+// red linen, candles by the hundred on the piles. Behind the fortifications ; a tank carcass leans against its back wall
+{ const P=CARMINE, y=hAt(P.x,P.z), fr=new Frame(P.x,y,P.z,1.2), RED=MC(0x6a1418), DARK=MC(0x2a0a0c), CAND=glowMat(0x3a2a10,0xffd080,2.2);
+  fr.box(6,5,8,RED,0,2.5,0,1); fr.geo(G('carRoof',()=>new THREE.ConeGeometry(5.4,3.4,4).rotateY(Math.PI/4)),DARK,0,6.7,0,0,0,0,.8,1,1.1,true);
+  fr.box(1.2,5,1.2,RED,0,7.5,-3.4,1); fr.box(.12,1.2,.12,MC(0xd8c8a8),0,10.6,-3.4,0); fr.box(.7,.12,.12,MC(0xd8c8a8),0,10.8,-3.4,0);   // the little bell tower and its cross
+  fr.box(1.8,3,.2,DARK,0,1.5,4.05,0); fr.box(4.4,1.4,2.8,MC(0x5a5a3a),0,.8,-6,1,.5,0,0); fr.box(2.4,1,2,MC(0x6a3a22),0,1.9,-6.4,1,.5,0,0);   // the door ; the tank carcass behind
+  for(let i=0;i<7;i++){ const a=RS(0,6.28), r=RS(4.6,6.4), x=Math.sin(a)*r, z=Math.cos(a)*r+2; fr.box(RS(.6,1),RS(.4,.8),RS(.5,.8),MC(pickS([0x8a0a14,0x6a1418,0x4a0a10])),x,.3,z,0,0,RS(0,3),0);   // piles of red linen, candles on top
+    for(let k=0;k<5;k++) fr.box(.05,.16,.05,CAND,x+RS(-.25,.25),.75,z+RS(-.2,.2),0); }
+  addSolid(P.x,P.z,6,8,1.2,y+5); lightSrc(P.x+Math.sin(1.2)*4.5,y+1.4,P.z+Math.cos(1.2)*4.5,0xffd080,22,1.3);
+  const n=npc8('Sister Carmine',{female:true,skin:0xd8c0b0,hair:0x0a0808,hairStyle:'long',top:'robe',topC:0x5a0a10,bottom:'hose',botC:0x1a0808,age:2},P.x+Math.sin(1.2)*5.2,P.z+Math.cos(1.2)*5.2,1.2+Math.PI);
+  n.talk.act=()=>say('Sister Carmine',['Blessed be the ones who bleed. Sit, child, the mist cannot reach you by the candles.','My bins hold Blood Silk, Blackbark, the Khemdeck\'s red leathers. The deep ones open for the worthy.']);
+  binRow('carmine',P.x+Math.sin(1.2)*6.4+Math.cos(1.2)*-1.5,P.z+Math.cos(1.2)*6.4,1.2,1.5); }

@@ -9,7 +9,7 @@ const FRAME={north:{x:-1,z:0},south:{x:1,z:0},east:{x:0,z:-1},west:{x:0,z:1}};
 function docDir(dx,dz){ const n=-dx, e=-dz, a=Math.atan2(e,n); const W=['north','north-east','east','south-east','south','south-west','west','north-west'];
   return W[((Math.round(a/(Math.PI/4))%8)+8)%8]; }
 // ---------- world bounds (metres). The terrain grid, the hero clamp, the creature net and the minimap all follow these
-const WX0=-1000, WX1=300, WZ0=-1300, WZ1=215, CELL=2;   // step 8 : grown doc north (x) and doc east (z) for the Moor, the Mire, the Random Forest and the Underground
+const WX0=-1360, WX1=300, WZ0=-1300, WZ1=215, CELL=2;   // step 8 : grown doc north (x) and doc east (z) for the Moor, the Mire, the Random Forest, the Underground and the Blood Quarter
 // ---------- the northern chain and the Peak (doc north = world -x). The ridge line is a heightfield ridge about 110 m high ;
 // its walkable foot is about 48 m inside the line. The Peak's summit stands just past the west edge of the grid
 const PEAK={x:-640,z:-200,h:240};
@@ -46,12 +46,15 @@ const MOOR_SEA_X=246, EAST_SEA_Z=-1238;         // where the Moor slides into th
 const MIRE={x0:-600,x1:-146,z0:-1262,z1:-838};   // The Mire (7.5) : doc north of the Moor, in the middle of the island
 const RFOREST={x0:-962,x1:-618,z0:-1150,z1:-250};// The Random Forest (7.13) : doc north of the Mire, toward the Blood Quarter
 const UNDERGROUND={x0:-960,x1:-660,z0:-120,z1:140}; // The Underground (7.14) : a sealed hollow past the Peak, entered by fading in (never seen from outside)
+const BLOODQ={x0:-1335,x1:-992,z0:-760,z1:-210};    // The Blood Quarter (7.7) : doc north of the Random Forest, behind its fortifications
 // the passes : a straight cut through the rock between two places (a and b, width w each side). h0/h1 : floor heights, or null = the ground at that end
 const BIOME_PASSES=[
   {id:'bwgap',a:[126,-808],b:[128,-866],w:6,h0:17,h1:null},   // the one gap in Blackwood's doc east wall : the Moor road goes through
   {id:'moormire',a:[-96,-1024],b:[-178,-1038],w:6,h0:null,h1:6.2},   // the Moor road goes down to the Mire's bank
   {id:'ironroot',a:[-586,-1192],b:[-672,-1204],w:20,h0:6.2,h1:8},   // the narrow ravine to Ironroot Hold, doc north of the Mire
   {id:'mireforest',a:[-574,-1030],b:[-664,-1040],w:7,h0:6.2,h1:null},   // a muddy track climbs from the Mire's bank into the Random Forest
+  {id:'barrageA',a:[-936,-560],b:[-1016,-560],w:7,h0:null,h1:null},   // the two barrages : the only ways from the Random Forest into the Blood Quarter
+  {id:'barrageB',a:[-936,-330],b:[-1016,-330],w:7,h0:null,h1:null},
 ];
 // the Moor's places
 const GREYFELL={x:100,z:-1068,r:6};             // Greyfell Tower : round, ruined, 18 m, black ivy, crows. The Bog Brute guards it
@@ -84,6 +87,17 @@ const CANDLEMOSS={x:-700,z:-70,lake:16}, DRIP_END={x:-760,z:118}, GRUBHOLLOW={x:
 const UG_BORER={x:-840,z:10,r:26};                 // where the 3 paths meet : The Great Borer's hall
 const UG_PITS=[[-900,60,7],[-880,-40,6],[-945,10,6]];   // the black pits : bottomless (a fall sends you back up hurt)
 const DUNNA_CART={x:-736,z:128};                  // Old Dunna : an overturned mine cart at the end of an old gallery, behind a rockslide
+// the Blood Quarter (7.7) : red earth, black trees, red mist. The fortification runs along BQ_WALL_X with two guarded gates (the barrages)
+const BQ_WALL_X=-990, BQ_GATES=[-560,-330];
+const KHEMCAMP={x:-1112,z:-600,r:40};             // the Khemdeck camp : rusted sheet and black logs, tank carcasses welded into towers ; Rusk's ring of tanks in the middle
+const RUSK_RING={x:-1112,z:-600,r:15};
+const CRIMSON_KEEP={x:-1296,z:-470};              // The Crimson Keep : black stone and Khemdeck metal, at the back of the quarter (a boss place, entered by a 1 s fade)
+const REDMOURN={x:-1186,z:-290};                  // Redmourn House : your cabin here (6.4, bought later). The Khemdeck Warlord guards its yard
+const SAP_PRESS={x:-1050,z:-440};                 // The Red Sap Press : a wooden press, vats of red sap, a sap seller
+const CARMINE={x:-1046,z:-706};                   // The Carmine Chapel : Sister Carmine's linen house (9.5)
+const WALKTREE={x:-1292,z:-270,r:24};             // the clearing of the tallest black tree (120 m) : The Walking Tree's ground
+const BLOOD_HUTS=[[-1030,-640,.4,'butcher'],[-1075,-500,2.1,'tapper'],[-1160,-700,1.2,'smoke'],[-1020,-260,3,0],[-1140,-380,.8,0],[-1230,-560,2.6,0],
+  [-1250,-700,1.7,0],[-1200,-440,.2,0],[-1300,-620,2.2,0],[-1080,-260,1.1,0],[-1250,-360,2.8,0],[-1170,-500,.6,0]];   // the 12 blood huts (on rentre direct)
 // the linen houses of the Moor and the Mire (9.5) : hidden, no marker
 const HARL_MILL={x:-80,z:-1160,dip:5};            // Widow Harl : a ruined mill in a misty hollow of the Moor, you hear her wheel before you see it
 const GRISK_HOUSE={x:-566,z:-1168};               // Grisk : a stilt shack in the tall reeds ; at night, green lanterns lead to it

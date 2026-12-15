@@ -36,6 +36,9 @@ function landH(x,z,pass){
     { const d=Math.hypot(x-CANDLEMOSS.x,z-CANDLEMOSS.z); if(d<CANDLEMOSS.lake+6) m-=3*(1-smooth((d-CANDLEMOSS.lake*.7)/6)); }
     for(const [px,pz,pr] of UG_PITS){ const d=Math.hypot(x-px,z-pz); if(d<pr+3) m=lerp(-40,m,smooth((d-pr)/3)); }
     h=lerp(h,m,k); }
+  if((k=boxK(x,z,BLOODQ,14))>0){ let m=38+(n-.5)*14+(n2-.5)*3;   // the Blood Quarter : red rolling ground, a little above the forest
+    for(const P of [KHEMCAMP,WALKTREE]){ const d=Math.hypot(x-P.x,z-P.z); if(d<P.r+14) m=lerp(38,m,smooth((d-P.r)/14)); }
+    h=lerp(h,m,k); }
   if(pass) for(const P of BIOME_PASSES){ const [d,t]=segDT(x,z,P.a,P.b); if(d>P.w+10) continue;
     if(P._h0==null){ P._h0=P.h0??landH(P.a[0],P.a[1],false); P._h1=P.h1??landH(P.b[0],P.b[1],false); }
     const ph=lerp(P._h0,P._h1,smooth(t)), kk=1-smooth((d-P.w)/10); if(ph<h) h=lerp(h,ph,kk); }
@@ -54,13 +57,16 @@ function biomePads(){
   addPad(MILLSTONE.x,MILLSTONE.z,12,12,0,1,6,PADS[PADS.length-1].h);
   addPad(SHEPHERD_RING.x,SHEPHERD_RING.z,30,30,0,1,8);                            // the Stone Shepherd's ring
   addPad(HARL_MILL.x,HARL_MILL.z,16,16,0,1,14,landH(HARL_MILL.x,HARL_MILL.z,true)-HARL_MILL.dip);   // Widow Harl's hollow
-  addPad(MEGATREE.x,MEGATREE.z,MEGATREE.r*2,MEGATREE.r*2,0,1,12,32); }              // the Mega Tree's clearing                            // the Stone Shepherd's ring
+  addPad(MEGATREE.x,MEGATREE.z,MEGATREE.r*2,MEGATREE.r*2,0,1,12,32);
+  addPad(CRIMSON_KEEP.x,CRIMSON_KEEP.z,44,52,0,1,12); addPad(REDMOURN.x,REDMOURN.z,30,30,0,1,10); addPad(SAP_PRESS.x,SAP_PRESS.z,22,18,0,1,8); addPad(CARMINE.x,CARMINE.z,16,16,0,1,8);   // the Blood Quarter's places
+  for(const [x,z,ry] of BLOOD_HUTS) addPad(x,z,9,9,ry,1,5);
+  for(const gz of BQ_GATES) addPad(BQ_WALL_X,gz,16,14,0,1,8); }              // the Mega Tree's clearing                            // the Stone Shepherd's ring
 // ---------- ground colours (from 02's colour loop)
 // where the slope must not turn the ground to grey rock (the anthills are steep earth)
 function biomeNoRock(x,z){ const d=Math.hypot(x-QUEENHILL.x,z-QUEENHILL.z); return 1-smooth((d-QUEENHILL.r*1.05)/6); }
 function biomeTint(c,x,z,h,n,n2){ if(!farLand(x,z)&&!(z<-780&&Math.abs(x-126)<20)) return;
   if(!BIOME_TINT){ const C=v=>new THREE.Color(v); BIOME_TINT={rock:C(0x3e3a40),rock2:C(0x4c4648),heather:C(0x5a3e5e),dead:C(0x7a7650),heath:C(0x4e5038),ochre:C(0x8a5a34),sand:C(0x8a7a58),
-    mud:C(0x1e2418),weed:C(0x4a6a24),bank:C(0x2e3424),moss:C(0x3e4a2c),leaf:C(0x2a3a1c),leaf2:C(0x3a4a20),ug:C(0x2e2620),ug2:C(0x1e1814)}; }
+    mud:C(0x1e2418),weed:C(0x4a6a24),bank:C(0x2e3424),moss:C(0x3e4a2c),leaf:C(0x2a3a1c),leaf2:C(0x3a4a20),ug:C(0x2e2620),ug2:C(0x1e1814),blood:C(0x6a1418),blood2:C(0x5a1e1a),sap:C(0x9a1a1a)}; }
   const T=BIOME_TINT, far=Math.max(smooth((-z-812)/10),smooth((-x-600)/10)); if(far<=0) return;
   c.lerp(n2>.5?T.rock:T.rock2,far*.9);
   let k;
@@ -69,11 +75,12 @@ function biomeTint(c,x,z,h,n,n2){ if(!farLand(x,z)&&!(z<-780&&Math.abs(x-126)<20
   if((k=boxK(x,z,MIRE,16))>0) c.lerp(h<5.4?(n2>.55?T.weed:T.mud):n2>.5?T.moss:T.bank,k*.92);
   if((k=boxK(x,z,RFOREST,16))>0) c.lerp(n2>.55?T.leaf2:T.leaf,k*.9);
   if((k=boxK(x,z,UNDERGROUND,18))>0) c.lerp(n2>.5?T.ug:T.ug2,k*.95);
+  if((k=boxK(x,z,BLOODQ,14))>0) c.lerp(n2>.66?T.sap:n2>.45?T.blood:T.blood2,k*.95);
   if(h<3.2&&(x>200||z<-1200)) c.lerp(T.sand,smooth((3.2-h)/1.6)); }
 // the minimap's ground colour past the old valley (07_ui.js) : null = keep the usual one
 function biomeMapC(x,z,h){ if(!farLand(x,z)||h<.2) return null;
   if(boxK(x,z,MOOR,14)>.5) return [78,62,70]; if(boxK(x,z,MIRE,16)>.5) return [34,52,30]; if(boxK(x,z,RFOREST,16)>.5) return [30,56,30];
-  if(boxK(x,z,UNDERGROUND,18)>.5) return [20,16,14]; return [44,40,46]; }
+  if(boxK(x,z,UNDERGROUND,18)>.5) return [20,16,14]; if(boxK(x,z,BLOODQ,14)>.5) return [96,26,28]; return [44,40,46]; }
 // ---------- the far mountains (02) had cones standing where the new land is : rebuilt past the new edge of the grid
 (function farMountains8(){ const geos=[], top=new THREE.Color(1,1,1), base=new THREE.Color(.62,.6,.7), RSd=(i)=>((i*7919)%97+97)%97/97;
   const cone=(x,z,r,h,seg=9)=>{ const g=new THREE.ConeGeometry(r,h,seg,6,true); jitter(g,r*.12); g.translate(x,h/2-30,z); const p=g.attributes.position, cl=new Float32Array(p.count*3), cc=new THREE.Color();
