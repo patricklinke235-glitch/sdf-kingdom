@@ -2,9 +2,9 @@
 // the bounds, the compass frame and every step-4 anchor live in 01e_map.js
 const CASTLE={x:0,z:-170,w:88,d:58,gateZ:-141};
 // the Glimmerhollow basin (the deep, poisonous part, by the castle) and Ironroot Hold (dwarves in the doc south-east cliffs)
-const HOLLOW={x:-128,z:-170}, HEART={x:-108,z:-188}, IRONROOT={x:160,z:-150};
+const HOLLOW={x:-128,z:-170}, HEART={x:-108,z:-188}, IRONROOT={x:IRONROOT8.x,z:IRONROOT8.z};   // step 8 : moved doc north of the Mire (01e_map.js)
 function hollowK(x,z){ const dx=x-HOLLOW.x; let dz=z-HOLLOW.z; if(dz>0) dz*=.72; return 1-smooth((Math.hypot(dx,dz)-30)/30); }
-function cliffK(x,z){ return smooth((-156-z)/9)*(1-smooth((Math.abs(x-IRONROOT.x)-30)/20))*smooth((z+300)/30); }
+function cliffK(x,z){ return smooth((IRONROOT.z-6-z)/9)*(1-smooth((Math.abs(x-IRONROOT.x)-30)/20))*smooth((z-IRONROOT.z+150)/30); }
 // distance to the chain's ridge line (01e CHAIN)
 function chainD(x,z){ let best=1e9; for(let i=0;i<CHAIN.length-1;i++){ const ax=CHAIN[i][0], az=CHAIN[i][1], vx=CHAIN[i+1][0]-ax, vz=CHAIN[i+1][1]-az;
     const t=clamp(((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz),0,1), d=Math.hypot(x-ax-vx*t,z-az-vz*t); if(d<best) best=d; } return best; }

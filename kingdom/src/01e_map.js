@@ -49,6 +49,8 @@ const UNDERGROUND={x0:-960,x1:-660,z0:-120,z1:140}; // The Underground (7.14) : 
 // the passes : a straight cut through the rock between two places (a and b, width w each side). h0/h1 : floor heights, or null = the ground at that end
 const BIOME_PASSES=[
   {id:'bwgap',a:[126,-808],b:[128,-866],w:6,h0:17,h1:null},   // the one gap in Blackwood's doc east wall : the Moor road goes through
+  {id:'moormire',a:[-96,-1024],b:[-178,-1038],w:6,h0:null,h1:6.2},   // the Moor road goes down to the Mire's bank
+  {id:'ironroot',a:[-586,-1192],b:[-672,-1204],w:20,h0:6.2,h1:8},   // the narrow ravine to Ironroot Hold, doc north of the Mire
 ];
 // the Moor's places
 const GREYFELL={x:100,z:-1068,r:6};             // Greyfell Tower : round, ruined, 18 m, black ivy, crows. The Bog Brute guards it
@@ -59,9 +61,16 @@ const MILL={x:-46,z:-944,r:5,hill:5};           // Creakwind Mill, on a low butt
 const MILLSTONE={x:-34,z:-955,r:3.2};           // the big millstone, rolled out in front of the mill : the Millgrinder's nest
 const MOORBRIDGE={x:-8,z:-990};                 // the old stone bridge : the Moor road over the stream
 const SHEPHERD_RING={x:-72,z:-1172,r:12};       // a ring of standing stones in the mist ; one leans : the Stone Shepherd (Scroll Master)
-const MOORROAD_PTS=[[150,-575],[168,-612],[158,-662],[140,-722],[128,-778],[126,-826],[132,-872],[155,-905],[160,-945],[132,-984],[82,-1002],[30,-1000],[-8,-990],[-50,-1006],[-92,-1022]];   // out of Blackwood, doc east
+const MOORROAD_PTS=[[150,-575],[168,-612],[158,-662],[140,-722],[128,-778],[126,-826],[132,-872],[155,-905],[160,-945],[132,-984],[82,-1002],[30,-1000],[-8,-990],[-50,-1006],[-92,-1022],[-128,-1030],[-160,-1036],[-176,-1038]];   // out of Blackwood, doc east
 const MOORSTREAM_A=[[-100,-902],[-64,-934],[-30,-966],[-11.5,-985]];            // the stream, cut in two under the bridge
 const MOORSTREAM_B=[[-4.5,-995],[14,-1040],[28,-1100],[48,-1170],[88,-1228],[128,-1278]];
+// the Mire (7.5) : black water at MIRE_WATER over a basin ; islands (the first 8 : the Sharters' caches ; the last : Grisk's), deep channels, the ponds
+const MIRE_WATER=5.3;
+const MIRE_ISLES=[[-262,-930,9],[-300,-1012,8],[-250,-1122,10],[-362,-900,8],[-388,-1052,9],[-420,-1190,8],[-478,-960,9],[-530,-1072,10],[-196,-1104,7]], SHARTER_ISLES=8;
+const MIRE_CHANNELS=[[[-186,-962],[-262,-992],[-340,-978],[-420,-1004],[-500,-1012],[-566,-992]],[[-292,-1176],[-360,-1146],[-416,-1128]]];
+const TOADPOND={x:-450,z:-1125,r:24}, STEWPOOL={x:-555,z:-885,r:20}, MAPMAKER_BOAT={x:-330,z:-1228,r:9};
+const STILLWATER={x:-212,z:-884,r:15}, GRISK_SHACK={x:-196,z:-1104};   // the Mire's two cabins (7.5) : named anchors, step 7 builds the cabins
+const IRONROOT8={x:-648,z:-1214};   // Ironroot Hold (7.5 : the black hills doc north of the Mire, before the snow) : 02_terrain.js reads it
 // ---------- Dunmere (00.8, 5.2). Pads are reserved in 02_terrain.js before the house and shack loops
 const LOWMKT={x:16,z:102,w:16,d:13,ry:0};       // the Low market (reuses the old Rag Hut yard)
 const HOARD={x:-36,z:88,w:16,d:12,ry:.1};       // Mother Agathe's Hoard House

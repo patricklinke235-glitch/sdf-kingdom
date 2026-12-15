@@ -23,8 +23,12 @@ function landH(x,z,pass){
     { const d=Math.hypot(x-QUEENHILL.x,z-QUEENHILL.z), a=Math.atan2(x-QUEENHILL.x,z-QUEENHILL.z), g=Math.abs(angDiff(a,QUEENHILL.gate));   // the Queen's anthill : a ring with a crater, open at the gate
       const dr=d-QUEENHILL.r*.72, ring=(1-smooth((Math.abs(dr)-QUEENHILL.r*.12)/(QUEENHILL.r*(dr>0?.5:.3))))*smooth((g-.16)/.14); m+=QUEENHILL.h*ring; if(d<QUEENHILL.r*.6) m=lerp(m,m-1.2,1-smooth(d/(QUEENHILL.r*.5))); }
     m=lerp(m,-6,smooth((x-MOOR_SEA_X)/34)); m=lerp(m,-6,smooth((EAST_SEA_Z-z)/30)); h=lerp(h,m,k); }
-  if((k=boxK(x,z,MIRE,16))>0){ let m=4.6+(n2-.5)*1.4;             // the Mire : a knee-deep basin (its water is the Mire file's)
-    if(typeof MIRE_ISLES!=='undefined') for(const [ix,iz,ir] of MIRE_ISLES){ const d=Math.hypot(x-ix,z-iz); if(d<ir+10) m=Math.max(m,lerp(7.6+(n2-.5),m,smooth((d-ir+2)/8))); }
+  if((k=boxK(x,z,MIRE,16))>0){ let m=4.6+(n2-.5)*1.4;             // the Mire : a knee-deep basin under MIRE_WATER (its water is 22_mire.js's)
+    for(const C of MIRE_CHANNELS) for(let i=0;i<C.length-1;i++){ const [d]=segDT(x,z,C[i],C[i+1]); if(d<9) m=lerp(m,3.4,1-smooth((d-3)/6)); }   // deep channels (waist deep : eels, leeches)
+    for(const P of [TOADPOND,STILLWATER,MAPMAKER_BOAT]){ const d=Math.hypot(x-P.x,z-P.z); if(d<P.r+6) m=lerp(m,3.2,1-smooth((d-P.r*.6)/(P.r*.4+4))); }
+    { const d=Math.hypot(x-STEWPOOL.x,z-STEWPOOL.z); if(d<STEWPOOL.r+8) m=lerp(m,4.9,1-smooth((d-STEWPOOL.r)/6)); }   // Big Stew's mud pool : flat
+    for(const [ix,iz,ir] of MIRE_ISLES){ const d=Math.hypot(x-ix,z-iz); if(d<ir+10) m=Math.max(m,lerp(7.6+(n2-.5),m,smooth((d-ir+2)/8))); }
+    m=Math.max(m,lerp(m,7,smooth((x-MIRE.x1+10)/8)));               // the bank at the end of the Moor road
     h=lerp(h,m,k); }
   if((k=boxK(x,z,RFOREST,16))>0) h=lerp(h,32+(n-.5)*22+(n2-.5)*3,k);   // the Random Forest : rolling woodland, higher up
   if((k=boxK(x,z,UNDERGROUND,18))>0) h=lerp(h,24+(n-.5)*14+(n2-.5)*4,k);   // the Underground : a closed hollow
@@ -154,8 +158,8 @@ function bAntFall(c,dt){ const g=c.g; c.dT+=dt; g.rotation.z=lerp(g.rotation.z,M
 // the Hollow Rider (08_game.js) rides the Moor's stretch of the Moor road, not the Blackwood stretch (step 8)
 var RIDER_P; function riderPath(){ return RIDER_P||(RIDER_P=MOORROAD.pts.filter(p=>p.z<-860)); }
 // ---------- test hook : ?w8=x,z,yaw[,night] puts the hero there once the game runs (for screenshots and probes)
-{ const q=new URLSearchParams(location.search).get('w8'); if(q) setTimeout(()=>{ const [x,z,yaw,nt]=q.split(',').map(Number); player.pos.set(x,hAt(x,z),z); player.h=yaw||0; cam.yaw=player.h;
-    cam.pos.set(x-Math.sin(cam.yaw)*8,player.pos.y+5,z-Math.cos(cam.yaw)*8); cam.look.copy(player.pos); camera.position.copy(cam.pos); farCullTick(cam.pos); if(nt){ S.nightTarget=S.nightK=1; } },400); }
+{ const q=new URLSearchParams(location.search).get('w8'); if(q) for(const ms of [400,1600]) setTimeout(()=>{ const [x,z,yaw,nt]=q.split(',').map(Number); player.pos.set(x,hAt(x,z),z); player.h=yaw||0; cam.yaw=player.h;
+    cam.pos.set(x-Math.sin(cam.yaw)*8,player.pos.y+5,z-Math.cos(cam.yaw)*8); cam.look.copy(player.pos); camera.position.copy(cam.pos); farCullTick(cam.pos); if(nt){ S.nightTarget=S.nightK=1; } },ms); }
 // vMelee (06c) with a turn speed and a callback when the blow lands (poison, push...)
 function bMelee(c,dt,o,dx,dz,d){
   if(c.state==='wind'){ vFace(c,dx,dz,dt,o.turn||8); if(c.t<=0){ c.state='strike'; c.t=o.strike; c.hit=false; } return 0; }
