@@ -5167,6 +5167,574 @@ function s1Finish(skip){ if(!SC.on) return; SC.on=false;
   setTimeout(()=>msg('<small style="font-size:12px;letter-spacing:.3em;color:#ffcf7a">FIRST GOAL</small><br>Fetch your sewing machine.<br><small style="font-size:12px;opacity:.7">J · journal</small>',4.5),skip?900:300); }
 { const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); sceneTick(dt); kingFlagTick(); }; }
 
+// ----- 40_sound.js
+// ===================== 40 SOUND : the sound effects of design document 17.2, the voice sounds of 17.3, the ambience beds and the footsteps.
+// No files, no library : everything is made with the Web Audio API, like the demo's SFX. New sounds are added to SFX (SFX.step('snow'), SFX.coins()...),
+// so any file can call them. Every call is written in SND.log (also when the browser gives no sound, as in a headless test) : open the game
+// with ?probe and type SND.log in the console to see what played.
+const SND={log:[],noise:null,bus:null,amb:null,surface:null};
+function sndLog(name){ SND.log.push({t:+GAME.t.toFixed(2),n:name}); if(SND.log.length>400) SND.log.splice(0,100); }
+function sndBus(){ if(!AC) return null; if(!SND.bus){ SND.bus=AC.createGain(); SND.bus.gain.value=1; SND.bus.connect(MASTER); } return SND.bus; }
+function sndNoiseBuf(){ if(!SND.noise){ const n=AC.sampleRate*2, b=AC.createBuffer(1,n,AC.sampleRate), c=b.getChannelData(0); for(let i=0;i<n;i++) c[i]=Math.random()*2-1; SND.noise=b; } return SND.noise; }
+// one note : f Hz for d seconds. o : type, v (volume), delay, slide (end frequency = f*slide), attack, vib (vibrato Hz), detune (cents), dest
+function tone(f,d,o={}){ if(!AC) return; const t=AC.currentTime+(o.delay||0), a=o.attack||.005, v=o.v??.04;
+  const osc=AC.createOscillator(), g=AC.createGain(); osc.type=o.type||'sine'; osc.frequency.setValueAtTime(f,t); if(o.detune) osc.detune.value=o.detune;
+  if(o.slide) osc.frequency.exponentialRampToValueAtTime(Math.max(20,f*o.slide),t+d);
+  if(o.vib){ const l=AC.createOscillator(), lg=AC.createGain(); l.frequency.value=o.vib; lg.gain.value=f*(o.vibD||.012); l.connect(lg).connect(osc.frequency); l.start(t); l.stop(t+d+.05); }
+  g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(v,t+a); g.gain.exponentialRampToValueAtTime(.0001,t+Math.max(a+.01,d));
+  let out=g; if(o.lp){ const f2=AC.createBiquadFilter(); f2.type='lowpass'; f2.frequency.value=o.lp; g.connect(f2); out=f2; }
+  osc.connect(g); out.connect(o.dest||sndBus()); osc.start(t); osc.stop(t+d+.05); }
+// a burst of filtered noise. o : v, freq, q, type (bandpass/lowpass/highpass), delay, attack, to (end filter frequency), dest
+function noise(d,o={}){ if(!AC) return; const t=AC.currentTime+(o.delay||0), a=o.attack||.003;
+  const s=AC.createBufferSource(); s.buffer=sndNoiseBuf(); const f=AC.createBiquadFilter(); f.type=o.type||'bandpass'; f.frequency.setValueAtTime(o.freq||1200,t); f.Q.value=o.q??.8;
+  if(o.to) f.frequency.exponentialRampToValueAtTime(o.to,t+d); const g=AC.createGain(); g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(o.v??.1,t+a); g.gain.exponentialRampToValueAtTime(.0001,t+d);
+  s.connect(f).connect(g).connect(o.dest||sndBus()); s.start(t,Math.random()*1.5); s.stop(t+d+.05); }
+// a short "voice" : two formant bands over a buzzy tone, the way PS2 games said "hmm" or "hey" under a subtitle (17.3)
+const VOICES={hero:{f:110,f1:500,f2:1000},man:{f:120,f1:600,f2:1100},woman:{f:210,f1:800,f2:1500},old:{f:95,f1:450,f2:900},deep:{f:70,f1:380,f2:760},goblin:{f:260,f1:1000,f2:2400},crier:{f:135,f1:700,f2:1250}};
+function voice(kind='man',len=.32,shape='hm',delay=0){ if(!AC) return; const V=VOICES[kind]||VOICES.man, t=AC.currentTime+delay;
+  const o=AC.createOscillator(); o.type='sawtooth'; const p=V.f*(.94+Math.random()*.12); o.frequency.setValueAtTime(p,t);
+  o.frequency.linearRampToValueAtTime(p*(shape==='hey'?1.25:shape==='laugh'?1.1:.88),t+len);
+  const g=AC.createGain(); g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(shape==='hm'?.05:.07,t+.03); g.gain.exponentialRampToValueAtTime(.0001,t+len);
+  const out=sndBus(); for(const [ff,q] of [[V.f1*(shape==='hm'?.6:1),6],[V.f2,8]]){ const b=AC.createBiquadFilter(); b.type='bandpass'; b.frequency.value=ff; b.Q.value=q; o.connect(b).connect(g); }
+  if(shape==='laugh'){ const am=AC.createOscillator(), ag=AC.createGain(); am.frequency.value=7; ag.gain.value=.035; am.connect(ag).connect(g.gain); am.start(t); am.stop(t+len+.05); }
+  g.connect(out); o.start(t); o.stop(t+len+.05); }
+
+// ---------- the list of 17.2
+const SURF={stone:{f:1900,q:1.4,v:.07,d:.06},wood:{f:700,q:2.2,v:.09,d:.08,tone:180},mud:{f:420,q:.7,v:.08,d:.12},snow:{f:3200,q:.5,v:.06,d:.14},water:{f:1100,q:.6,v:.08,d:.16},grass:{f:2600,q:.6,v:.045,d:.09}};
+const NEW_SFX={
+  // the hero
+  step(s='stone',run=false){ const S2=SURF[s]||SURF.stone, k=run?1.25:1; noise(S2.d,{v:S2.v*k,freq:S2.f*(.85+Math.random()*.3),q:S2.q}); if(S2.tone) tone(S2.tone*(.9+Math.random()*.2),.05,{type:'triangle',v:.025*k});
+    if(s==='water') noise(.2,{v:.04,freq:600,to:1800,delay:.03}); if(s==='snow') noise(.1,{v:.03,freq:5200,type:'highpass',delay:.04}); },
+  breath(){ noise(.42,{v:.035,freq:900,q:.5,attack:.12}); noise(.36,{v:.025,freq:1300,q:.5,attack:.1,delay:.5}); },
+  roll(){ noise(.38,{v:.09,freq:500,to:1600,q:.6,attack:.05}); noise(.16,{v:.06,freq:300,type:'lowpass',delay:.3}); },
+  grunt(){ voice('hero',.22,'hm'); noise(.08,{v:.05,freq:400}); },
+  whistleNote(f,d=.3,delay=0){ tone(f*2,d,{v:.03,vib:5.5,vibD:.008,attack:.04,delay}); noise(d,{v:.006,freq:f*2,q:12,delay}); },
+  mask(){ noise(.6,{v:.05,freq:500,q:3,attack:.2}); tone(90,.5,{type:'sawtooth',v:.01,lp:300}); },
+  // the weapons (12.2) : three flesh, two metal, two stone
+  impact(kind='flesh',n=0){ if(kind==='flesh'){ noise(.12,{v:.16,freq:[500,380,650][n%3],q:.9}); tone([120,95,140][n%3],.1,{type:'triangle',v:.05,slide:.6}); }
+    else if(kind==='metal'){ tone([1650,2210][n%2],.35,{type:'triangle',v:.04,slide:.98}); tone([2470,3120][n%2],.25,{v:.025}); noise(.05,{v:.12,freq:4000,q:2}); }
+    else { noise(.16,{v:.14,freq:[260,340][n%2],q:.8}); noise(.05,{v:.08,freq:2400,q:1.5}); } },
+  sawAxe(d=1.2){ tone(48,d,{type:'sawtooth',v:.06,lp:900,vib:28,vibD:.06}); tone(96,d,{type:'square',v:.025,lp:1400}); noise(d,{v:.05,freq:2200,q:.7}); },
+  crossbow(){ noise(.05,{v:.12,freq:1800,q:2}); tone(220,.18,{type:'triangle',v:.04,slide:.5}); noise(.3,{v:.04,freq:3000,to:900,delay:.03}); },
+  nailgun(){ noise(.04,{v:.15,freq:3000,q:1}); tone(900,.04,{type:'square',v:.03,slide:.4}); noise(.05,{v:.06,freq:600,delay:.05}); },
+  whip(){ noise(.22,{v:.05,freq:400,to:3500,q:.6,attack:.15}); noise(.04,{v:.2,freq:4200,q:1.4,delay:.2}); },
+  shock(){ for(let i=0;i<6;i++) noise(.03,{v:.08,freq:2500+Math.random()*3000,q:4,delay:i*.03}); tone(60,.25,{type:'square',v:.03}); },
+  // the sewing (11.3 machines)
+  scissors(){ noise(.05,{v:.08,freq:5200,q:3}); noise(.05,{v:.07,freq:4300,q:3,delay:.12}); },
+  treadle(n=6){ for(let i=0;i<n;i++){ noise(.04,{v:.06,freq:1500,q:2,delay:i*.32}); tone(70,.12,{type:'triangle',v:.02,delay:i*.32+.12}); } },
+  electricMachine(n=12){ for(let i=0;i<n;i++) noise(.025,{v:.05,freq:2200,q:3,delay:i*.11}); tone(120,n*.11,{type:'sawtooth',v:.012,lp:500}); },
+  industrialMachine(n=24){ for(let i=0;i<n;i++) noise(.02,{v:.05,freq:2800,q:3,delay:i*.055}); tone(180,n*.055,{type:'square',v:.012,lp:700}); },
+  stamp(){ noise(.08,{v:.2,freq:300,q:.7}); tone(80,.12,{type:'triangle',v:.06,slide:.5}); },
+  doneBell(){ tone(1318,1.4,{type:'sine',v:.05}); tone(1975,1,{v:.02}); tone(2637,.6,{v:.012}); },
+  // the town
+  crier(){ voice('crier',.5,'hey'); voice('crier',.4,'hm',.6); voice('crier',.55,'hey',1.1); tone(523,.5,{type:'triangle',v:.02,delay:0}); },
+  neon(d=1.5){ tone(120,d,{type:'sawtooth',v:.012,lp:2500}); for(let i=0;i<4;i++) noise(.05,{v:.04,freq:4000,q:5,delay:Math.random()*d}); },
+  drone(d=2){ tone(210,d,{type:'sawtooth',v:.02,lp:1600,vib:12,vibD:.02}); tone(213,d,{type:'square',v:.008,lp:1200}); },
+  dog(){ tone(520,.12,{type:'sawtooth',v:.04,lp:1400,slide:.7}); tone(480,.12,{type:'sawtooth',v:.04,lp:1400,slide:.7,delay:.22}); },
+  agatheBell(){ for(let i=0;i<5;i++){ tone(1568,.5,{v:.05,delay:i*.14}); tone(2349,.3,{v:.02,delay:i*.14}); } },
+  laugh(){ voice('man',.6,'laugh'); voice('woman',.5,'laugh',.15); },
+  murmur(d=3){ for(let i=0;i<Math.round(d*3);i++) voice(pick(['man','woman','old']),R(.15,.35),'hm',Math.random()*d); },
+  // the nature
+  owl(){ tone(392,.35,{v:.03,attack:.05,slide:.92}); tone(370,.6,{v:.03,attack:.05,delay:.5,slide:.9}); },
+  farHowl(){ tone(330,1.8,{v:.018,attack:.3,slide:1.35,vib:5}); tone(332,1.6,{v:.012,attack:.3,delay:.12,slide:1.3}); },
+  bubble(){ tone(R(180,320),.12,{v:.04,slide:2.2}); },
+  iceCrack(){ noise(.05,{v:.15,freq:3600,q:2}); noise(.4,{v:.05,freq:900,to:300,delay:.04}); },
+  wave(){ noise(2.6,{v:.07,freq:500,to:1400,type:'lowpass',attack:1.1}); },
+  gull(){ tone(1400,.25,{type:'triangle',v:.025,slide:.7}); tone(1300,.3,{type:'triangle',v:.02,slide:.65,delay:.3}); },
+  drip(){ tone(R(1200,2000),.08,{v:.03,slide:.5}); },
+  thunder(){ noise(3,{v:.2,freq:120,type:'lowpass',attack:.05}); noise(.3,{v:.12,freq:900,q:.5}); },
+  glassBreak(){ for(let i=0;i<10;i++){ tone(R(2500,6000),R(.1,.5),{type:'triangle',v:.02,delay:Math.random()*.4}); } noise(.4,{v:.12,freq:5000,q:.5}); },
+  rumble(d=3){ noise(d,{v:.25,freq:90,type:'lowpass',attack:.3}); tone(40,d,{type:'sawtooth',v:.04,lp:120}); },
+  beastCry(){ tone(140,1.2,{type:'sawtooth',v:.05,lp:900,slide:.6,vib:9,vibD:.05}); tone(95,1.4,{type:'sawtooth',v:.04,lp:700,slide:.7,delay:.1}); noise(1,{v:.06,freq:700,q:2}); },
+  arrow(){ noise(.35,{v:.06,freq:2500,to:900,q:1}); noise(.06,{v:.14,freq:600,delay:.36}); },
+  door(){ noise(.25,{v:.3,freq:180,type:'lowpass'}); noise(.1,{v:.12,freq:1200,delay:.02}); tone(60,.3,{type:'triangle',v:.06}); },
+  firework(){ tone(R(300,600),.5,{v:.02,slide:3}); noise(.5,{v:.12,freq:600,type:'lowpass',delay:.6}); for(let i=0;i<8;i++) noise(.04,{v:.03,freq:4000,q:3,delay:.7+Math.random()*.6}); },
+  // the interface
+  click(){ tone(1800,.02,{type:'square',v:.02}); },
+  bagOpen(){ noise(.25,{v:.05,freq:1200,q:.6,attack:.05}); },
+  bagClose(){ noise(.18,{v:.05,freq:900,q:.6,attack:.03}); },
+  coins(n=4){ for(let i=0;i<n;i++){ tone(R(2600,3400),.12,{type:'triangle',v:.03,delay:i*.07}); tone(R(4200,5000),.08,{v:.015,delay:i*.07}); } },
+  rarityRise(r=3){ for(let i=0;i<6+r;i++) tone(330*Math.pow(1.122,i),.25,{type:'triangle',v:.025,delay:i*.07}); },
+  teleport(){ noise(.9,{v:.08,freq:300,to:4000,q:3,attack:.2}); tone(220,.9,{v:.02,slide:3}); },
+  guardWhistle(){ tone(2900,.35,{v:.05,vib:30,vibD:.03}); tone(2900,.22,{v:.05,vib:30,vibD:.03,delay:.45}); },
+  // voice sounds under the subtitles (17.3)
+  hm(k='man'){ voice(k,.3,'hm'); }, hey(k='man'){ voice(k,.22,'hey'); }, chuckle(k='man'){ voice(k,.5,'laugh'); },
+};
+for(const [k,f] of Object.entries(NEW_SFX)) SFX[k]=function(...a){ sndLog(k); return f.apply(this,a); };
+
+// ---------- the footsteps, the running breath, the roll, the grunts and the coins : heard without anyone calling them
+// the ground under a point (later biomes wrap this : snow in the Whitepeaks, mud in the Mire)
+function surfaceAt(p){ const z=zoneName(p); if(hAt(p.x,p.z)<.35) return 'water'; if(Math.hypot(p.x-PIER.x,p.z-PIER.z)<9) return 'wood';
+  if(z==='YOUR CAVE'||z==='THE CASTLE'||z==='IRONROOT HOLD'||z==='THE LOW'||z==='THE HIGH STREET'||z==='MARKET TOWN') return 'stone';
+  if(z==='BLACKWOOD') return 'mud'; return 'grass'; }
+const FOOT={d:0,last:null,run:0,breathT:0,roll:null,money:null};
+function soundTick(dt){ if(!player||GAME.state!=='play') return; const p=player.pos;
+  if(FOOT.money===null) FOOT.money=S.money; if(S.money>FOOT.money&&!cam.cine) SFX.coins(Math.min(8,2+Math.round((S.money-FOOT.money)/10))); FOOT.money=S.money;
+  if(player.roll&&player.roll!==FOOT.roll) SFX.roll(); FOOT.roll=player.roll;
+  if(!FOOT.last){ FOOT.last=p.clone(); return; } const mv=Math.hypot(p.x-FOOT.last.x,p.z-FOOT.last.z); FOOT.last.copy(p);
+  if(cam.cine||player.dead||(player.airF||0)>0||mv>2||mv<.0005){ FOOT.run=Math.max(0,FOOT.run-dt); return; }
+  const sp=mv/Math.max(dt,1e-4), run=sp>5.2; FOOT.d+=mv; const stride=run?1.55:1.05;
+  if(FOOT.d>stride){ FOOT.d=0; SFX.step(surfaceAt(p),run); }
+  FOOT.run=run?FOOT.run+dt:Math.max(0,FOOT.run-dt*2); FOOT.breathT-=dt; if(FOOT.run>3.5&&FOOT.breathT<=0){ FOOT.breathT=1.1; SFX.breath(); } }
+{ const _hp=hurtPlayer; hurtPlayer=function(...a){ const r=_hp.apply(this,a); if(r) SFX.grunt(); return r; }; }
+
+// ---------- the ambience beds (17.2 "the nature" and "the town") : looping noise per place, plus random calls
+function ambBed(type,freq,q){ const s=AC.createBufferSource(); s.buffer=sndNoiseBuf(); s.loop=true; const f=AC.createBiquadFilter(); f.type=type; f.frequency.value=freq; f.Q.value=q; const g=AC.createGain(); g.gain.value=0; s.connect(f).connect(g).connect(sndBus()); s.start(); return {g,f}; }
+function ambStart(){ if(!AC||SND.amb) return; SND.amb={crowd:ambBed('bandpass',700,1.2),insects:ambBed('bandpass',5200,6),waves:ambBed('lowpass',420,.7),wind:ambBed('bandpass',600,.6),storm:ambBed('lowpass',900,.5),t:0,oneT:3};
+  // the crowd mutters : an amplitude wobble ; the insects pulse
+  const lfo=(b,hz,amt)=>{ const o=AC.createOscillator(), g=AC.createGain(); o.frequency.value=hz; g.gain.value=amt; o.connect(g).connect(b.f.frequency); o.start(); };
+  lfo(SND.amb.crowd,.6,250); lfo(SND.amb.waves,.09,260); lfo(SND.amb.wind,.13,300); }
+const AMB_TARGET={crowd:0,insects:0,waves:0,wind:.012,storm:0};
+function ambTick(dt){ if(!AC) return; if(!SND.amb) ambStart(); const A=SND.amb, p=player.pos, z=zoneName(p), night=smooth(S.nightK);
+  const town=z==='THE LOW'||z==='MARKET TOWN'||z==='THE HIGH STREET', coast=p.z>60&&Math.abs(p.x)<120;
+  AMB_TARGET.crowd=town&&!night?.05:town?.012:0; AMB_TARGET.insects=!town&&z!=='YOUR CAVE'?.006+.012*night:0; AMB_TARGET.waves=coast?.06:0;
+  AMB_TARGET.wind=z==='YOUR CAVE'?.004:p.y>60?.05:.012; if(STORY&&STORY.storm) AMB_TARGET.storm=.12; else AMB_TARGET.storm=0;
+  for(const k of ['crowd','insects','waves','wind','storm']) A[k].g.gain.setTargetAtTime(cam.cine&&k!=='storm'?AMB_TARGET[k]*.5:AMB_TARGET[k],AC.currentTime,.8);
+  A.oneT-=dt; if(A.oneT>0||GAME.state!=='play') return; A.oneT=R(5,12);
+  if(z==='BLACKWOOD'&&night>.5) (Math.random()<.5?SFX.owl:SFX.farHowl)();
+  else if(z==='YOUR CAVE') SFX.drip();
+  else if(coast&&!night) Math.random()<.6?SFX.gull():SFX.dog();
+  else if(town&&night>.5&&Math.random()<.3) SFX.dog();
+  else if(!town&&night>.5&&Math.random()<.35) SFX.farHowl(); }
+{ const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); soundTick(dt); if(GAME.state==='play') ambTick(dt); }; }
+// sewing gets its own machine sound and the bell when the piece is done (17.2 "la couture")
+{ const _sew=sew; sew=function(i){ const was=UI.sewOpen, n=S.pieces.length; _sew(i); if(was&&!UI.sewOpen){ SFX.scissors(); SFX.treadle(4); setTimeout(()=>{ if(S.pieces.length>n){ SFX.stamp(); SFX.doneBell(); } },1550); } }; }
+
+// ----- 40b_music.js
+// ===================== 40b MUSIC : the music of design document 17.1, written in data/music.json and played note by note with the Web Audio API.
+// "Patched-up" dark fantasy : medieval instruments (hurdy-gurdy, flute, lute, drums) and worn old-world sounds (a detuned guitar, a tired synth,
+// a cassette that wobbles). One track per place, calmer by day, sparser by night (same theme), faster with drums in a fight, a theme for the
+// big creatures and chiefs, organ and choir for the King, a soft one at the sewing bench where the machine keeps the time. The SDF theme is
+// whistled (key G : the hero whistles it) and becomes a hymn in scene 13. Key M : music on / off.
+// Other files : MUSIC.force='king' (or any track name) plays that track until set back to null ; STORY scenes set MUSIC.cue.
+const MUSIC_DATA=await loadData('music');
+const MUSIC={on:true,force:null,cue:null,bus:null,cur:null,old:[],vt:0,log:[],count:0,whistleT:0};
+const NOTE_I={C:0,'C#':1,D:2,'D#':3,E:4,F:5,'F#':6,G:7,'G#':8,A:9,'A#':10,B:11};
+function noteHz(n){ const m=/^([A-G]#?)(-?\d)$/.exec(n); if(!m) return 0; return 440*Math.pow(2,(NOTE_I[m[1]]+(+m[2]+1)*12-69)/12); }
+// a voice's pattern -> a list of events {s:step, n:[notes], len:steps, hit:'x'|'X'}
+function musParse(p){ const T=p.split(/\s+/).filter(Boolean), ev=[]; let last=null;
+  T.forEach((t,i)=>{ if(t==='_'){ if(last) last.len++; return; } if(t==='.'){ last=null; return; }
+    if(t==='x'||t==='X'){ last=null; ev.push({s:i,n:[],len:1,hit:t}); return; } last={s:i,n:t.split('+').map(noteHz).filter(f=>f>0),len:1}; ev.push(last); });
+  return {len:T.length,ev}; }
+for(const tr of Object.values(MUSIC_DATA.tracks)) for(const v of tr.voices) v.P=musParse(v.p);
+function musOut(dest){ return dest||MUSIC.bus; }
+// ---------- the instruments : f (Hz), t (start time), d (seconds), v (volume), dest, det (cents of tape wobble)
+const INST={
+  whistle(f,t,d,v,o,det){ const s=AC.createOscillator(), g=AC.createGain(), l=AC.createOscillator(), lg=AC.createGain(); s.frequency.value=f; s.detune.value=det;
+    l.frequency.value=5.4; lg.gain.value=f*.009; l.connect(lg).connect(s.frequency); g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(v*.5,t+.05); g.gain.setValueAtTime(v*.45,t+Math.max(.06,d-.06)); g.gain.linearRampToValueAtTime(.0001,t+d);
+    s.connect(g).connect(o); s.start(t); s.stop(t+d+.02); l.start(t); l.stop(t+d+.02); },
+  flute(f,t,d,v,o,det){ for(const [ty,k] of [['triangle',.6],['sine',.4]]){ const s=AC.createOscillator(), g=AC.createGain(); s.type=ty; s.frequency.value=f; s.detune.value=det;
+    g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(v*.32*k,t+.08); g.gain.setValueAtTime(v*.3*k,t+Math.max(.09,d-.1)); g.gain.linearRampToValueAtTime(.0001,t+d); s.connect(g).connect(o); s.start(t); s.stop(t+d+.02); } },
+  lute(f,t,d,v,o,det){ const s=AC.createOscillator(), lp=AC.createBiquadFilter(), g=AC.createGain(); s.type='sawtooth'; s.frequency.value=f; s.detune.value=det+R(-6,6);
+    lp.type='lowpass'; lp.frequency.setValueAtTime(3200,t); lp.frequency.exponentialRampToValueAtTime(380,t+.5); const L=Math.min(1.4,d+.6);
+    g.gain.setValueAtTime(v*.3,t); g.gain.exponentialRampToValueAtTime(.0001,t+L); s.connect(lp).connect(g).connect(o); s.start(t); s.stop(t+L+.02); },
+  guitar(f,t,d,v,o,det){ INST.lute(f,t,d,v*.7,o,det+22); INST.lute(f*1.003,t+.012,d,v*.5,o,det-18); },
+  gurdy(f,t,d,v,o,det){ const g=AC.createGain(), bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=Math.min(2400,f*5); bp.Q.value=.9;
+    for(const [ty,k,dd] of [['sawtooth',1,0],['square',.5,7]]){ const s=AC.createOscillator(); s.type=ty; s.frequency.value=f; s.detune.value=det+dd; s.connect(bp); s.start(t); s.stop(t+d+.3); }
+    const am=AC.createOscillator(), ag=AC.createGain(); am.frequency.value=29; ag.gain.value=v*.05; am.connect(ag).connect(g.gain); am.start(t); am.stop(t+d+.3);
+    g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(v*.22,t+.15); g.gain.setValueAtTime(v*.22,t+d); g.gain.linearRampToValueAtTime(.0001,t+d+.25); bp.connect(g).connect(o); },
+  drone(f,t,d,v,o,det){ const lp=AC.createBiquadFilter(), g=AC.createGain(); lp.type='lowpass'; lp.frequency.value=f*4;
+    for(const dd of [-8,0,9]){ const s=AC.createOscillator(); s.type='sawtooth'; s.frequency.value=f; s.detune.value=det+dd; s.connect(lp); s.start(t); s.stop(t+d+.6); }
+    g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(v*.14,t+.6); g.gain.setValueAtTime(v*.14,t+d); g.gain.linearRampToValueAtTime(.0001,t+d+.5); lp.connect(g).connect(o); },
+  organ(f,t,d,v,o,det){ const g=AC.createGain(); for(const [h,k] of [[1,.5],[2,.3],[3,.16],[4,.1],[.5,.2]]){ const s=AC.createOscillator(); s.frequency.value=f*h; s.detune.value=det; s.connect(g); s.start(t); s.stop(t+d+.3); }
+    g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(v*.16,t+.06); g.gain.setValueAtTime(v*.16,t+d); g.gain.linearRampToValueAtTime(.0001,t+d+.25); g.connect(o); },
+  choir(f,t,d,v,o,det){ const g=AC.createGain(), mix=AC.createGain(); mix.gain.value=1;
+    for(const dd of [-12,0,11]){ const s=AC.createOscillator(); s.type='sawtooth'; s.frequency.value=f; s.detune.value=det+dd; const l=AC.createOscillator(), lg=AC.createGain(); l.frequency.value=R(4.5,5.8); lg.gain.value=f*.006; l.connect(lg).connect(s.frequency); s.connect(mix); s.start(t); s.stop(t+d+.6); l.start(t); l.stop(t+d+.6); }
+    for(const [ff,q,k] of [[700,5,1],[1150,7,.6],[2600,8,.25]]){ const b=AC.createBiquadFilter(), bg=AC.createGain(); b.type='bandpass'; b.frequency.value=ff; b.Q.value=q; bg.gain.value=k; mix.connect(b).connect(bg).connect(g); }
+    g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(v*.3,t+.35); g.gain.setValueAtTime(v*.3,t+d); g.gain.linearRampToValueAtTime(.0001,t+d+.5); g.connect(o); },
+  bell(f,t,d,v,o,det){ for(const [h,k,L] of [[1,1,2.2],[2.76,.4,1.2],[5.4,.2,.6]]){ const s=AC.createOscillator(), g=AC.createGain(); s.frequency.value=f*h; s.detune.value=det;
+    g.gain.setValueAtTime(v*.18*k,t); g.gain.exponentialRampToValueAtTime(.0001,t+L); s.connect(g).connect(o); s.start(t); s.stop(t+L+.02); } },
+  synth(f,t,d,v,o,det){ const s=AC.createOscillator(), lp=AC.createBiquadFilter(), g=AC.createGain(); s.type='square'; s.frequency.value=f; s.detune.value=det*1.6; lp.type='lowpass'; lp.frequency.value=900;
+    g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(v*.12,t+.25); g.gain.setValueAtTime(v*.12,t+d); g.gain.linearRampToValueAtTime(.0001,t+d+.4); s.connect(lp).connect(g).connect(o); s.start(t); s.stop(t+d+.45); },
+  cello(f,t,d,v,o,det){ const s=AC.createOscillator(), lp=AC.createBiquadFilter(), g=AC.createGain(); s.type='sawtooth'; s.frequency.value=f; s.detune.value=det; lp.type='lowpass'; lp.frequency.value=f*6;
+    g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(v*.25,t+.03); g.gain.exponentialRampToValueAtTime(v*.08,t+d); g.gain.linearRampToValueAtTime(.0001,t+d+.05); s.connect(lp).connect(g).connect(o); s.start(t); s.stop(t+d+.08); },
+  trumpet(f,t,d,v,o,det){ const s=AC.createOscillator(), lp=AC.createBiquadFilter(), g=AC.createGain(); s.type='sawtooth'; s.frequency.value=f; s.detune.value=det; lp.type='lowpass'; lp.frequency.setValueAtTime(600,t); lp.frequency.linearRampToValueAtTime(2200,t+.06);
+    g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(v*.2,t+.04); g.gain.setValueAtTime(v*.18,t+d); g.gain.linearRampToValueAtTime(.0001,t+d+.08); s.connect(lp).connect(g).connect(o); s.start(t); s.stop(t+d+.1); },
+  drum(f,t,d,v,o,det,hit){ const k=hit==='X'?1:.6, s=AC.createOscillator(), g=AC.createGain(); s.frequency.setValueAtTime(120,t); s.frequency.exponentialRampToValueAtTime(52,t+.16);
+    g.gain.setValueAtTime(v*.5*k,t); g.gain.exponentialRampToValueAtTime(.0001,t+.32); s.connect(g).connect(o); s.start(t); s.stop(t+.34);
+    noise(.08,{v:v*.12*k,freq:900,type:'lowpass',dest:o,delay:t-AC.currentTime}); },
+  snare(f,t,d,v,o,det,hit){ noise(.13,{v:v*(hit==='X'?.3:.18),freq:1900,q:.7,dest:o,delay:t-AC.currentTime}); },
+  tick(f,t,d,v,o){ noise(.03,{v:v*.12,freq:6500,type:'highpass',dest:o,delay:t-AC.currentTime}); },
+  beast(f,t,d,v,o){ const s=AC.createOscillator(), g=AC.createGain(), lp=AC.createBiquadFilter(); s.type='sawtooth'; s.frequency.setValueAtTime(R(110,170),t); s.frequency.exponentialRampToValueAtTime(R(60,90),t+1.3);
+    lp.type='lowpass'; lp.frequency.value=900; g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(v*.12,t+.1); g.gain.exponentialRampToValueAtTime(.0001,t+1.4); s.connect(lp).connect(g).connect(o); s.start(t); s.stop(t+1.45); }
+};
+// ---------- which track now
+function musFight(){ return GAME.state==='play'&&!cam.cine&&((player.fightT||0)>0||!!player.lock); }
+function musBoss(){ if(GAME.state!=='play'||cam.cine) return false; for(const c of CREATURES){ if(c.dead) continue; if((c.mother||c.kind==='rider'||c.bk==='brute'||c.boss)&&c.state&&c.state!=='idle'&&c.state!=='dead'&&dxz(c.pos,player.pos)<34) return true; } return false; }
+function musPick(){ if(MUSIC.cue) return MUSIC.cue; if(MUSIC.force) return MUSIC.force; if(GAME.state==='title') return 'title'; if(GAME.state!=='play') return 'theme';
+  if(UI.sewOpen) return 'sewing'; if(musBoss()) return 'boss'; const z=zoneName(player.pos); return MUSIC_DATA.zones[z]||MUSIC_DATA.default_zone; }
+function musClock(){ return AC?AC.currentTime:MUSIC.vt; }
+function musStart(name){ const tr=MUSIC_DATA.tracks[name]; if(!tr) return; const now=musClock(), X=MUSIC_DATA.crossfade_s;
+  if(MUSIC.cur){ const c=MUSIC.cur; if(c.g){ c.g.gain.cancelScheduledValues(now); c.g.gain.setValueAtTime(c.g.gain.value,now); c.g.gain.linearRampToValueAtTime(.0001,now+X); const gg=c.g; setTimeout(()=>{ try{ gg.disconnect(); }catch(e){} },X*1000+3000); } }
+  let g=null; if(AC){ g=AC.createGain(); g.gain.setValueAtTime(.0001,now); g.gain.linearRampToValueAtTime(1,now+X*.8); g.connect(MUSIC.bus); }
+  MUSIC.cur={name,tr,g,step:0,next:now+.08}; MUSIC.log.push({t:+GAME.t.toFixed(1),track:name}); if(MUSIC.log.length>60) MUSIC.log.shift(); }
+function musSchedule(){ const c=MUSIC.cur; if(!c) return; const now=musClock(), night=S.nightK>.5, fight=musFight();
+  const tempo=c.tr.bpm*(fight?MUSIC_DATA.fight_tempo:1)*(night&&!fight&&!MUSIC.cue?MUSIC_DATA.night_tempo:1), stepD=60/tempo/2;
+  if(c.next<now-.5) c.next=now+.05;   // the tab was asleep : start again from now instead of firing a pile of old notes
+  while(c.next<now+.3){ const t=c.next;
+    for(const v of c.tr.voices){ const w=v.when; if(w==='day'&&night||w==='night'&&!night||w==='fight'&&!fight||w==='calm'&&fight) continue;
+      const P=v.P; if(!P.len) continue; const s=c.step%P.len;
+      for(const e of P.ev){ if(e.s!==s) continue; MUSIC.count++;
+        if(AC){ const det=(c.tr.tape||0)*Math.sin(t*1.7)+(c.tr.tape||0)*.4*Math.sin(t*.31); const f=INST[v.i]; if(!f) continue;
+          if(e.hit) f(0,t,stepD,v.v,c.g,det,e.hit); else for(const hz of e.n) f(hz,t,stepD*e.len*.98,v.v/Math.sqrt(e.n.length),c.g,det); } } }
+    c.step++; c.next+=stepD; } }
+function musicTick(raw){ if(!AC) MUSIC.vt+=raw; if(AC&&!MUSIC.bus){ MUSIC.bus=AC.createGain(); MUSIC.bus.gain.value=MUSIC.on?MUSIC_DATA.volume:0; MUSIC.bus.connect(MASTER); }
+  if(AC&&!AC.__sdfStarted) return;   // the music waits for the first click or key (the browser wants a gesture before sound)
+  const want=musPick(); if(!MUSIC.cur||MUSIC.cur.name!==want) musStart(want); musSchedule();
+  if(AMB&&AMB.g&&AC) AMB.g.gain.setTargetAtTime(MUSIC.on&&want!=='silence'?.22:.55,AC.currentTime,1.5);   // the old demo drone steps back under the music
+  if(MUSIC.bus&&AC) MUSIC.bus.gain.setTargetAtTime(MUSIC.on?MUSIC_DATA.volume*(UI.dlg||STORY_LINE_ON()?.7:1):0,AC.currentTime,.3); }
+function STORY_LINE_ON(){ return typeof STORY!=='undefined'&&!!STORY.lineOn; }
+{ const _ia=initAudio; initAudio=function(){ _ia(); if(AC){ AC.__sdfStarted=true; if(AC.state==='suspended') AC.resume(); } }; }
+// the hero whistles the SDF theme (key G) ; M switches the music off and on
+function whistleTheme(){ if(MUSIC.whistleT>GAME.t) return; MUSIC.whistleT=GAME.t+4; const th=MUSIC_DATA.theme; let t=0, i=0; const step=.3;
+  while(i<th.length){ const n=th[i]; let len=1; while(th[i+len]==='_') len++; if(n!=='.'&&n!=='_') SFX.whistleNote(noteHz(n),step*len*.95,t); t+=step*len; i+=len; } }
+{ const _ok=onKey; onKey=function(code,e){ if(code==='KeyM'){ MUSIC.on=!MUSIC.on; msg(MUSIC.on?'Music on':'Music off',1.2); return; }
+    if(code==='KeyG'&&GAME.state==='play'&&!UI.dlg&&!UI.sewOpen&&!cam.cine){ whistleTheme(); return; } return _ok(code,e); }; }
+{ const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); musicTick(dt); }; }
+
+// ----- 40c_scenes.js
+// ===================== 40c SCENES : the scene system and the 13 story scenes (design document 15.4, lines from 15.5), written in data/scenes.json.
+// A scene starts from a named event : storyEvent('packMotherFirstFight'). Any file can send one ; a scene whose place or people are not built
+// yet plays with stand-ins (an anchor point, a stand-in actor) and never crashes. Each scene plays once (S.st.scenesSeen) ; ctx.force plays it again.
+// Black bars (2.35:1), subtitles at the bottom (white, black outline, the speaker's name in colour), hold Esc 1 s to skip, the player gets
+// the control back exactly where the scene ends. Test one scene : open the game with ?scene=6 (or ?scene=5&v=buy, ?scene=12.5).
+// For other steps :
+//   storyEvent(name, ctx)       ctx : {creature, at:{p:Vector3,h}, variant:'beat'|'buy'|'assimilate', force:true}
+//   storyOn(name, fn)           runs fn(ctx) when that event happens (also 'sceneEnd:<key>', 'raidChoice', 'kingFightStart')
+//   storyAnchor(name, {p,h})    puts a scene somewhere else (the real temple of step 7, the real throne room of step 9, the undercroft of step 6)
+//   STORY.crowdMakers.dwarves = ()=>group   adds a group to the crowd of scene 13 (one per faction, 15.4 #13)
+const SCENES=await loadData('scenes');
+const STORY={sc:null,lineOn:false,storm:false,dark:false,anchors:{},listeners:{},queue:[],log:[],crowdMakers:{},choice:null};
+function storyOn(name,fn){ (STORY.listeners[name]=STORY.listeners[name]||[]).push(fn); }
+function storyAnchor(name,a){ STORY.anchors[name]=a; }
+function storyEmit(name,ctx){ for(const fn of STORY.listeners[name]||[]){ try{ fn(ctx); }catch(e){ console.warn('SDF story listener',name,e); } } }
+function storySeen(){ if(!S.st.scenesSeen) S.st.scenesSeen={}; return S.st.scenesSeen; }
+function sceneByN(n){ return SCENES.scenes.find(s=>String(s.n)===String(n)||s.key===n); }
+function storyEvent(name,ctx={}){ STORY.log.push({t:+GAME.t.toFixed(1),ev:name}); storyEmit(name,ctx);
+  const sc=SCENES.scenes.find(s=>s.trigger===name); if(!sc) return false; if(storySeen()[sc.key]&&!ctx.force) return false;
+  if(STORY.sc||SC.on){ if(!STORY.queue.some(q=>q.sc===sc)) STORY.queue.push({sc,ctx}); return true; }
+  playScene(sc,ctx); return true; }
+
+// ---------- where things are : an anchor is a point and a heading. Offsets in the data are [right, up, forward] around it
+function anc(p,h=0){ return {p:p.clone?p.clone():V3(p.x,p.y??hAt(p.x,p.z),p.z),h}; }
+function anchorOf(name,ctx={}){ if(ctx.at&&name===STORY.sc?.anchor) return ctx.at; const o=STORY.anchors[name]; if(o) return typeof o==='function'?o():o;
+  const g=(x,z)=>V3(x,hAt(x,z),z), face=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
+  switch(name){
+    case 'hero': return anc(player.pos,player.h);
+    case 'market': { const p=DUNMERE.pos.pitch||g(LOWMKT.x,LOWMKT.z); return anc(p,face(p,g(LOWMKT.x,LOWMKT.z))+Math.PI); }
+    case 'moss': return anc(MOSS_G.position,MOSS_G.rotation.y);
+    case 'landOffice': { const p=DUNMERE.pos.landCounter||g(LANDOFFICE.x,LANDOFFICE.z), q=DUNMERE.npcs.quill; return anc(p,q?face(p,q.g.position):0); }
+    case 'thornhollow': return anc(g(THORNHOLLOW.x,THORNHOLLOW.z),THORNHOLLOW.ry);
+    case 'gcamp': return anc(g(GCAMP.x,GCAMP.z),0);
+    case 'packMother': { const c=ctx.creature||CREATURES.find(c=>c.mother&&!c.dead), p=c?c.pos.clone():g(HOUND_HOMES[4][0],HOUND_HOMES[4][1]); return anc(p,face(player.pos,p)); }
+    case 'temple': { const t=anchorOf('thornhollow'); return anc(sLocal(t,[0,0,11]),t.h+Math.PI); }
+    case 'square': return anc(POLE||g(0,0),0);
+    case 'undercroft': return anc(DUNMERE.pos.sewer||g(SEWER.x,SEWER.z),0);
+    case 'peak': { const p=g(PEAK.x,PEAK.z); return anc(p,face(p,V3(0,0,0))); }
+    case 'castle': return anc(V3(CASTLE.x,hAt(CASTLE.x,CASTLE.z),CASTLE.z),0);
+    case 'throne': { const p=g(CASTLE.x,CASTLE.z+CASTLE.d/2+14); return anc(p,face(p,V3(CASTLE.x,0,CASTLE.z))); }
+    case 'castleRoad': { const p=g(2,-102); return anc(p,face(p,V3(CASTLE.x,0,CASTLE.z))); }
+    case 'kingFlag': return anc(KING_FLAG.f.position,0);
+    case 'townSign': return anc(TOWN_SIGN.position,TOWN_SIGN.rotation.y);
+    case 'caveMouth': return anc(caveAt(0,-3),CAVE.ry);
+    case 'cave': return anc(caveAt(0,-1,2),CAVE.ry);
+    case 'town': return anc(V3(0,8,40),0);
+  } return anc(player.pos,player.h); }
+function sLocal(a,o){ const c=Math.cos(a.h), s=Math.sin(a.h), x=o[0]||0, y=o[1]||0, z=o[2]||0; return V3(a.p.x+x*c+z*s,a.p.y+y,a.p.z-x*s+z*c); }
+// a camera spot : never under the ground, never inside a wall (then it tries the mirrored side, then higher)
+function camSpot(a,o,look){   // the asked spot if the camera is free there and sees the target, else a mirrored, closer or higher one
+  const free=q=>q.y>hAt(q.x,q.z)+.5&&![[0,0,0],[1,1,0],[-1,1,0],[0,1,1],[0,1,-1],[0,1.5,0]].some(d=>insideSolid(q.x+d[0],q.y+d[1],q.z+d[2]));   // roofs overhang their walls
+  const sees=q=>{ if(!look) return true; const dx=look.x-q.x, dy=look.y-q.y, dz=look.z-q.z, L=Math.hypot(dx,dy,dz); for(let t=.6;t<L-1.2;t+=.6){ const x=q.x+dx*t/L, y=q.y+dy*t/L, z=q.z+dz*t/L; if(insideSolid(x,y,z)||y<hAt(x,z)+.15) return false; } return true; };
+  const cands=[]; for(const k of [1,.75,.55,.38]) for(const up of [0,3,6]) for(const side of [1,-1]) cands.push(sLocal(a,[(o[0]||0)*k*side,(o[1]||0)+up,(o[2]||0)*k]));
+  for(const q of cands) if(free(q)&&sees(q)) return q;
+  for(const q of cands) if(free(q)) return q;
+  const p=cands[0]; p.y=Math.max(p.y,hAt(p.x,p.z)+.8); for(let i=0;i<6&&!free(p);i++) p.y+=1.5; return p; }
+
+// ---------- the people of the scenes (stand-ins until the real ones exist)
+function storyLook(name){ const L=(cls,o)=>Object.assign(folkLook(cls),o);
+  switch(name){
+    case 'tobin': return L('poor',{female:false,beard:'stubble',topC:0x6e6a66,hat:'tuque',hatC:0x6e6a66});
+    case 'passerMan': return L('mid',{female:false}); case 'passerWoman': return L('mid',{female:true,hairStyle:'bun'}); case 'passerOld': return L('poor',{female:false,age:2});
+    case 'passerTuque': return L('poor',{female:false,hat:'tuque',hatC:0x1e1c1a});
+    case 'member': return L('poor',{hat:'tuque',hatC:0x1e1c1a,topC:pickS([0x2a2622,0x3a3430,0x1e1c1a])});
+    case 'crier': return L('rich',{female:false,beard:'full',topC:0x5a5a60,cloak:0x6a6a70,hat:'coif',hatC:0x8e8c8a});
+    case 'guard': return L('mid',{female:false,topC:0x4a4a50,hat:'helm',hatC:0x6a6c70,cloak:0x5a5a5e});
+    case 'berry': return L('mid',{female:true,hairStyle:'braid',topC:0x4a4a50,hat:'helm',hatC:0x8a8c90,cloak:0x7a2a2a,cloakTorn:false});
+    case 'veneur': return L('poor',{female:false,beard:'full',build:'big',topC:0x4a3a2a,cloak:0x5a4a38,hat:'hood',hatC:0x3a2e22,scar:1});
+    case 'kester': return L('poor',{female:false,beard:null,build:'thin',topC:0x2a2a30,hat:'hood',hatC:0x2a2a30});
+    case 'jory': return L('poor',{female:false,beard:'stubble',build:'thin',topC:0x3a3028,cloak:0x2a2420});
+    case 'sharter': return L('poor',{hat:'hood',hatC:0x22201e,topC:0x2a2622});
+    case 'king': return L('rich',{female:false,beard:'long',age:2,build:'big',topC:0x2a1e24,cloak:0x3a2e2a,cloakTorn:true,hat:'dhelm',hatC:0xa08030});
+    case 'fallenKing': return L('poor',{female:false,beard:'long',age:2,build:'thin',topC:0x6a6a66,cloak:null,hat:null});
+  } return L('mid',{}); }
+function storyActor(c,a){ let g=null;
+  if(c.look==='goblin'||c.look==='pocketKing'){ try{ g=makeGoblin(c.look==='pocketKing'?'boss':'thief'); }catch(e){ g=null; } if(g) scene.add(g); }
+  if(!g){ g=makeFolk(storyLook(c.look)); if(c.look==='goblin') g.scale.setScalar(.62); scene.add(g); compactRig(g); }
+  g.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
+  const p=sLocal(a,[c.at[0],0,c.at[1]]); p.y=hAt(p.x,p.z); if(STORY.anchors[STORY.sc?.anchor]&&a.p.y>hAt(a.p.x,a.p.z)+1) p.y=a.p.y;   // indoors (a given anchor above the ground) : stand on its floor
+  g.position.copy(p); const A={id:c.id,g,c,pos:p,speed:0,move:null,seat:c.seated?-.55:0,kneel:!!c.kneel,breath:false,grow:null,fall:null};
+  if(A.seat) g.position.y+=A.seat; if(c.hidden) g.visible=false;
+  if(c.candle){ const l=new THREE.PointLight(0xffa040,5,9,2); l.position.set(0,1.6,.4); g.add(l); }
+  return A; }
+function actorFace(A,sc){ const f=A.c.face, a=sc.a; let h=a.h;
+  if(f==='hero') h=Math.atan2(player.pos.x-A.g.position.x,player.pos.z-A.g.position.z); else if(f==='anchor') h=Math.atan2(a.p.x-A.g.position.x,a.p.z-A.g.position.z);
+  else if(f==='anchorBack'||f==='back') h=a.h+Math.PI; else if(f&&sc.cast[f]){ const o=sc.cast[f].g.position; h=Math.atan2(o.x-A.g.position.x,o.z-A.g.position.z); }
+  A.g.rotation.y=h; }
+
+// ---------- the overlay : subtitles, the hold-to-skip bar, the raid choice, the map
+{ const st=document.createElement('style'); st.textContent=
+  '#stsub{position:fixed;left:50%;bottom:calc(11vh + 18px);transform:translateX(-50%);width:min(980px,88vw);text-align:center;font:400 23px Spectral,serif;line-height:1.4;color:#fff;z-index:16;pointer-events:none;opacity:0;transition:opacity .35s;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 8px #000}#stsub.on{opacity:1}#stsub b{font:700 15px Cinzel,serif;letter-spacing:.22em;display:block;margin-bottom:2px}#stsub i{color:rgba(255,255,255,.88)}'+
+  '#stskip{position:fixed;right:24px;bottom:calc(11vh - 30px);font:13px Cinzel,serif;letter-spacing:.2em;color:rgba(239,233,223,.55);z-index:16;display:none;pointer-events:none}#stskip i{display:block;height:2px;margin-top:5px;background:#efe9df;width:0}'+
+  '#stchoice{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);width:min(620px,90vw);padding:18px 22px;z-index:17;display:none}#stchoice.on{display:block}#stchoice h3{margin:0 0 4px;font:900 16px Cinzel,serif;letter-spacing:.3em;color:var(--gold)}#stchoice .tm{height:3px;background:rgba(216,180,106,.25);margin:6px 0 12px}#stchoice .tm i{display:block;height:100%;background:var(--gold);width:100%}'+
+  '#stchoice .o{padding:9px 12px;margin:6px 0;border:1px solid var(--line);background:rgba(0,0,0,.35);cursor:pointer;pointer-events:auto}#stchoice .o:hover{background:rgba(90,50,140,.4)}#stchoice .o b{font:700 15px Cinzel,serif;letter-spacing:.08em}#stchoice .o small{display:block;font-style:italic;color:rgba(239,233,223,.7)}'+
+  '#stmap{position:fixed;inset:0;z-index:15;display:none;align-items:center;justify-content:center;background:#000}#stmap.on{display:flex}#stmap canvas{max-width:70vw;max-height:70vh;filter:saturate(.6)}'+
+  '#cash.glow{text-shadow:0 0 14px #ffd36a,0 0 28px #ffb030;transform:scale(1.5);transition:transform .25s,text-shadow .25s;display:inline-block}';
+  document.head.appendChild(st);
+  for(const id of['stsub','stskip','stmap']){ const e=document.createElement('div'); e.id=id; document.body.appendChild(e); }
+  const c=document.createElement('div'); c.id='stchoice'; c.className='panel'; document.body.appendChild(c);
+  $('stskip').innerHTML='HOLD ESC · SKIP<i></i>'; }
+const SPEAKER_C={'Old Moss':'#a8ff9a','Tobin':'#ffcf7a','Master Quill':'#d8b46a','Aldric Thorne':'#ff7a5a','Captain Berry':'#7ab8ff','Kester':'#c0a0ff','Jory Slate':'#9aff5a','The Pocket King':'#9aff5a','A goblin':'#9aff5a','King Merrick Dunmere V':'#ff4a5a',"The King's crier":'#cfcfd8'};
+const SPEAKER_V={'Old Moss':'deep','Master Quill':'old','Captain Berry':'woman','A passer-by':'man','The passer-by':'man','The Pocket King':'goblin','A goblin':'goblin',"The King's crier":'crier','King Merrick Dunmere V':'deep','A guard':'man'};
+function stLine(who,text){ const e=$('stsub'); if(!text){ e.classList.remove('on'); STORY.lineOn=false; return; }
+  e.innerHTML=who?`<b style="color:${SPEAKER_C[who]||'#ffcf7a'}">${who.toUpperCase()}</b>${text}`:`<i>${text}</i>`; e.classList.add('on'); STORY.lineOn=true;
+  if(who) SFX.hm(SPEAKER_V[who]||(/woman|she/i.test(who)?'woman':'man')); }
+
+// ---------- playing a scene
+function playScene(sc,ctx={}){ if(typeof sc!=='object') sc=sceneByN(sc); if(!sc) return;
+  if(sc.impl==='scene1'){ storySeen()[sc.key]=true; if(typeof scene1==='function') scene1(); return; }
+  const shots=sc.variants&&ctx.variant&&sc.variants[ctx.variant]?[...sc.variants[ctx.variant],...sc.shots]:sc.variants?[...(sc.variants.beat||[]),...sc.shots]:sc.shots;
+  const R0={sc,ctx,anchor:sc.anchor,shots,i:-1,t:0,shotT:0,esc:0,cast:{},objs:[],fired:new Set(),lines:[],wait:false,night0:S.nightTarget,auto0:S.autoNight,fog0:null};
+  STORY.sc=R0; R0.a=anchorOf(sc.anchor,ctx); storySeen()[sc.key]=true;
+  closeSew(); if(UI.dlg){ UI.dlg=null; $('dlg').classList.remove('on'); }
+  document.body.classList.add('cine'); $('stskip').style.display='block'; fade(true); R0.fadeOff=.7;
+  if(sc.night){ S.nightTarget=1; S.nightK=1; S.autoNight=false; }
+  if(sc.hero){ const p=sLocal(R0.a,[sc.hero[0],0,sc.hero[2]]); p.y=hAt(p.x,p.z); if(STORY.anchors[sc.anchor]&&R0.a.p.y>p.y+1) p.y=R0.a.p.y;
+    player.pos.copy(p); player.prev&&player.prev.copy(p); const d=dxz(p,R0.a.p); player.h=d>.5?Math.atan2(R0.a.p.x-p.x,R0.a.p.z-p.z):R0.a.h; }
+  for(const c of sc.cast||[]) R0.cast[c.id]=storyActor(c,R0.a); for(const A of Object.values(R0.cast)) actorFace(A,R0);
+  MUSIC.cue=sc.music||null; storyEmit('sceneStart:'+sc.key,ctx); nextShot(); }
+function nextShot(){ const R0=STORY.sc; R0.i++; R0.shotT=0; R0.fired.clear(); if(R0.i>=R0.shots.length){ finishScene(false); return; }
+  const sh=R0.shots[R0.i]; const a=sh.at?anchorOf(sh.at,R0.ctx):R0.a; R0.sa=a;
+  if(sh.cast) for(const c of sh.cast){ const A=storyActor(c,a); R0.cast[c.id]=A; actorFace(A,R0); }
+  if(sh.cut&&R0.i>0){ fade(true); R0.fadeOff=.45; }
+  if(sh.music) MUSIC.cue=sh.music;
+  const lookP=(spec,up)=>typeof spec==='string'?sLocal(anchorOf(spec),[0,up||(spec==='castle'?30:spec==='cave'?1:0),0]):sLocal(a,spec||[0,1.5,0]);
+  const l0=sh.lookAt?lookP(sh.lookAt,sh.lookUp):lookP(sh.look), l1=sh.lookTo?lookP(sh.lookTo):l0.clone(), p0=camSpot(a,sh.cam,l0), p1=sh.to?camSpot(a,sh.to,l1):p0.clone();
+  cine(p1,l1,sh.dur,p0,l0); camera.position.copy(p0); camera.lookAt(l0);
+  R0.lines=(sh.lines||[]).map((L,i,arr)=>({who:L[0],text:L[1],at:L[2]??(.4+i*SCENES.line_default_s),shown:false}));
+  stLine(null); }
+function finishScene(skip){ const R0=STORY.sc; if(!R0) return; const sc=R0.sc;
+  if(skip){ for(const sh of R0.shots) for(const d of sh.do||[]){ const A=typeof d==='string'?{a:d}:d; if(PERSIST.has(A.a)) storyAct(A,true); } if(sc.choice&&!R0.choiceDone) raidResolve(sc.choice.default,true); }
+  if(STORY.choice){ $('stchoice').classList.remove('on'); STORY.choice=null; }
+  for(const A of Object.values(R0.cast)){ scene.remove(A.g); } for(const o of R0.objs){ if(o.parent) o.parent.remove(o); }
+  $('stmap').classList.remove('on'); stLine(null); $('stskip').style.display='none'; STORY.dark=false; if(STORY.storm) stormOff();
+  if(sc.night&&!sc.keepNight){ S.nightTarget=R0.night0; }
+  MUSIC.cue=null; STORY.sc=null; endCine(); fade(false);
+  cam.yaw=player.h; cam.pos.set(player.pos.x-Math.sin(cam.yaw)*6,player.pos.y+3,player.pos.z-Math.cos(cam.yaw)*6); cam.look.copy(player.pos);
+  renderGoals(); renderInv(); renderLife(); renderMoney();
+  storyEmit('sceneEnd:'+sc.key,R0.ctx);
+  if(sc.key==='throne') storyEvent('kingFightStart',R0.ctx);
+  if(sc.credits&&typeof rollCredits==='function') rollCredits(true);
+  const q=STORY.queue.shift(); if(q) setTimeout(()=>{ if(!STORY.sc) playScene(q.sc,q.ctx); },1200); }
+// the scene clock runs on game time (one tick = one step), so __sdf.sim(n) plays scenes too
+function storyTick(dt){ const R0=STORY.sc; if(!R0) return;
+  if(R0.fadeOff!=null){ R0.fadeOff-=dt; if(R0.fadeOff<=0){ R0.fadeOff=null; fade(false); } }
+  R0.esc=K('Escape')?R0.esc+dt:0; $('stskip').lastChild.style.width=Math.min(100,R0.esc/SCENES.skip_hold_s*100)+'%'; if(R0.esc>=SCENES.skip_hold_s){ finishScene(true); return; }
+  for(const A of Object.values(R0.cast)) actorTick(A,dt);
+  if(STORY.dark){ hemi.intensity*=.35; moon.intensity*=.3; }
+  if(STORY.storm) stormTick(dt);
+  if(R0.wait){ if(STORY.choice) choiceTick(dt); return; }
+  R0.t+=dt; R0.shotT+=dt; const sh=R0.shots[R0.i]; if(!sh) return;
+  (sh.do||[]).forEach((d,k)=>{ const A=typeof d==='string'?{a:d}:d; if(!R0.fired.has(k)&&R0.shotT>=(A.at||0)){ R0.fired.add(k); storyAct(A,false); } });
+  for(const L of R0.lines) if(!L.shown&&R0.shotT>=L.at){ L.shown=true; stLine(L.who,L.text); }
+  if(R0.shotT>=sh.dur&&!R0.wait) nextShot(); }
+function actorTick(A,dt){ const g=A.g;
+  if(A.move){ const M=A.move; M.t+=dt; const k=smooth(M.t/M.dur); const x=lerp(M.a.x,M.b.x,k), z=lerp(M.a.z,M.b.z,k); A.speed=M.t<M.dur?dxz(M.a,M.b)/M.dur:0;
+    if(A.speed>0) g.rotation.y=Math.atan2(M.b.x-M.a.x,M.b.z-M.a.z); g.position.set(x,hAt(x,z)+(A.seat||0),z); if(M.t>=M.dur) A.move=null; } else A.speed=0;
+  if(A.seatUp!=null){ A.seatUp+=dt*1.4; const k=smooth(A.seatUp); g.position.y=hAt(g.position.x,g.position.z)+A.seat*(1-k); if(k>=1){ A.seat=0; A.seatUp=null; } }
+  if(A.fall){ A.fall.t+=dt; g.rotation.x=-1.45*smooth(A.fall.t/.7); }
+  if(A.grow){ A.grow.t+=dt; g.scale.setScalar(1+1.6*smooth(A.grow.t/6)); }
+  if(A.kneel) g.position.y=hAt(g.position.x,g.position.z)-.5;
+  if(A.breath){ const u=g.userData, s=1+Math.sin(GAME.t*2.6)*.05; if(u.cloak) u.cloak.scale.set(s,1+Math.sin(GAME.t*2.6+1)*.08,s); else if(u.body) u.body.scale.set(s,1,s); }
+  if(g.userData&&(g.userData.hum||g.userData.body)) try{ animFolk(g,A.speed,dt,GAME.t); }catch(e){} }
+
+// ---------- the actions of the shots
+const PERSIST=new Set(['flagUp','signKingdom','caveBanner','scrap','stormClear']);
+function sAdd(o){ scene.add(o); STORY.sc.objs.push(o); return o; }
+function storyAct(A,instant){ const R0=STORY.sc, a=(R0&&R0.sa)||(R0&&R0.a), act=R0?R0.cast[A.id]:null;
+  try{ switch(A.a){
+    case 'walk': if(act){ const b=sLocal(a,[A.to[0],0,A.to[1]]); act.move={a:act.g.position.clone(),b,t:0,dur:A.dur||2}; } break;
+    case 'show': if(act) act.g.visible=true; break;
+    case 'hide': if(act) act.g.visible=false; break;
+    case 'coins': SFX.coins(7); break;
+    case 'cashGlow': { const e=$('cash'); if(e){ e.classList.add('glow'); setTimeout(()=>e.classList.remove('glow'),2600); } document.body.classList.remove('cine'); setTimeout(()=>{ if(STORY.sc) document.body.classList.add('cine'); },2600); renderMoney(); } break;
+    case 'mossGlow': { const p=MOSS_G.position; burst(p.clone().add(V3(0,3.4,0)),0x9aff6a,140,6,2.4); const l=sAdd(new THREE.PointLight(0x9aff6a,30,22,2)); l.position.set(p.x,p.y+4,p.z); SFX.mythic(); } break;
+    case 'bills': { const m=sAdd(new THREE.Mesh(new THREE.BoxGeometry(.26,.08,.14),new THREE.MeshLambertMaterial({color:0x7a8a6a}))); m.position.copy(sLocal(a,[0,1.02,.1])); SFX.coins(2); } break;
+    case 'stone': { const m=sAdd(new THREE.Mesh(new THREE.CylinderGeometry(.9,.95,.08,20),new THREE.MeshLambertMaterial({color:0x2a3440,emissive:new THREE.Color(0x3ab8ff),emissiveIntensity:0}))); m.position.copy(sLocal(a,[0,.05,0])); m.position.y=hAt(m.position.x,m.position.z)+.05; R0.stone=m;
+      const l=sAdd(new THREE.PointLight(0x5ad8ff,0,10,2)); l.position.copy(m.position).add(V3(0,1,0)); R0.stoneL=l; SFX.teleport(); } break;
+    case 'mapDot': showStoryMap(THORNHOLLOW); break;
+    case 'tuques': for(const A2 of Object.values(R0.cast)) if(A2.c.look==='goblin'){ const u=A2.g.userData; if(u.hat){ try{ buildHat(u.hat,'tuque',0x1e1c1a,null,u); u.hat.scale.setScalar(1.35); }catch(e){} } } SFX.chuckle('goblin'); break;
+    case 'fall': if(act){ act.fall={t:0}; SFX.punch(); setTimeout(()=>SFX.impact('stone',0),500); } break;
+    case 'arrow': storyArrow(act); break;
+    case 'skin': SFX.impact('flesh',1); if(R0.target){ R0.target.visible=false; } { const aa=R0.cast.aldric; if(aa){ const h=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.9,8),MC(0x3a2e40)); h.rotation.z=Math.PI/2; h.position.set(0,1.5,-.25); aa.g.add(h); } } break;
+    case 'candles': for(let i=0;i<6;i++){ const p=sLocal(a,[RS(-3,3),0,RS(-2,3)]); p.y=hAt(p.x,p.z)+.9; const c=sAdd(new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.18,6),new THREE.MeshBasicMaterial({color:0xffd080}))); c.position.copy(p); if(i<3){ const l=sAdd(new THREE.PointLight(0xffa040,4,8,2)); l.position.copy(p).add(V3(0,.3,0)); } } break;
+    case 'crier': SFX.crier(); break;
+    case 'dark': STORY.dark=true; break;
+    case 'knock': SFX.door(); SFX.click(); break;
+    case 'murmur': SFX.murmur(5); break;
+    case 'posters': SFX.stamp(); setTimeout(()=>SFX.stamp(),700); break;
+    case 'hatOff': if(act&&act.g.userData.hat) act.g.userData.hat.visible=false; SFX.bagClose(); break;
+    case 'hatOn': if(act&&act.g.userData.hat) act.g.userData.hat.visible=true; SFX.bagOpen(); break;
+    case 'drones': for(let i=0;i<3;i++){ const d=sAdd(new THREE.Group()); const b=new THREE.Mesh(new THREE.BoxGeometry(.5,.12,.5),MC(0x2a2a2e)); d.add(b); const l=new THREE.Mesh(new THREE.SphereGeometry(.06,6,4),new THREE.MeshBasicMaterial({color:0xff2a2a})); l.position.y=-.08; d.add(l);
+        const from=sLocal(a,[(i-1)*4,4,-6]), to=sLocal(a,[(i-1)*1.8,2.6+i*.3,0]); d.position.copy(from); d.userData.fly={from,to,t:0}; R0.drones=(R0.drones||[]).concat(d); } SFX.drone(4); break;
+    case 'door': SFX.door(); grade.uniforms.flash.value=.25; setTimeout(()=>grade.uniforms.flash.value=0,90); break;
+    case 'choice': raidChoice(); break;
+    case 'storm': stormOn(); break;
+    case 'stormClear': stormOff(); grade.uniforms.flash.value=.5; setTimeout(()=>grade.uniforms.flash.value=0,160); S.st.peakClear=true; break;
+    case 'rise': if(act){ act.seatUp=0; } SFX.growl(); break;
+    case 'cloakBreath': if(act) act.breath=true; SFX.beastCry(); break;
+    case 'glass': SFX.glassBreak(); burst(sLocal(a,[RS(-4,4),7,RS(2,6)]),pickS([0xff4a4a,0x5ad8ff,0xffcf5a,0xa55cff]),90,8,1.6); grade.uniforms.flash.value=.35; setTimeout(()=>grade.uniforms.flash.value=0,120); break;
+    case 'grow': if(act) act.grow={t:0}; SFX.beastCry(); break;
+    case 'collapse': SFX.rumble(4); R0.shake=3; setTimeout(()=>{ if(STORY.sc) fade(true); },2600); break;
+    case 'scrap': FABRICS.cloakscrap=FABRICS.cloakscrap||{n:'Scrap of the Cloak',c:0x3a2a22,r:4,say:'All that is left of the Thousand-Hide Cloak.'}; S.mat.cloakscrap=(S.mat.cloakscrap||0)+1; S.st.cloakScrap=true; if(!instant){ toast(4,'Scrap of the Thousand-Hide Cloak','It still feels warm.'); SFX.mythic(); } renderInv(); break;
+    case 'voice': SFX.hm(SPEAKER_V[A.who]||'man'); break;
+    case 'crowd': storyCrowd(); break;
+    case 'flagDown': R0.flag={dir:-1,t:0,y0:KING_FLAG.f.position.y}; SFX.engine(); break;
+    case 'flagUp': kingdomFlag(); if(!instant){ R0.flag={dir:1,t:0,y0:KING_FLAG.f.position.y}; SFX.fanfare(); } break;
+    case 'fireworks': { let n=0; const C=V3(CASTLE.x,40,CASTLE.z); const iv=setInterval(()=>{ if(!STORY.sc||++n>28){ clearInterval(iv); return; } burst(V3(C.x+RS(-40,40),C.y+RS(10,40),C.z+RS(-30,30)),pickS([0xff4a4a,0xffcf5a,0x5ad8ff,0xa55cff,0xefe9df,0x4fff8a]),200,RS(9,14),2.2); SFX.firework(); },420); } break;
+    case 'signKingdom': kingdomSign(); if(!instant){ SFX.stamp(); burst(TOWN_SIGN.position.clone(),0xefe9df,80,4,1.2); } break;
+    case 'caveBanner': caveBanner(); break;
+  } }catch(e){ console.warn('SDF scene action',A.a,e); } }
+function storyArrow(from){ const R0=STORY.sc, tgt=R0.ctx.creature||CREATURES.find(c=>c.mother&&!c.dead);
+  let tg=tgt?tgt.g:null; if(!tg){ tg=makeHound(); tg.scale.setScalar(1.55); tg.position.copy(R0.a.p); tg.rotation.y=R0.a.h+Math.PI; sAdd(tg); }
+  R0.target=tg; const s=from?from.g.position.clone().add(V3(0,1.5,0)):sLocal(R0.a,[9,1.5,9]), e=tg.position.clone().add(V3(0,1,0));
+  const ar=sAdd(new THREE.Mesh(new THREE.CylinderGeometry(.015,.015,.9,4),MC(0x3a2a1a))); ar.position.copy(s); ar.lookAt(e); ar.rotateX(Math.PI/2); R0.arrow={ar,s,e,t:0}; SFX.arrow();
+  if(tgt){ tgt.state='dead'; tgt.dead=true; tgt.t=0; tgt.veneur=true; tgt.respawn=tgt.respawn||900; S.st.packMotherTaken=true; } }
+function storyFx(dt){ const R0=STORY.sc; if(!R0) return;
+  if(R0.arrow){ const A=R0.arrow; A.t+=dt/.45; A.ar.position.lerpVectors(A.s,A.e,Math.min(1,A.t)); if(A.t>=1){ R0.arrow=null; SFX.impact('flesh',0); SFX.howl(); if(R0.target) R0.target.rotation.z=Math.PI/2*.9; } }
+  if(R0.stone){ R0.stone.material.emissiveIntensity=Math.min(2.4,R0.stone.material.emissiveIntensity+dt*.8); R0.stoneL.intensity=R0.stone.material.emissiveIntensity*8; }
+  if(R0.drones) for(const d of R0.drones){ const F=d.userData.fly; F.t=Math.min(1,F.t+dt/2.2); d.position.lerpVectors(F.from,F.to,smooth(F.t)); d.position.y+=Math.sin(GAME.t*3+d.id)*.05; }
+  if(R0.flag){ const F=R0.flag; F.t+=dt; KING_FLAG.f.position.y=F.y0+F.dir*Math.min(4.5,F.t*.9); if(F.t>5) R0.flag=null; }
+  if(R0.shake>0){ R0.shake-=dt; camera.position.x+=RS(-.15,.15)*R0.shake; camera.position.y+=RS(-.1,.1)*R0.shake; } }
+// the town map with the first lit dot (scene 4)
+function showStoryMap(pt){ const e=$('stmap'); const c=document.createElement('canvas'); const B=mapBase.c; c.width=B.width; c.height=B.height; const g=c.getContext('2d');
+  g.drawImage(B,0,0); g.fillStyle='rgba(0,0,0,.86)'; g.fillRect(0,0,c.width,c.height); const [x,y]=mapBase.P(pt.x,pt.z);
+  const gr=g.createRadialGradient(x,y,0,x,y,40); gr.addColorStop(0,'rgba(90,216,255,1)'); gr.addColorStop(.25,'rgba(90,216,255,.5)'); gr.addColorStop(1,'rgba(90,216,255,0)'); g.fillStyle=gr; g.beginPath(); g.arc(x,y,40,0,7); g.fill();
+  e.innerHTML=''; e.appendChild(c); e.classList.add('on'); SFX.rarityRise(2); }
+// the raid choice (scene 10) : 3 choices, 10 s, otherwise "defend"
+function raidChoice(){ const R0=STORY.sc, C=R0.sc.choice; R0.wait=true; STORY.choice={t:C.seconds,C};
+  const e=$('stchoice'); e.innerHTML=`<h3>THE GUARD IS IN YOUR HOUSE</h3><div class="tm"><i></i></div>`+C.options.map((o,i)=>`<div class="o" data-id="${o.id}"><b><kbd>${i+1}</kbd> ${o.label}</b><small>${o.hint}</small></div>`).join('');
+  e.querySelectorAll('.o').forEach(el=>el.onclick=()=>raidResolve(el.dataset.id)); e.classList.add('on'); SFX.guardWhistle(); }
+function choiceTick(dt){ const Ch=STORY.choice; Ch.t-=dt; const b=$('stchoice').querySelector('.tm i'); if(b) b.style.width=Math.max(0,Ch.t/Ch.C.seconds*100)+'%'; if(Ch.t<=0) raidResolve(Ch.C.default); }
+addEventListener('keydown',e=>{ if(!STORY.choice) return; const o=STORY.choice.C.options.find(o=>o.key===e.code); if(o) raidResolve(o.id); });
+function raidResolve(id,silent){ const R0=STORY.sc; if(!R0||R0.choiceDone) return; R0.choiceDone=true; const C=R0.sc.choice; $('stchoice').classList.remove('on'); STORY.choice=null; SFX.click();
+  const trust=+(S.st.berryTrust??0); let out=id; if(id==='stand') out=trust>=C.stand_trust_needed?'stand_ok':'stand_fail';
+  S.st.raid={choice:id,result:out,t:GAME.t}; const ctx={choice:id,result:out,extraWave:out==='stand_fail'?1:0};
+  if(out==='flee') S.st.stockSeized=true;
+  if(silent){ storyEmit('raidChoice',ctx); return; }
+  const lines=C.after[out]||[]; R0.lines=lines.map((L,i)=>({who:L[0],text:L[1],at:R0.shotT+.3+i*3.2,shown:false}));
+  if(out==='stand_ok'&&R0.cast.berry) R0.cast.berry.move={a:R0.cast.berry.g.position.clone(),b:sLocal(R0.a,[0,0,-12]),t:-lines.length*3.2+3,dur:3};
+  const sh=R0.shots[R0.i]; sh.dur=R0.shotT+.6+lines.length*3.2; R0.wait=false; storyEmit('raidChoice',ctx); }
+// the storm on the Peak (scene 11)
+function stormOn(){ STORY.storm=true; STORY.stormT=0; STORY.fog0=scene.fog.density; }
+function stormOff(){ STORY.storm=false; if(STORY.fog0!=null) scene.fog.density=STORY.fog0; }
+function stormTick(dt){ scene.fog.density=.03; scene.fog.color.setRGB(.55,.55,.62); STORY.stormT-=dt; if(STORY.stormT<=0){ STORY.stormT=RS(2.5,5); grade.uniforms.flash.value=.6; setTimeout(()=>grade.uniforms.flash.value=0,80); SFX.thunder(); }
+  if(Math.random()<dt*50) for(let i=0;i<3;i++){ const c=camera.position; GLOWP.spawn(c.x+RS(-10,10),c.y+RS(-2,6),c.z+RS(-10,10),RS(-4,-2),RS(-1.5,-.5),RS(-1,1),2,.06,COL(0xffffff).multiplyScalar(1.2),.8,0,0,1); } }
+// the crowd that climbs the hill (scene 13) : the members, and every group that is in the cult
+function storyCrowd(){ const R0=STORY.sc, a=R0.a, n=SCENES.scenes.find(s=>s.n===13).crowd.members, shown=['members'];
+  const walker=(g,x,z,dur)=>{ const p=sLocal(a,[x,0,z-24]); p.y=hAt(p.x,p.z); g.position.copy(p); sAdd(g); g.traverse(o=>{ if(o.isMesh) o.castShadow=false; });
+    const A={id:'c'+Math.random(),g,c:{},pos:p,speed:0,move:{a:p.clone(),b:sLocal(a,[x,0,z+10]),t:0,dur},seat:0}; R0.cast[A.id]=A; return A; };
+  for(let i=0;i<n;i++){ const g=makeFolk(storyLook('member')); compactRig(g); walker(g,RS(-5,5),RS(-6,6),RS(26,34)); if(i%4===0){ const l=new THREE.PointLight(0xffa040,3,8,2); l.position.set(.3,1.8,.3); g.add(l); } }
+  if(S.mossJoined){ const m=makeOldMoss(); compactRig(m); walker(m,-7,-2,36); shown.push('moss'); }
+  const fl=S.st.factions||{};
+  if(fl.goblins||S.st.goblins){ for(let i=0;i<5;i++){ let g; try{ g=makeGoblin('thief'); }catch(e){ g=makeFolk(storyLook('member')); g.scale.setScalar(.62); } walker(g,RS(-4,4),RS(-10,-6),30); } shown.push('goblins'); }
+  for(const [k,f] of Object.entries(STORY.crowdMakers)){ if(k==='moss'||k==='goblins') continue; try{ const g=f(); if(g){ walker(g,RS(-6,6),RS(-12,4),32); shown.push(k); } }catch(e){} }
+  R0.crowd=shown; }
+// what stays after the end (scene 13) : the SDF banner on the highest tower, the new town sign, the small banner at your old cave
+function kingdomFlag(){ if(typeof KING_FLAG==='undefined') return; const m=KING_FLAG.f.material; m.map=bannerTex(true).map; m.color.set(0xffffff); m.needsUpdate=true; S.st.kingdomFlag=true; }
+function kingdomSign(){ const ns=sign('SDF KINGDOM',3.2,.9,{bg:'#1e1c1a',fg:'#efe9df',font:'Tinos,"Times New Roman",serif',stretch:1.2}); for(const m of[TOWN_SIGN,TOWN_SIGN.userData.back]) if(m) m.material=ns.material; S.st.signKingdom=true; }
+let CAVE_BANNER=null;
+function caveBanner(){ if(CAVE_BANNER) return; const p=caveAt(1.6,-2.4); p.y=hAt(p.x,p.z); const g=new THREE.Group(); g.position.copy(p);
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.03,.035,2.2,6),MC(0x3a2a1a)); pole.position.y=1.1; g.add(pole);
+  const f=new THREE.Mesh(new THREE.PlaneGeometry(.6,.95),new THREE.MeshLambertMaterial({map:bannerTex(true).map,side:THREE.DoubleSide,alphaTest:.5})); f.position.set(.32,1.65,0); g.add(f); g.rotation.y=CAVE.ry;
+  scene.add(g); CAVE_BANNER=g; S.st.caveBanner=true; }
+
+// ---------- the triggers this step can see by itself (the others are sent by the steps that build those places)
+function townPctNow(){ try{ if(typeof townPct==='function') return +townPct()||0; }catch(e){} return +(S.townPct??S.st.townPct??0)||0; }
+let storyWatchT=0;
+function storyWatch(dt){ if((storyWatchT-=dt)>0||GAME.state!=='play'||STORY.sc||SC.on||cam.cine||UI.dlg) return; storyWatchT=.5; const seen=storySeen();
+  if(S.mossJoined&&!seen.oldMoss) storyEvent('mossJoined');
+  if(!seen.veneur){ const c=CREATURES.find(c=>c.mother&&!c.dead&&(c.state==='chase'||c.state==='wind'||c.state==='lunge')); if(c) storyEvent('packMotherFirstFight',{creature:c}); }
+  const pct=townPctNow(); if(pct>=50&&!seen.ragEdict) storyEvent('ragEdict'); if(pct>=75&&!seen.raid) STORY.raidArmed=true;
+  if(S.st.kingBeaten&&pct>=100&&S.st.allBought&&!seen.kingdom) storyEvent('kingdomComplete'); }
+// the raid comes "during the next meeting" once the town is at 75 % (15.3) : step 6 sends storyEvent('meeting') at each meeting
+storyOn('meeting',()=>{ if(STORY.raidArmed&&!storySeen().raid) setTimeout(()=>storyEvent('raid'),10); });
+storyOn('kingFallen',()=>{ S.st.kingBeaten=true; MUSIC.force=null; });
+storyOn('kingFightStart',()=>{ MUSIC.force='king'; }); storyOn('kingHalfLife',()=>{ MUSIC.force='king2'; });
+{ const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); storyTick(dt); storyFx(dt); storyWatch(dt); }; }
+// after a reload, what scene 13 changed stays changed
+storyOn('load',()=>{ if(S.st.kingdomFlag) kingdomFlag(); if(S.st.signKingdom) kingdomSign(); if(S.st.caveBanner) caveBanner(); });
+// ?scene=N : play one scene right away, to check it (with &v=buy / beat / assimilate for scene 5)
+{ const Q=new URLSearchParams(location.search); if(Q.has('scene')) setTimeout(()=>{ window.__sdf&&window.__sdf.play(); playScene(Q.get('scene'),{force:true,variant:Q.get('v')||undefined}); },400); }
+
+// Zone and game messages wait while a scene plays (they would sit on top of the letterbox) : the last one shows after.
+{ const _msg=msg; msg=function(text,dur){ if(STORY.sc){ STORY.heldMsg=[text,dur]; return; } return _msg(text,dur); }; }
+{ const _u=updateLights; updateLights=function(...a){ const r=_u.apply(this,a); if(!STORY.sc&&STORY.heldMsg){ const m=STORY.heldMsg; STORY.heldMsg=null; msg(m[0],m[1]); } return r; }; }
+
+// ----- 40d_finish.js
+// ===================== 40d FINISH : the title screen, the credits, and the end (design document 15.2 #6 and #7, 4.18).
+// Title : the music starts with the first click or key on it (the browser wants a gesture), a CREDITS button, the M / G keys.
+// The end : after scene 13 the credits roll, then "SDF KINGDOM" and KEEP PLAYING : the game goes on (4.18, 15.2 #7).
+{ const st=document.createElement('style'); st.textContent=
+  '#credits{position:fixed;inset:0;z-index:21;background:#05030a;display:none;overflow:hidden;cursor:pointer}#credits.on{display:block}'+
+  '#credits .roll{position:absolute;left:50%;top:100%;transform:translateX(-50%);width:min(720px,90vw);text-align:center;color:var(--cream);font:400 19px Spectral,serif;line-height:1.6}'+
+  '#credits h1{font:700 110px Tinos,"Times New Roman",serif;transform:scaleY(1.5);margin:0 0 50px;text-shadow:0 0 40px rgba(140,90,255,.55)}#credits h2{font:900 15px Cinzel,serif;letter-spacing:.4em;color:var(--gold);margin:46px 0 10px}'+
+  '#credits p{margin:4px 0}#credits small{color:rgba(239,233,223,.55);font-style:italic}#credits .x{position:fixed;right:24px;bottom:20px;font:13px Cinzel,serif;letter-spacing:.2em;color:rgba(239,233,223,.5)}'+
+  '#tcred{margin-top:14px;font:700 13px Cinzel,serif;letter-spacing:.35em;padding:9px 26px;color:rgba(239,233,223,.8);background:rgba(20,10,30,.55);border:1px solid var(--line);cursor:pointer}#tcred:hover{color:#fff;border-color:var(--gold)}'+
+  '#thint{margin-top:16px;font:italic 13px Spectral,serif;color:rgba(239,233,223,.5)}';
+  document.head.appendChild(st);
+  const c=document.createElement('div'); c.id='credits'; c.innerHTML='<div class="roll"></div><div class="x">CLICK · SKIP</div>'; document.body.appendChild(c);
+  // the title : no more "mini demo", a credits button, the two new keys
+  const sub=document.querySelector('#title .sub'); if(sub) sub.textContent='a dark-fantasy cult classic';
+  const b=document.createElement('button'); b.id='tcred'; b.textContent='CREDITS'; $('start').after(b); b.onclick=e=>{ e.stopPropagation(); initAudio(); rollCredits(false); };
+  const h=document.createElement('div'); h.id='thint'; h.innerHTML='<kbd>G</kbd> whistle · <kbd>M</kbd> music on / off · hold <kbd>Esc</kbd> to skip a scene'; b.after(h);
+  const keys=document.querySelector('#help'); if(keys) keys.insertAdjacentHTML('beforeend','<br><kbd>G</kbd> whistle · <kbd>M</kbd> music');
+  // the first touch on the title wakes the sound up, so the title music plays before BEGIN
+  const wake=()=>{ if(GAME.state==='title') initAudio(); }; addEventListener('pointerdown',wake,{once:true}); addEventListener('keydown',wake,{once:true}); }
+const CREDITS=[
+  ['', '<h1>SDF</h1>'],
+  ['A GAME BY', 'Patrick'],
+  ['STORY, WORLD AND CHARACTERS', 'Patrick<br><small>SDF Kingdom, the Philmore Malediction, Dunmere and everyone in it</small>'],
+  ['BUILT WITH', 'Claude Code<br><small>for Patrick, step by step</small>'],
+  ['3D MODELS', 'Quaternius<br><small>Universal Base Characters · Universal Animation Library · Medieval Village MegaKit (CC0)<br>Bestiary, Dungeon Monsters Kit (Quaternius Asset License)</small>'],
+  ['ENGINE', 'three.js<br><small>MIT licence</small>'],
+  ['FONTS', 'Cinzel · Spectral · Tinos<br><small>SIL Open Font License · Apache</small>'],
+  ['MUSIC AND SOUND', 'Made by the code, note by note<br><small>hurdy-gurdy, flute, lute, drums, a tired synth and a cassette that wobbles</small>'],
+  ['THE CULT', 'Tobin · Old Moss · Hobb Garrow · Mother Agathe · Dagny<br>Kester · Thane Gorrim · Master Quill<br><small>and everyone who put on a tuque</small>'],
+  ['', '<small>No King was harmed. Well. One.</small>'],
+  ['', '<h2>THE TOWN OF DUNMERE</h2><p style="font:700 34px Cinzel,serif;letter-spacing:.4em;color:var(--gold)">SDF KINGDOM</p>']];
+let CRED=null;
+function rollCredits(fromEnd){ const c=$('credits'), r=c.querySelector('.roll'); r.innerHTML=CREDITS.map(([h,t])=>(h?`<h2>${h}</h2>`:'')+`<p>${t}</p>`).join('');
+  c.classList.add('on'); CRED={y:0,fromEnd,h:0,prevCue:MUSIC.cue}; MUSIC.cue='hymn'; r.style.top='100%'; c.onclick=()=>endCredits(); }
+function endCredits(){ if(!CRED) return; const fromEnd=CRED.fromEnd; MUSIC.cue=CRED.prevCue==='hymn'?null:CRED.prevCue; CRED=null; $('credits').classList.remove('on');
+  if(fromEnd){ $('endtxt').innerHTML='The King is gone. The town is yours, every stone of it.<br>Up on the highest tower, a banner nobody can take down.<br><br><i>The rare beasts still walk. The money still comes. Keep going.</i>'; $('end').classList.add('on'); } }
+// the roll runs on real time : the credits are watched, not played
+{ let last=performance.now(); const step=()=>{ requestAnimationFrame(step); const now=performance.now(), dt=Math.min(.1,(now-last)/1000); last=now; if(!CRED) return;
+  const r=$('credits').querySelector('.roll'); CRED.y+=dt*42; r.style.transform=`translate(-50%,${-CRED.y}px)`; if(CRED.y>r.offsetHeight+innerHeight) endCredits(); }; requestAnimationFrame(step); }
+addEventListener('keydown',e=>{ if(CRED&&(e.code==='Escape'||e.code==='Space'||e.code==='Enter')) endCredits(); });
+// "KEEP PLAYING" after the real end : the game goes on (4.18). The demo's own button still ends its mini-finale.
+{ const old=$('again').onclick; $('again').onclick=e=>{ $('end').classList.remove('on'); if(typeof old==='function') old(e); endCine(); GAME.state='play'; }; }
+// the old mini-demo finale (the banner on the square) is not the end of the game any more : its card says so, and points to the real one
+{ const _fb=finaleBurst; finaleBurst=function(){ _fb(); setTimeout(()=>{ if(!S.st.signKingdom) $('endtxt').innerHTML=`The square is yours. ${S.followers.length} members, Old Moss, and a banner nobody can take down.<br><br>Up the hill, the King has heard your name. The town is not SDF Kingdom yet.`; },11600); }; }
+// a scene can be watched again from the console : playScene(7,{force:true})
+storyEmit('load',{});
+// ?probe&story : plays every scene with big time steps and prints what happened (scenes, actions, sounds and notes scheduled). For tests only.
+{ const Q=new URLSearchParams(location.search); if(Q.has('probe')&&Q.has('story')) setTimeout(()=>{ try{ window.__sdf.play(); const out=[];
+    for(const sc of SCENES.scenes){ if(sc.impl) continue; const n0=SND.log.length, m0=MUSIC.count; playScene(sc,{force:true,variant:sc.variants?'buy':undefined}); let k=0;
+      while(STORY.sc&&k<4000){ tick(.05); k++; } out.push(`scene ${sc.n} ${sc.key}: ${STORY.sc?'STUCK':'ok'} ${(k*.05).toFixed(1)}s sounds ${SND.log.length-n0} notes ${MUSIC.count-m0} track ${MUSIC.log.length?MUSIC.log[MUSIC.log.length-1].track:'-'}`); if(STORY.sc) finishScene(true); }
+    console.log('PROBE STORY '+out.join(' | ')); console.log('PROBE SOUNDS '+[...new Set(SND.log.map(s=>s.n))].join(',')); console.log('PROBE TRACKS '+MUSIC.log.map(m=>m.track).join(','));
+    console.log('PROBE STATE flag='+S.st.kingdomFlag+' sign='+S.st.signKingdom+' cave='+S.st.caveBanner+' scrap='+S.st.cloakScrap+' raid='+JSON.stringify(S.st.raid)+' AC='+(AC?AC.state:'none'));
+  }catch(e){ console.error('PROBE FAIL',e.stack); } },600); }
+
 // ----- 99_start.js
 // ===================== 99 START : always the last file. Everything above is loaded, so the loop can start
 const nMerged=sFlush(); console.log('kingdom ready · merged meshes',nMerged,'· lights',LIGHT_SRC.length,'· solids',SOLIDS.length);

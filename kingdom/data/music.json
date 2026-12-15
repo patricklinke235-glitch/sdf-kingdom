@@ -1,0 +1,100 @@
+{
+  "_about": "The music (design document 17.1), played by 40b_music.js with the Web Audio API : no audio files. A track = a tempo (bpm, in beats ; one step = an eighth note) and voices. A voice = an instrument (i), a volume (v), and a pattern (p) : one word per eighth note. A note (D4, F#3), a chord (D3+F3+A3), _ = hold the note before, . = silence, x / X = a drum hit (X = louder). Each voice loops on its own length. when : day, night, fight (only during a fight), calm (never during a fight), or nothing (always). tape : how much the pitch wobbles, in cents, like a worn cassette. Everything is [PROPOSE].",
+  "volume": 0.5,
+  "fight_tempo": 1.22,
+  "night_tempo": 0.88,
+  "crossfade_s": 2.2,
+  "zones": {
+    "THE LOW": "low", "MARKET TOWN": "low", "THE HIGH STREET": "high", "THE CASTLE": "castle",
+    "BLACKWOOD": "blackwood", "YOUR CAVE": "cave", "THE GLIMMERHOLLOW": "glimmer", "IRONROOT HOLD": "ironroot",
+    "THE OLD ROAD": "valley", "THE MOOR": "valley", "THE WOODCUTTER'S HUT": "blackwood", "THORNHOLLOW COTTAGE": "cave", "THE GOBLIN CAMP": "blackwood"
+  },
+  "default_zone": "valley",
+  "theme": ["D5", "_", "F5", "A5", "G5", "_", "F5", "E5", "D5", "_", "_", "A4", "C5", "_", "D5", "_"],
+  "tracks": {
+    "title": { "bpm": 80, "tape": 14, "voices": [
+      { "i": "whistle", "v": 0.55, "p": "D5 _ F5 A5 G5 _ F5 E5 D5 _ _ A4 C5 _ D5 _ F5 _ E5 D5 C5 _ A4 C5 D5 _ _ _ . . . ." },
+      { "i": "lute", "v": 0.35, "p": "D3 A3 D4 A3 F3 A3 D4 A3 C3 G3 C4 G3 A2 E3 A3 E3" },
+      { "i": "gurdy", "v": 0.2, "p": "D2+A2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _" } ] },
+    "theme": { "bpm": 76, "tape": 12, "voices": [
+      { "i": "whistle", "v": 0.5, "p": "D5 _ F5 A5 G5 _ F5 E5 D5 _ _ A4 C5 _ D5 _ F5 _ E5 D5 C5 _ A4 C5 D5 _ _ _ . . . ." },
+      { "i": "lute", "v": 0.3, "p": "D3 . A3 . F3 . A3 . C3 . G3 . A2 . E3 ." } ] },
+    "low": { "bpm": 96, "tape": 10, "voices": [
+      { "i": "lute", "v": 0.35, "p": "D3 A3 D4 A3 F3 A3 D4 A3 C3 G3 C4 G3 C3 G3 C4 G3 A#2 F3 A#3 F3 A#2 F3 A#3 F3 A2 E3 A3 E3 A2 E3 C#4 E3" },
+      { "i": "gurdy", "v": 0.16, "when": "day", "p": "D3+A3 _ _ _ _ _ _ _" },
+      { "i": "drum", "v": 0.5, "when": "day", "p": "X . . x . . x . X . x . x . . ." },
+      { "i": "flute", "v": 0.3, "when": "day", "p": ". . . . . . . . A4 _ C5 D5 F5 _ E5 _ D5 _ _ _ . . . . C5 _ A4 _ G4 _ A4 _" },
+      { "i": "synth", "v": 0.14, "when": "night", "p": "D3+F3+A3 _ _ _ _ _ _ _ C3+E3+G3 _ _ _ _ _ _ _ A#2+D3+F3 _ _ _ _ _ _ _ A2+C#3+E3 _ _ _ _ _ _ _" },
+      { "i": "whistle", "v": 0.25, "when": "night", "p": ". . . . . . . . . . . . . . . . D5 _ F5 A5 G5 _ F5 E5 D5 _ _ _ . . . . . . . . . . . . . . . . . . . ." },
+      { "i": "drum", "v": 0.6, "when": "fight", "p": "X . x x X . x . X . x x X x X x" },
+      { "i": "snare", "v": 0.3, "when": "fight", "p": ". . x . . . x . . . x . . x x ." } ] },
+    "high": { "bpm": 88, "tape": 6, "voices": [
+      { "i": "organ", "v": 0.18, "p": "D3+F3+A3 _ _ _ _ _ _ _ G2+A#2+D3 _ _ _ _ _ _ _ A2+C#3+E3 _ _ _ _ _ _ _ D3+F3+A3 _ _ _ _ _ _ _" },
+      { "i": "bell", "v": 0.22, "p": "A4 . . . . . . . . . . . D5 . . . . . . . . . . . E5 . . . . . . . C#5 . . . . . . . " },
+      { "i": "lute", "v": 0.22, "when": "day", "p": "D4 . F4 . A4 . F4 . D4 . G4 . A#4 . G4 ." },
+      { "i": "drum", "v": 0.55, "when": "fight", "p": "X . x . X . x x X . x . X x x x" } ] },
+    "valley": { "bpm": 84, "tape": 12, "voices": [
+      { "i": "gurdy", "v": 0.14, "p": "D2+A2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _" },
+      { "i": "flute", "v": 0.28, "when": "day", "p": "A4 _ _ C5 D5 _ _ _ F5 _ E5 _ D5 _ _ _ C5 _ A4 _ G4 _ _ _ A4 _ _ _ . . . ." },
+      { "i": "lute", "v": 0.25, "p": "D3 . A3 . D4 . . . C3 . G3 . C4 . . ." },
+      { "i": "synth", "v": 0.1, "when": "night", "p": "D3+A3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ C3+G3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _" },
+      { "i": "drum", "v": 0.6, "when": "fight", "p": "X . x . X x x . X . x . X x X x" } ] },
+    "blackwood": { "bpm": 68, "tape": 22, "voices": [
+      { "i": "drone", "v": 0.22, "p": "D2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ D#2 _ _ _ _ _ _ _ D2 _ _ _ _ _ _ _" },
+      { "i": "flute", "v": 0.22, "when": "day", "p": ". . . . D5 _ _ _ C5 _ G#4 _ _ _ . . . . . . . . . . A4 _ G#4 _ D4 _ _ _" },
+      { "i": "guitar", "v": 0.22, "p": "D3 . . . G#3 . . . A3 . . . . . . . " },
+      { "i": "synth", "v": 0.13, "when": "night", "p": "D3+G#3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _" },
+      { "i": "tick", "v": 0.25, "when": "night", "p": "x . . . . . x . . . . . . . . ." },
+      { "i": "drum", "v": 0.7, "when": "fight", "p": "X . . x X . x . X . . x X x x x" } ] },
+    "cave": { "bpm": 60, "tape": 16, "voices": [
+      { "i": "bell", "v": 0.14, "p": "D5 . . . . . . . . . A4 . . . . . . . . . . . F5 . . . . . . . . ." },
+      { "i": "lute", "v": 0.18, "p": "D3 . . . A3 . . . F3 . . . E3 . . . " },
+      { "i": "drone", "v": 0.1, "p": "D2 _ _ _ _ _ _ _" } ] },
+    "glimmer": { "bpm": 72, "tape": 10, "voices": [
+      { "i": "bell", "v": 0.2, "p": "D5 . A5 . F5 . . . E5 . C5 . A4 . . . " },
+      { "i": "flute", "v": 0.24, "p": ". . . . . . . . A5 _ _ G5 F5 _ E5 _ D5 _ _ _ . . . . . . . . . . . ." },
+      { "i": "choir", "v": 0.1, "when": "night", "p": "D4+A4 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ C4+G4 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _" },
+      { "i": "drum", "v": 0.6, "when": "fight", "p": "X . x . X . x x" } ] },
+    "ironroot": { "bpm": 100, "tape": 6, "voices": [
+      { "i": "drum", "v": 0.6, "p": "X . . x X . . . X . . x X . x ." },
+      { "i": "gurdy", "v": 0.18, "p": "D2+A2 _ _ _ _ _ _ _ C2+G2 _ _ _ _ _ _ _" },
+      { "i": "choir", "v": 0.1, "p": "D3 _ _ _ F3 _ _ _ G3 _ _ _ A3 _ _ _" } ] },
+    "castle": { "bpm": 58, "tape": 4, "voices": [
+      { "i": "organ", "v": 0.22, "p": "D2+A2+D3 _ _ _ _ _ _ _ A#1+F2+A#2 _ _ _ _ _ _ _ G1+D2+G2 _ _ _ _ _ _ _ A1+E2+A2 _ _ _ _ _ _ _" },
+      { "i": "choir", "v": 0.14, "p": "D3 _ _ _ _ _ _ _ D3 _ _ _ _ _ _ _ D3 _ _ _ _ _ _ _ C#3 _ _ _ _ _ _ _" },
+      { "i": "drum", "v": 0.6, "when": "fight", "p": "X . . . X . . . X . x . X . x x" } ] },
+    "boss": { "bpm": 132, "tape": 8, "voices": [
+      { "i": "cello", "v": 0.3, "p": "D2 D2 D3 D2 D#2 D2 D3 D2 D2 D2 C3 D2 C#2 D2 A#2 A2" },
+      { "i": "drum", "v": 0.7, "p": "X . x X . x X . X . x X x x X x" },
+      { "i": "choir", "v": 0.12, "p": "D4+G#4 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _" } ] },
+    "king": { "bpm": 54, "tape": 3, "voices": [
+      { "i": "organ", "v": 0.3, "p": "D2+A2+D3+F3 _ _ _ _ _ _ _ C#2+G#2+C#3+E3 _ _ _ _ _ _ _ A#1+F2+A#2+D3 _ _ _ _ _ _ _ A1+E2+A2+C#3 _ _ _ _ _ _ _" },
+      { "i": "choir", "v": 0.2, "p": "D2+A2 _ _ _ _ _ _ _ C#2+G#2 _ _ _ _ _ _ _ A#1+F2 _ _ _ _ _ _ _ A1+E2 _ _ _ _ _ _ _" },
+      { "i": "drum", "v": 0.7, "when": "fight", "p": "X . . x X . . . X . . x X . x x" } ] },
+    "king2": { "bpm": 60, "tape": 48, "voices": [
+      { "i": "organ", "v": 0.3, "p": "D2+G#2+D3+F3 _ _ _ _ _ _ _ C#2+G2+C#3+E3 _ _ _ _ _ _ _" },
+      { "i": "choir", "v": 0.22, "p": "D2+G#2 _ _ _ _ _ _ _ C#2+G2 _ _ _ _ _ _ _" },
+      { "i": "beast", "v": 0.5, "p": "x . . . . . . . . . . . . . . . . . . . . . . . x . . . . . . ." },
+      { "i": "drum", "v": 0.75, "p": "X . x X X . x . X . x X X x X x" } ] },
+    "sewing": { "bpm": 90, "tape": 12, "voices": [
+      { "i": "lute", "v": 0.25, "p": "D4 . A3 . F4 . A3 . E4 . A3 . C#4 . A3 ." },
+      { "i": "tick", "v": 0.35, "p": "x . x . x . x . x . x . x . x ." },
+      { "i": "whistle", "v": 0.22, "p": ". . . . . . . . . . . . . . . . . . . . . . . . D5 _ F5 A5 G5 _ F5 E5 D5 _ _ _ . . . . . . . . . . . . . . . . . . . ." } ] },
+    "hymn": { "bpm": 74, "tape": 6, "voices": [
+      { "i": "choir", "v": 0.3, "p": "D4 _ F4 A4 G4 _ F4 E4 D4 _ _ A3 C4 _ D4 _ F4 _ E4 D4 C4 _ A3 C4 D4 _ _ _ _ _ _ _" },
+      { "i": "whistle", "v": 0.35, "p": "D5 _ F5 A5 G5 _ F5 E5 D5 _ _ A4 C5 _ D5 _ F5 _ E5 D5 C5 _ A4 C5 D5 _ _ _ . . . ." },
+      { "i": "organ", "v": 0.18, "p": "D3+F3+A3 _ _ _ _ _ _ _ C3+E3+G3 _ _ _ _ _ _ _ A#2+D3+F3 _ _ _ _ _ _ _ A2+C#3+E3 _ _ _ _ _ _ _" },
+      { "i": "drum", "v": 0.55, "p": "X . . . x . . . X . . . x . x ." },
+      { "i": "bell", "v": 0.14, "p": "D5 . . . . . . . . . . . . . . . A4 . . . . . . . . . . . . . . ." } ] },
+    "tension": { "bpm": 66, "tape": 30, "voices": [
+      { "i": "drone", "v": 0.22, "p": "D2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _" },
+      { "i": "tick", "v": 0.3, "p": "x . . . x . . . x . . . x . x ." },
+      { "i": "bell", "v": 0.12, "p": "G#4 . . . . . . . . . . . . . . . D5 . . . . . . . . . . . . . . ." },
+      { "i": "synth", "v": 0.1, "p": "D3+D#3 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _" } ] },
+    "crier": { "bpm": 100, "tape": 8, "voices": [
+      { "i": "trumpet", "v": 0.3, "p": "D4 . D4 A4 _ _ . . F4 . A4 D5 _ _ _ _ . . . . . . . . . . . . . . . ." },
+      { "i": "snare", "v": 0.35, "p": "x x x x x x x x X . . . . . . . . . . . . . . . . . . . . . . ." },
+      { "i": "drone", "v": 0.1, "p": "D2 _ _ _ _ _ _ _" } ] },
+    "silence": { "bpm": 60, "voices": [] }
+  }
+}
