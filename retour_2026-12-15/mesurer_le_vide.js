@@ -1,0 +1,13 @@
+// Mesure le vide de l'île : a coller dans __sdf.ev(code), voir A_FAIRE_Retour_de_Patrick_2026-12-15.md, section 13.
+// Rend un texte JSON : Z (par zone : cells = cases de 10 m, vide, plat), cre (creatures par zone), total, img (la carte en image).
+(()=>{ const X0=-1380,X1=360,Z0=-1380,Z1=200,C=10,NX=(X1-X0)/C,NZ=(Z1-Z0)/C; const some=new Uint16Array(NX*NZ), tall=new Uint16Array(NX*NZ), v=new THREE.Vector3(), m=new THREE.Matrix4(), seen=[];
+ const put=(x,y,z,h)=>{ const i=Math.floor((x-X0)/C), j=Math.floor((z-Z0)/C); if(i<0||j<0||i>=NX||j>=NZ) return; const g=hAt(x,z), d=y+h-g; if(d>.6&&d<60){ some[j*NX+i]++; if(d>2.5) tall[j*NX+i]++; } };
+ const root=[]; scene.updateMatrixWorld(true); let nm=0,ni=0;
+ scene.traverse(o=>{ if(o.isPoints||o.isLight||o.isSprite) return; let p=o; while(p){ if(CREATURES.some(c=>c.g===p||c.wrap===p)) return; p=p.parent; }
+  if(o.isInstancedMesh){ ni++; if(!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const bb=o.geometry.boundingBox; for(let i=0;i<o.count;i++){ o.getMatrixAt(i,m); m.premultiply(o.matrixWorld); v.set(0,0,0).applyMatrix4(m); const s=Math.hypot(m.elements[4],m.elements[5],m.elements[6]); put(v.x,v.y,v.z,bb.max.y*s); } }
+  else if(o.isMesh&&o.geometry.attributes.position){ const g=o.geometry; if(!g.boundingSphere) g.computeBoundingSphere(); if(g.boundingSphere.radius*o.matrixWorld.getMaxScaleOnAxis()>900) return; if(/terrain|ground|water|sky/i.test(o.name||'')) return; nm++; const a=g.attributes.position, st=Math.max(1,Math.floor(a.count/6000)); for(let i=0;i<a.count;i+=st){ v.fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld); put(v.x,v.y,v.z,0); } } });
+ const Z={}, cre={}; for(const c of CREATURES){ const z=zoneName(c.home||c.spawn||c.pos); (cre[z]=cre[z]||{n:0,k:{}}).n++; const k=c.type||c.sp||c.kind; cre[z].k[k]=(cre[z].k[k]||0)+1; }
+ const pt=V3(0,0,0), W=[]; for(let j=0;j<NZ;j++) for(let i=0;i<NX;i++){ const x=X0+(i+.5)*C, z=Z0+(j+.5)*C, h=hAt(x,z); pt.set(x,h,z); const land=h>.6; let s=0; if(land){ let n=0,t=0; for(let b=-1;b<=1;b++) for(let a=-1;a<=1;a++){ const q=(j+b)*NX+i+a; if(q>=0&&q<some.length){ n+=some[q]>0; t+=tall[q]>0; } } const zn=zoneName(pt), o=Z[zn]=Z[zn]||{cells:0,vide:0,plat:0}; o.cells++; if(!n) o.vide++; if(!t) o.plat++; s=n?(t?3:2):1; } W.push(s); }
+ const cv=document.createElement('canvas'); cv.width=NX*4; cv.height=NZ*4; const g=cv.getContext('2d'); const col=['#10203a','#d02030','#c8a040','#2c5c34']; for(let j=0;j<NZ;j++) for(let i=0;i<NX;i++){ g.fillStyle=col[W[j*NX+i]]; g.fillRect(i*4,j*4,4,4); }
+ g.fillStyle='#fff'; for(const c of CREATURES){ g.fillRect((c.pos.x-X0)/C*4-2,(c.pos.z-Z0)/C*4-2,4,4); }
+ return JSON.stringify({nm,ni,total:CREATURES.length,Z,cre,img:cv.toDataURL('image/png')}); })()
