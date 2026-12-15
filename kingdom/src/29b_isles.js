@@ -72,13 +72,12 @@ for(const [i,n] of [[5,3],[8,3]]){ const I=fiI(i); for(let k=0;k<n;k++){ const a
   fr.box(6,4.6,1,FIM.rock2,0,2.3,-8.6); addSolid(I.x,I.z-8.6,6,1,0,y+5); for(const s of [-1,1]){ const wx=I.x+s*5.4, wz=I.z-2; addSolid(wx,wz,6,14,0,y+6); }
   fr.box(1.2,.8,.8,FIM.wood,0,.4,-7.4); lightSrc(I.x,y+2.5,I.z-3,0xb07cff,14,1.5);
   addInteract({pos:V3(I.x,y,I.z-7),r:1.6,when:()=>(st8().fiGlowDay??-1)!==wpDay(),label:()=>'Open the miners\' chest',act:()=>{ st8().fiGlowDay=wpDay(); const n=1+Math.floor(rnd()*3); bqGive('goldnugget',n); msg(`${n} gold nugget${n>1?'s':''}. The gnomes will fill it again tomorrow.`,2); }}); }
-// the first isle : where the portal lands you ; a ring of old machine to go back down. The Cloud Lighthouse on isle 10 (not for sale yet)
+// the first isle : where the portal lands you ; a ring of old machine to go back down. The Cloud Lighthouse on isle 10 (Skyreach Light : its door and inside are 29z_cabins.js)
 { const I=fiI(0), y=hAt(I.x,I.z), fr=new Frame(I.x+4,y,I.z+4,.8); fr.geo(G('ruRing',()=>new THREE.TorusGeometry(RU_PORTAL.r,.55,8,28)),RUM.rust,0,RU_PORTAL.r+.6,0,0,0,0,.6,.6,.6);
   const sw=new THREE.Mesh(new THREE.CircleGeometry(RU_PORTAL.r*.6-.3,24),RU8.swirl.material); sw.position.copy(fr.world(0,RU_PORTAL.r*.6+.6,0)); sw.rotation.y=.8; scene.add(sw); FI8.swirl=sw;
   addInteract({pos:V3(I.x+4,y,I.z+4),r:2.4,label:()=>'Step back through the ring (to The Ruins)',act:()=>fiLeave()}); }
 { const I=fiI(10), y=hAt(I.x,I.z), fr=new Frame(I.x,y,I.z,0); fr.cyl(2.4,3,16,FIM.stone,0,8,0,12).cyl(2.8,2.8,.5,FIM.wood,0,16.2,0,12).cyl(1.6,1.6,2.6,glowMat(0x6a5a2a,0xfff0b0,2),0,17.7,0,10).cone(2.4,2.4,FIM.cap,0,20.2,0,10);
-  addSolid(I.x,I.z,5.6,5.6,0,y+16); lightSrc(I.x,y+18,I.z,0xfff0b0,30,1);
-  addInteract({pos:V3(I.x,y,I.z+3.4),r:2.2,label:()=>'The Cloud Lighthouse (shut)',act:()=>msg('<b>The Cloud Lighthouse</b> : not for sale yet. One day, three Rune Hearts and the money for Master Quill, and a quick way up here.',2.8)}); }
+  addSolid(I.x,I.z,5.6,5.6,0,y+16); lightSrc(I.x,y+18,I.z,0xfff0b0,30,1); }
 
 // ---------- going in and out, falling
 function fiEnter(){ const I=fiI(0); FI8.on=true; ugGo(I.x-3,I.z-3,Math.atan2(fiI(1).x-I.x,fiI(1).z-I.z),()=>msg('Wind, rope, and a sky full of stars. <b>The Floating Isles</b>.',2.6)); }

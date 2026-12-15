@@ -1,5 +1,5 @@
 {
- "_doc": "Step 7 (design document 5.8 and 6). Prices in $. 'doc_xy' = the island map of section 6.4 (metres from the south-west corner, 6000 x 4500) ; 'at' = where the cabin is in the world we have now (null : step 8 places it with bldPlaceCabin). 'unlock' : visit = you must have been there (bldVisited) ; guardian = the creature to beat first (bldGuardianBeaten).",
+ "_doc": "Step 7 (design document 5.8 and 6). Prices in $. 'doc_xy' = the island map of section 6.4 (metres from the south-west corner, 6000 x 4500) ; 'at' = where the cabin is in the world we have now (null : step 8 places it with bldPlaceCabin). 'unlock' : visit = you must have been there (bldVisited) ; guardian = the creature to beat first (bldGuardianBeaten). 'mats' : materials Master Quill asks on top of the price (from your bag, then the shared chest). 'biome_cabins' : the tuning of the 10 cabins step 7 places in the step 8 biomes (29z_cabins.js).",
  "thornhollow_price": 1200,
  "cabins": [
   {
@@ -42,12 +42,13 @@
     1900,
     1300
    ],
-   "at": null,
+   "at": "SPOREWICK",
    "price": 3000,
    "guardian": "a Great Cap",
    "visit": true,
    "perk": "Grows 1 Spore Felt a day.",
-   "color": "#3ac8b0"
+   "color": "#3ac8b0",
+   "interior": "inside"
   },
   {
    "id": "greyfell",
@@ -57,12 +58,13 @@
     4400,
     700
    ],
-   "at": null,
+   "at": "GREYFELL",
    "price": 7000,
    "guardian": "the Bog Brute of the tower",
    "visit": true,
    "perk": "At night, your map shows when the Hollow Rider rides.",
-   "color": "#9aa0a8"
+   "color": "#9aa0a8",
+   "interior": "pocket"
   },
   {
    "id": "stillwater",
@@ -72,12 +74,13 @@
     4300,
     2200
    ],
-   "at": null,
+   "at": "STILLWATER",
    "price": 16000,
    "guardian": "The Drowned Reeve",
    "visit": true,
    "perk": "Mud no longer sticks to you within 30 m.",
-   "color": "#5aff7a"
+   "color": "#5aff7a",
+   "interior": "inside"
   },
   {
    "id": "lampwick",
@@ -87,12 +90,13 @@
     1400,
     2600
    ],
-   "at": null,
+   "at": "LAMPWICK",
    "price": 5500,
    "guardian": "a Rat Foreman",
    "visit": true,
    "perk": "A mine plan on the wall : the rockfalls and shafts of the Underground show on your map.",
-   "color": "#ffc840"
+   "color": "#ffc840",
+   "interior": "inside"
   },
   {
    "id": "crookbough",
@@ -102,12 +106,13 @@
     2900,
     3100
    ],
-   "at": null,
+   "at": "CROOKBOUGH",
    "price": 25000,
    "guardian": "the biggest of the pack that prowls around",
    "visit": true,
    "perk": "A map on the wall shows where the Peddler's wagon is today.",
-   "color": "#7a8a3a"
+   "color": "#7a8a3a",
+   "interior": "inside"
   },
   {
    "id": "redmourn",
@@ -117,12 +122,13 @@
     800,
     3700
    ],
-   "at": null,
+   "at": "REDMOURN",
    "price": 40000,
    "guardian": "a Khemdeck Warlord",
    "visit": true,
    "perk": "An altar that heals your Life in full, once a day, anywhere in the biome.",
-   "color": "#a01818"
+   "color": "#a01818",
+   "interior": "pocket"
   },
   {
    "id": "frosthold",
@@ -132,12 +138,13 @@
     2100,
     4100
    ],
-   "at": null,
+   "at": "FROSTHOLD",
    "price": 65000,
    "guardian": "a Glacier Tortoise",
    "visit": true,
    "perk": "The cold does nothing within 40 m.",
-   "color": "#ff8a3a"
+   "color": "#ff8a3a",
+   "interior": "pocket"
   },
   {
    "id": "rustgate",
@@ -147,12 +154,13 @@
     5200,
     3700
    ],
-   "at": null,
+   "at": "RU_DEPOT",
    "price": 80000,
    "guardian": "a Rusted Sentinel",
    "visit": true,
    "perk": "The magic portal to the isles is 100 m away, and the Rusted Sentinels around show on your map.",
-   "color": "#c8641e"
+   "color": "#c8641e",
+   "interior": "pocket"
   },
   {
    "id": "skyreach",
@@ -162,12 +170,16 @@
     3800,
     3900
    ],
-   "at": null,
+   "at": "SKYREACH",
    "price": 130000,
    "guardian": "a Crystal Rider",
    "visit": true,
    "perk": "The only easy way to the isles, once you have been through the magic portal.",
-   "color": "#f0f4ff"
+   "color": "#f0f4ff",
+   "interior": "pocket",
+   "mats": {
+    "runeheart": 3
+   }
   },
   {
    "id": "highcairn",
@@ -177,12 +189,16 @@
     3000,
     2250
    ],
-   "at": null,
+   "at": "HIGHCAIRN",
    "price": 160000,
    "guardian": "the guardians of the summit",
    "visit": true,
    "perk": "The highest teleporter, straight to the rarest creatures.",
-   "color": "#a05aff"
+   "color": "#a05aff",
+   "interior": "inside",
+   "mats": {
+    "runestone": 4
+   }
   }
  ],
  "additions": [
@@ -627,5 +643,23 @@
    "name": "The Sharters' Hideout",
    "gives": "A door straight to the Undercroft, and thieves who steal for you. Not for sale : it comes when you take the Sharters."
   }
+ },
+ "biome_cabins": {
+  "_doc": "29z_cabins.js. felt : Sporewick's tray grows felt_per_day Spore Felt a game day (a night), up to felt_max waiting. mud_m : Stillwater, no mud within this many metres once it is yours. altar : Redmourn heals you in full once a game day anywhere in the Blood Quarter when your Life falls under low_pct. wolves : Crookbough's pack (n around the leader, the leader's difficulty and size). foreman_diff : Lampwick's Rat Foreman. wardens_to_beat : Highcairn, how many summit wardens to beat. map_dots_m : how far the Lampwick, Rustgate and Greyfell map perks reach.",
+  "felt_per_day": 1,
+  "felt_max": 7,
+  "mud_m": 30,
+  "altar": {
+   "low_pct": 30
+  },
+  "wolves": {
+   "n": 3,
+   "leader_diff": 64,
+   "leader_scale": 1.45,
+   "pack_diff": 58
+  },
+  "foreman_diff": 34,
+  "wardens_to_beat": 4,
+  "map_dots_m": 160
  }
 }

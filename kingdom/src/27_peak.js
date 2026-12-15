@@ -96,11 +96,10 @@ function pkHut(x,z,ry,w,d,f,stone=PKM.rock){ const y=hAt(x,z), fr=new Frame(x,y,
   addInteract({pos:V3(P.x,P.y,P.z),r:2.4,when:()=>st8().pkShrine!==wpDay(),label:()=>'Lay your hands on the altar',act:()=>{ st8().pkShrine=wpDay(); S.hp=heroMaxHp(); renderLife(); burst(player.pos.clone().add(V3(0,1,0)),0x8a5cff,30,3,.8); beep(440,1.2,'sine',.04,0,1.5); msg('The runes burn violet. <b>Your Life is full.</b> (Once a day.)',2.4); }});
   ZONES8.unshift({name:'THE RUNE SHRINE',test:p=>dxz(p,P)<6&&Math.abs((p.y??0)-P.y)<6}); }
 for(const u of [.24,.6]){ const P=pkAt(u,1.6); PK8.fires.push(wpFire(P.x,P.z,false)); }   // free fires between the tiers
-// the frozen dead in the glacier walls, the Summit's stone ring, the Highcairn Refuge (not for sale yet), snow on the black rock
+// the frozen dead in the glacier walls, the Summit's stone ring, the Highcairn Refuge (a cabin, 29z_cabins.js), snow on the black rock
 for(let i=0;i<7;i++){ const u=RS(.25,.56), P=pkAt(u,-(PK.half+.4)), fr=new Frame(P.x,P.y,P.z,P.ry); fr.box(1.6,2.4,1.2,PKM.ice,0,1.2,0,0,0,0,0,false).box(.45,1.7,.35,PKM.frozen,0,1,.05,0,RS(-.3,.3),0,RS(-.2,.2)); }
 { const y=PK.top_h; for(let i=0;i<12;i++){ const a=i/12*6.2832+.13, x=PEAK.x+Math.cos(a)*14, z=PEAK.z+Math.sin(a)*14, h=RS(3.4,4.8); new Frame(x,y,z,-a).box(1.3,h,.8,PKM.stoneS,0,h/2-.3,0).box(1.32,.18,.82,PKM.snow,0,h-.3,0); addSolid(x,z,1.3,.8,-a,y+h); }
-  const th=-Math.PI/2, x=PEAK.x+Math.cos(th)*18.5, z=PEAK.z+Math.sin(th)*18.5; pkHut(x,z,-th+Math.PI/2,5,4,fr=>fr.box(1.4,1,.4,PKM.wood,0,1.2,2.02),PKM.dark); WP8.warm.pop();
-  addInteract({pos:V3(x,y,z),r:3,label:()=>'The Highcairn Refuge (shut)',act:()=>msg('<b>The Highcairn Refuge</b> : not for sale yet. One day, four rune stones and the money to Master Quill.',2.6)}); }
+  const th=-Math.PI/2, x=PEAK.x+Math.cos(th)*18.5, z=PEAK.z+Math.sin(th)*18.5; pkHut(x,z,-th+Math.PI/2,7,5,null,PKM.dark); WP8.warm.pop(); PK8.refuge={x,z,ry:-th+Math.PI/2,w:7,d:5}; }   // its floor, inside and the sale : 29z_cabins.js
 
 // ---------- the bodies
 const pkPart=(g,geo,mat,x,y,z,sx=1,sy=1,sz=1)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.scale.set(sx,sy,sz); m.castShadow=true; g.add(m); return m; };

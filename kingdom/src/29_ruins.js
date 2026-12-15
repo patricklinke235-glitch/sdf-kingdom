@@ -85,13 +85,12 @@ for(let i=0;i<14;i++){ const x=RS(RU_CITY.x0+6,RU_CITY.x1-6), z=RU_CITY.z0+Math.
   addInteract({pos:V3(P.x+2.4,ty,P.z-1.8),r:1.4,when:()=>RU8.top&&!st8().ruSpireSafe,label:()=>'Open the control room safe',act:()=>{ st8().ruSpireSafe=true; const m=RUV().spire_safe||6000; S.money+=m; renderMoney(); beep(520,.3,'square',.03,0,1.5); msg(`Old money, dry as paper. <b>+${m} $</b>.`,2.4); }});
   addInteract({pos:V3(P.x,ty,P.z-2),r:1.4,when:()=>RU8.top,label:()=>'Look at the screens',act:()=>say('The control room',['<i>(One screen still glows. A map of the island, and above the north-east corner a ring that blinks blue.)</i>','<i>(Under it, in old letters : GATE OFFLINE · WARDEN ACTIVE.)</i>'])}); }
 
-// ---------- Rustgate Depot : an old train depot, concrete and sheet metal, a rusted sliding door, a wagon lying in front (to buy, later)
+// ---------- Rustgate Depot : an old train depot, concrete and sheet metal, a rusted sliding door, a wagon lying in front (a cabin : its door and inside are 29z_cabins.js)
 { const P=RU_DEPOT, y=hAt(P.x,P.z), fr=new Frame(P.x,y,P.z,P.ry), W=18, D=12, H=7;
   fr.box(W,H,D,RUM.conc2,0,H/2-.2,0,1).box(W+.6,.5,D+.6,RUM.rust,0,H,0).box(8,5.4,.3,RUM.rust,-2,2.6,D/2+.2,1).box(8,.3,.4,RUM.metal,-2,5.5,D/2+.25);
   addSolid(P.x,P.z,D,W,P.ry+Math.PI/2,y+H);
   const w=fr.world(-1,0,D/2+6); new Frame(w.x,hAt(w.x,w.z),w.z,P.ry+.3).box(9,2.8,3,RUM.rust2,0,1.2,0,1,0,0,1.25); addSolid(w.x,w.z,9,3,P.ry+.3,hAt(w.x,w.z)+3);
-  for(let i=0;i<10;i++) fr.box(RS(.4,1),RS(.4,.9),RS(.4,1),RUM.grass,RS(-W/2,W/2),.3,D/2+RS(.6,3),0,0,rnd()*3,0,false);
-  addInteract({pos:V3(P.x,y,P.z),r:9,label:()=>'Rustgate Depot (80 000 $)',act:()=>msg('<b>Rustgate Depot</b> : not for sale yet. One day, a workshop with a neon light and a radio that crackles.',2.6)}); }
+  for(let i=0;i<10;i++) fr.box(RS(.4,1),RS(.4,.9),RS(.4,1),RUM.grass,RS(-W/2,W/2),.3,D/2+RS(.6,3),0,0,rnd()*3,0,false); }
 
 // ---------- Rivet's Hangar (linen house) : a rusted container on top of a scrap heap ; a neon that flickers, robots Tess repairs in her corner
 { const P=RU_HANGAR, y=hAt(P.x,P.z), fr=new Frame(P.x,y,P.z,.3);

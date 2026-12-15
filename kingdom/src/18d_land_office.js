@@ -36,24 +36,24 @@ function loPin(g,x,y,col){ g.fillStyle=col; g.strokeStyle='#07050c'; g.lineWidth
 // ---------- the menu
 function loMain(){ return ()=>{ const own=bldOwned('thornhollow'); let rows='';
   for(const c of BLD.cabins){ const st=cabinStatus(c.id), mine=st==='Yours';
-    rows+=bRow(`<span class="dot" style="display:inline-block;background:${mine?c.color:'#3a3448'};margin-right:8px"></span>${c.name} <span style="opacity:.6">· ${c.biome}</span>`,mine?'Yours. '+c.perk:st==='For sale'?c.perk:st,mine?'':bldCost(c.price),()=>{ LO.view=c.id; bldOpen(loLot(c.id)); },mine?'on':''); }
+    rows+=bRow(`<span class="dot" style="display:inline-block;background:${mine?c.color:'#3a3448'};margin-right:8px"></span>${c.name} <span style="opacity:.6">· ${c.biome}</span>`,mine?'Yours. '+c.perk:st==='For sale'?c.perk:st,mine?'':bldCost(c.price,c.mats||{}),()=>{ LO.view=c.id; bldOpen(loLot(c.id)); },mine?'on':''); }
   let adds='';
   if(own) for(const a of BLD.additions){ const has=!!S.st.adds[a.id]; adds+=bRow(a.name,has?'Built. '+a.gives:a.gives,has?'BUILT':bldCost(a.price,a.mats),has?null:()=>bldOpen(loAdd(a.id))); }
   return {title:'THE LAND OFFICE',sub:'"Land, lots, roofs. Everything has a page in my books." Registers up to the ceiling, one green lamp, the bell on the counter.',
     body:`<h3>THE CABINS · ONE PER BIOME</h3>${rows}${own?`<h3>THORNHOLLOW COTTAGE · ADDITIONS</h3>${adds}`:''}${LO_SECTIONS.map(f=>f()).join('')}`}; }; }
-function loLot(id){ return ()=>{ const c=BLDK[id], st=cabinStatus(id), mine=st==='Yours', lack=bldLack(c.price,{}), can=!mine&&st==='For sale'&&!lack.length, placed=!!cabinWorld(id);
+function loLot(id){ return ()=>{ const c=BLDK[id], st=cabinStatus(id), mine=st==='Yours', lack=bldLack(c.price,c.mats||{}), can=!mine&&st==='For sale'&&!lack.length, placed=!!cabinWorld(id);
   let rows='';
-  if(!mine) rows+=bRow(`Buy ${c.name}`,st!=='For sale'?st:lack.length?'Missing : '+lack.join(', '):'Master Quill signs, the place is yours.',bldCost(c.price),can?()=>loBuy(id):null);
+  if(!mine) rows+=bRow(`Buy ${c.name}`,st!=='For sale'?st:lack.length?'Missing : '+lack.join(', '):'Master Quill signs, the place is yours.',bldCost(c.price,c.mats||{}),can?()=>loBuy(id):null);
   if(placed) rows+=bRow(S.st.marked===id?'Remove the mark from my map':'Mark it on my map',S.st.marked===id?'':'A gold pin on your map, to go and look before you pay.','',()=>{ S.st.marked=S.st.marked===id?null:id; msg(S.st.marked?`<b>${c.name}</b><br>Marked on your map.`:'Mark removed.',2); });
   rows+=bRow('Back','','',()=>bldOpen(loMain()));
-  return {title:c.name.toUpperCase(),sub:`${c.biome}. ${c.perk}`,body:`<canvas id="lomap" width="760" height="300"></canvas><h3>${mine?'YOURS':st==='For sale'?'FOR SALE · '+bldCost(c.price):'NOT FOR SALE TO YOU · '+bldCost(c.price)}</h3>${c.guardian?`<div class="empty">Master Quill sells it once you have been there and beaten ${c.guardian}.</div>`:''}${rows}`,
+  return {title:c.name.toUpperCase(),sub:`${c.biome}. ${c.perk}`,body:`<canvas id="lomap" width="760" height="300"></canvas><h3>${mine?'YOURS':st==='For sale'?'FOR SALE · '+bldCost(c.price,c.mats||{}):'NOT FOR SALE TO YOU · '+bldCost(c.price,c.mats||{})}</h3>${c.guardian?`<div class="empty">Master Quill sells it once you have been there and beaten ${c.guardian}.</div>`:''}${rows}`,
     after:()=>{ const cv=$('lomap'); if(cv) loDrawLot(cv,id); }}; }; }
 function loAdd(id){ return ()=>{ const a=BLD.additions.find(x=>x.id===id), lack=bldLack(a.price,a.mats); let rows='';
   rows+=bRow(`Build the ${a.name}`,lack.length?'Missing : '+lack.join(', '):'Paid now, standing next to your cottage when you get back.',bldCost(a.price,a.mats),lack.length?null:()=>loBuild(id));
   rows+=bRow('Back','','',()=>bldOpen(loMain()));
   return {title:a.name.toUpperCase(),sub:a.gives+' Money, and materials from the biomes (from your bag, then from the shared chest).',body:rows}; }; }
 // ---------- buying (scene 4 the first time)
-function loBuy(id){ const c=BLDK[id]; if(bldCanBuy(id)||!bldPay(c.price,{})) return; bldClose(); S.st.owned[id]=true; renderGoals();
+function loBuy(id){ const c=BLDK[id]; if(bldCanBuy(id)||!bldPay(c.price,c.mats||{})) return; bldClose(); S.st.owned[id]=true; renderGoals();
   const lines=id==='thornhollow'?['<i>(You count the money out onto the counter. Small dirty bills. A lot of them.)</i>','<i>(Master Quill looks at the pile over his half-moon glasses. Then he laughs.)</i>',
       'Thornhollow. The hole at the back of Blackwood. Nobody has asked for that page in forty years.','<i>(He dips his quill and signs.)</i>','There. A roof, four walls, and the forest trying to eat both. Mind the plate in the floor.']
     :[`<i>(You count out ${c.price.toLocaleString('en')} $.)</i>`,pickS(['Another roof. You collect them like other people collect debts.','Signed. Try not to let anything nest in it.','It is yours. The page is yours. The problems are yours.']),'<i>(He signs.)</i>'];

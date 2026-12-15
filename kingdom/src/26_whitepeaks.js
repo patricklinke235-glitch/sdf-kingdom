@@ -117,13 +117,12 @@ for(const C of WP_CAVES) if(C.id==='mitts'){ const y=hAt(C.x,C.z); new Frame(C.x
   addInteract({pos:V3(bx,y,bz),r:1.8,label:()=>wpDay()-K.day<(WPV().cave_refill_days||3)?'(The guards\' chest is empty.)':'Open the guards\' chest',act:()=>{ if(wpDay()-K.day<(WPV().cave_refill_days||3)) return;
     if((WP8.guards||[]).some(c=>!c.dead)){ msg('The guards are still here.',1.4); return; } K.day=wpDay(); const m=Math.round(vRS(200,420)); S.money=(S.money||0)+m; renderMoney(); msg('+'+m+' $',1.2); wpGive('khemmetal'); if(!st8().colkey){ st8().colkey=true; wpGive('colkey'); } }});
   WP8.post={at}; }
-// ---------- Frosthold Lodge (cabin 9) : a big log chalet snowed up to the windows, icicles, smoke. Cold does nothing within 40 m. Not for sale yet
+// ---------- Frosthold Lodge (cabin 9) : a big log chalet snowed up to the windows, icicles, smoke. Cold does nothing within 40 m. Its door and inside : 29z_cabins.js
 { const P=FROSTHOLD, y=hAt(P.x,P.z), fr=new Frame(P.x,y,P.z,-.3);
   fr.box(12,4.6,9,WPM.logs,0,2.3,0,1); fr.geo(G('wpLdRoof',()=>new THREE.ConeGeometry(9.4,4,4).rotateY(Math.PI/4)),WPM.snow,0,6.6,0,0,0,0,1,1,.8,true); fr.box(1.2,4,1.2,WPM.stone,-3,7,1,1);
   for(const s of[-1,1]) fr.box(1.6,1.2,.1,glowMat(0x2a1a08,0xffa040,1.6),s*3.4,2.4,4.52,0); fr.box(1.6,2.6,.15,WPM.wood,0,1.3,4.55,0); for(let i=0;i<10;i++) fr.box(.08,RS(.4,1.1),.08,WPM.ice,-5.5+i*1.2,4.2,4.6,0);
   for(const [lx,lz,s] of [[-6.6,0,3],[6.6,1,3],[0,-5.6,3]]) fr.geo(G('wpDrift',()=>new THREE.SphereGeometry(1,8,5,0,Math.PI*2,0,Math.PI/2)),WPM.snow,lx,0,lz,0,0,0,s*1.4,s*.9,s*1.4,false);
   addSolid(P.x,P.z,12,9,-.3,y+5); WP8.smoke.push(V3(P.x-3*Math.cos(-.3)+Math.sin(-.3),y+9,P.z+3*Math.sin(-.3)+Math.cos(-.3))); lightSrc(P.x,y+2,P.z+6,0xffa040,18,1); }
-addInteract({pos:V3(FROSTHOLD.x+1.4,hAt(FROSTHOLD.x,FROSTHOLD.z),FROSTHOLD.z+6),r:2.6,label:()=>'Frosthold Lodge',act:()=>say('',['(A big fire inside, furs on the walls, benches. The cold stops at its fence.)','(65 000 $ one day. Not yet.)'])});
 // ---------- The Frostmage Spire : pure ice, twisted like an upside-down icicle, 40 m, blue runes glowing inside. 4 floors in a spiral (the climb
 // is a 1 s fade here), Frostmage Haldis in the top room, a balcony over the frozen lake
 const SPIRE_G=hAt(FROSTSPIRE.x,FROSTSPIRE.z), SPIRE_Y=SPIRE_G+40, WPT={top:false};

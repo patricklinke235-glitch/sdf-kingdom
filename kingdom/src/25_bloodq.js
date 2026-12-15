@@ -93,12 +93,11 @@ addInteract({pos:BQ_ENGINE.pos,r:2.4,when:()=>!st8().tankEngine,label:()=>'Searc
   for(const [w,d,dx,dz] of [[36,3,0,-8],[3,30,-17,6],[3,30,17,6],[36,3,0,20],[20,14,0,10]]) addSolid(K.x-dz,K.z+dx,d,w,0,y+16);
   lightSrc(K.x+12,y+4,K.z,0xff3a2a,26,.6); }
 addInteract({pos:V3(CRIMSON_KEEP.x+10.5,hAt(CRIMSON_KEEP.x+10.5,CRIMSON_KEEP.z),CRIMSON_KEEP.z),r:3,label:()=>'The Crimson Keep',act:()=>say('',['(An iron door in black stone. Chains hang across it, and something big breathes on the other side.)','(Not yet.)'])});
-// ---------- Redmourn House : dark red stone, iron shutters, torn Khemdeck banners (your cabin here one day, 6.4). The Warlord holds the yard
+// ---------- Redmourn House : dark red stone, iron shutters, torn Khemdeck banners (your cabin here, 6.4 : its door and inside are 29z_cabins.js). The Warlord holds the yard
 { const R=REDMOURN, y=hAt(R.x,R.z), fr=new Frame(R.x,y,R.z,.3);
   fr.box(12,7,9,BQM.redstone,0,3.5,0,1); fr.geo(G('bqRoof',()=>new THREE.ConeGeometry(9,4,4).rotateY(Math.PI/4)),BQM.stone,0,9,0,0,0,0,1.05,1,.8,true);
   for(const s of[-1,1]){ fr.box(1.4,1.8,.2,BQM.iron,s*3.5,4,4.6,0); fr.box(1.6,4,.15,BQM.banner,s*5,4.6,4.62,0); } fr.box(3,3.4,2,BQM.wood,0,1.7,5.4,1); fr.box(1.8,2.6,.2,BQM.iron,0,1.3,6.42,0);   // the porch and its curtain
   addSolid(R.x,R.z,12,9,.3,y+7); for(let i=0;i<10;i++){ const a=i/10*6.28; fr.cyl(.15,.15,1.6,BQM.iron,Math.sin(a)*13,.8,Math.cos(a)*13+4,4); } }
-addInteract({pos:V3(REDMOURN.x+2,hAt(REDMOURN.x,REDMOURN.z),REDMOURN.z+7),r:2.6,label:()=>'Redmourn House',act:()=>say('',['(Dark red stone, iron shutters. Khemdeck banners on the walls : you would hang yours instead.)','(One day it could be yours. Not yet.)'])});
 // ---------- The Red Sap Press : an old wooden press, the red sap runs into vats. The sap seller
 { const P=SAP_PRESS, y=hAt(P.x,P.z), fr=new Frame(P.x,y,P.z,.8);
   fr.box(10,.3,8,BQM.wood,0,.15,0,1); for(const [x,z] of [[-4.6,-3.6],[4.6,-3.6],[-4.6,3.6],[4.6,3.6]]) fr.box(.4,5,.4,BQM.wood,x,2.5,z,1); fr.box(10.4,.4,8.4,BQM.wood,0,5.2,0,1);
