@@ -2,9 +2,9 @@
 // the bounds, the compass frame and every step-4 anchor live in 01e_map.js
 const CASTLE={x:0,z:-170,w:88,d:58,gateZ:-141};
 // the Glimmerhollow basin (the deep, poisonous part, by the castle) and Ironroot Hold (dwarves in the doc south-east cliffs)
-const HOLLOW={x:-128,z:-170}, HEART={x:-108,z:-188}, IRONROOT={x:160,z:-150};
+const HOLLOW={x:-128,z:-170}, HEART={x:-108,z:-188}, IRONROOT={x:IRONROOT8.x,z:IRONROOT8.z};   // step 8 : moved doc north of the Mire (01e_map.js)
 function hollowK(x,z){ const dx=x-HOLLOW.x; let dz=z-HOLLOW.z; if(dz>0) dz*=.72; return 1-smooth((Math.hypot(dx,dz)-30)/30); }
-function cliffK(x,z){ return smooth((-156-z)/9)*(1-smooth((Math.abs(x-IRONROOT.x)-30)/20))*smooth((z+300)/30); }
+function cliffK(x,z){ return smooth((IRONROOT.z-6-z)/9)*(1-smooth((Math.abs(x-IRONROOT.x)-30)/20))*smooth((z-IRONROOT.z+150)/30); }
 // distance to the chain's ridge line (01e CHAIN)
 function chainD(x,z){ let best=1e9; for(let i=0;i<CHAIN.length-1;i++){ const ax=CHAIN[i][0], az=CHAIN[i][1], vx=CHAIN[i+1][0]-ax, vz=CHAIN[i+1][1]-az;
     const t=clamp(((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz),0,1), d=Math.hypot(x-ax-vx*t,z-az-vz*t); if(d<best) best=d; } return best; }
@@ -29,11 +29,11 @@ function valleyH(x,z,h){
   h=lerp(h,-6,smooth((x-222)/40)*smooth((z+514)/10));               // doc south : the valley slides into the sea (down to Blackwood's rim)
   const bw=smooth((-z-508)/16); if(bw>0) h=lerp(h,17+(fbm2(x*.02+7,z*.02)-.5)*8,bw);   // Blackwood's floor
   { const r=1-smooth((Math.abs(z-RIDGE_Z)-2)/7); if(r>0) h+=r*9*smooth((Math.abs(x-BARRIER.x-3)-10)/8); }   // the bank, open at the barrier
-  if(z<-500) h+=60*smooth((-x-296)/16)+45*smooth((x-266)/14)+45*smooth((-z-790)/14);   // Blackwood's rims
+  h=biomeH(x,z,h);                                                  // Blackwood's rims, then the land past them (step 8, 20_world8.js)
   const d=chainD(x,z); if(d<48) h+=CHAIN_H*(1-smooth((d-8)/40))*(.8+fbm2(x*.025+3,z*.025)*.4);
   const dp=Math.hypot(x-PEAK.x,z-PEAK.z); if(dp<115) h+=PEAK.h*(1-smooth((dp-20)/95));
   h=lerp(h,-6,smooth((z-184)/14)*smooth((-x-470)/40));   // doc north-west : the chain's foot ends in the sea, not at the world's edge
-  return h; }
+  return peakH(x,z,h); }   // step 8 : the Peak's ledge road and Summit Road (20_world8.js)
 const ROADS=[];
 function addRoad(ctrl,w,kind,name){ const curve=new THREE.CatmullRomCurve3(ctrl.map(([x,z])=>V3(x,0,z)),false,'catmullrom',.5); const len=curve.getLength(); const n=Math.max(8,Math.round(len/1.5));
   const pts=curve.getSpacedPoints(n).map(p=>({x:p.x,z:p.z,h:0}));
@@ -42,7 +42,8 @@ function addRoad(ctrl,w,kind,name){ const curve=new THREE.CatmullRomCurve3(ctrl.
   const r={pts,w,kind,name}; ROADS.push(r); return r; }
 const MAIN=addRoad([[4,124],[-3,108],[8,88],[-4,70],[6,50],[-2,30],[10,10],[0,-10],[-12,-32],[4,-56],[-6,-80],[2,-102],[0,-122],[0,-141]],7,'main','the King\'s Road');
 const CAVEPATH=addRoad(CAVEPATH_PTS,4.5,'dirt','the cave path');   // the old Blackwood path, on to your cave (the safe path, 7.3)
-const MOORROAD=addRoad([[2,-30],[30,-34],[62,-46],[95,-58],[128,-66],[150,-72],[165,-58],[160,-30],[140,-14],[112,-20],[88,-38],[62,-46]],5,'dirt','the Moor road');
+const SOUTHTRACK=addRoad([[2,-30],[30,-34],[62,-46],[95,-58],[128,-66],[150,-72],[165,-58],[160,-30],[140,-14],[112,-20],[88,-38],[62,-46]],5,'dirt','the south track');   // (the old 'Moor road' loop : step 8 moved the name to the real Moor)
+const MOORROAD=addRoad(MOORROAD_PTS,4.5,'dirt','the Moor road');   // step 8 : out of Blackwood to the Moor (7.2)
 const HOLLOWPATH=addRoad([[-95,28],[-104,0],[-100,-30],[-112,-62],[-118,-95],[-124,-125],[-130,-150],[-134,-164]],4,'dirt','the Hollow path');
 const DEEPROAD=addRoad([[165,-58],[174,-84],[170,-110],[163,-128],[160,-138]],5,'dirt','the Deep road');
 const SHOREPATH=addRoad([[-60,118],[-30,114],[-3,110],[30,116],[56,124]],4,'dirt','the shore');
@@ -50,6 +51,7 @@ const SHOREPATH=addRoad([[-60,118],[-30,114],[-3,110],[30,116],[56,124]],4,'dirt
 const EXITROAD=addRoad(EXITROAD_PTS,4.5,'dirt','the old road');
 const BWTRAIL=addRoad(BWTRAIL_PTS,3,'dirt','the Blackwood trail'), HUTSPUR=addRoad(HUTSPUR_PTS,2.6,'dirt','the hut path');
 const BROOK=addRoad(BROOK_PTS,3,'brook','the black brook'); for(const p of BROOK.pts) p.h-=1.2;
+biomeRoads();                                                       // step 8 : the biomes' roads and streams (20_world8.js)
 // road samples bucketed for quick distance queries
 const RB={}; const rbk=(x,z)=>Math.floor(x/10)+','+Math.floor(z/10);
 for(const r of ROADS) r.pts.forEach((p,i)=>{ const k=rbk(p.x,p.z); (RB[k]=RB[k]||[]).push({p,r,i}); });
@@ -99,7 +101,7 @@ function reservePads(){
   addPad(CASTLE.x,CASTLE.z,CASTLE.w+20,CASTLE.d+20,0,2,16,43.5);
   reservePads();
   addPad(PLAZA.x,PLAZA.z,26,22,0,1,7);
-  addPad(128,-94,22,22,0,1,9); // the ruined tower on the moor
+  biomePads();                 // step 8 : the biomes' pads (20_world8.js ; the old moor ruin moved there as Greyfell Tower)
   addPad(HEART.x,HEART.z,18,18,0,1,6); addPad(IRONROOT.x,IRONROOT.z+12,36,24,0,2,8); // the crystal heart, the dwarf court
   // the chapel + market stalls come first so houses make room
   HOUSES.push({...addPad(-36,-46,12,18,.25,2,6),chapel:true,wealth:3,fl:1,roof:'slate'});
@@ -165,9 +167,10 @@ const terrain=(()=>{
     if(x>85&&z>-300) c.lerp(n2>.5?MOOR1:MOOR2,smooth((x-85)/30)*.75*smooth((z+300)/40));
     { const g=glimK(x,z); if(g>0) c.lerp(n2>.58?GLM2:n>.55?GLM3:GLM1,g*.85); }
     if(z<-500){ const b=smooth((-z-510)/12); if(b>0) c.lerp(n2>.55?BW2:BW1,b*.85); }
+    biomeTint(c,x,z,h,n,n2);                                          // step 8 : the biomes' ground colours (20_world8.js)
     if(z>60&&z<118&&x>-90) c.lerp(n>.45?MUD:DIRT,smooth((z-60)/16)*.55*(1-smooth((z-112)/8)));
     { const hk=hollowK(x,z); if(hk>0) c.lerp(n2>.58?HOL2:n>.5?HOL3:HOL1,smooth(hk*1.4)*.92); const ik=1-smooth((Math.hypot(x-IRONROOT.x,z-IRONROOT.z)-24)/22); if(ik>0) c.lerp(ASH,ik*.7); }
-    const sl=Math.hypot(hr-hl,hu-hd)/(2*CELL); if(sl>.55) c.lerp(ROCK,smooth((sl-.55)/.4));
+    const sl=Math.hypot(hr-hl,hu-hd)/(2*CELL); if(sl>.55) c.lerp(ROCK,smooth((sl-.55)/.4)*(1-biomeNoRock(x,z)));   // step 8 : an anthill's steep earth stays ochre (20_world8.js)
     const shore=z>coastZ(x)-18||x>205; if(h<3.2&&shore) c.lerp(SAND,smooth((3.2-h)/1.6)); if(h<.6&&shore) c.lerp(WET,smooth((.6-h)/1));
     const hm=hollowK(x,z)>.2?HMUD:DIRT; const rw=ROADW[k]; if(rw>0){ const nr=roadNear(x,z); c.lerp(nr.r&&nr.r.kind==='brook'?BROOKC:hm,rw*.85); }
     for(const p of padsAt(x,z)){ if(inPad(p,x,z,p.margin+2)){ c.lerp(hm,.35); break; } }
