@@ -76,7 +76,7 @@ const WRECK=(()=>{ const g=new THREE.Group(), body=new THREE.Group(); g.add(body
   const wheels=[]; const wg=new THREE.CylinderGeometry(.55,.55,.32,10); wg.rotateZ(Math.PI/2);
   for(const sx of[-1,1]) for(const sz of[-1,1]){ if(sx>0&&sz>0) continue; const w=new THREE.Group(); w.position.set(sx*1.12,.55,sz*1.45); body.add(w); const t=new THREE.Mesh(wg,MC(0x1a1612)); t.castShadow=true; w.add(t);
     for(let k=0;k<5;k++){ const sp=new THREE.Mesh(boxGeo(.06,.9,.08,0),MAT.beam); sp.rotation.x=k/5*Math.PI; sp.position.x=sx*.12; w.add(sp); } const hub=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,.36,6).rotateZ(Math.PI/2),MAT.iron); w.add(hub); wheels.push(w); }
-  const px=WRECK_AT.x, pz=WRECK_AT.z; g.position.set(px,hAt(px,pz)-.12,pz); g.rotation.set(.03,2.6,-.09); scene.add(g); addSolid(px,pz,2.5,4.7,2.6,hAt(px,pz)+2.4);
+  const px=WRECK_AT.x, pz=WRECK_AT.z; g.position.set(px,hAt(px,pz)-.12,pz); g.rotation.set(.03,2.6,-.09); compactRig(g); scene.add(g); addSolid(px,pz,2.5,4.7,2.6,hAt(px,pz)+2.4);
   return g; })();
 // ---------- quest
 const QUEST={
@@ -273,7 +273,7 @@ function finaleBurst(){ const P=POLE; SFX.fanfare(); msg('<span style="font-size
   let n=0; const fw=setInterval(()=>{ const c=pickS([0xff4a4a,0xffcf5a,0x5ad8ff,0xa55cff,0xefe9df,0x4fff8a]); burst(V3(P.x+RS(-22,22),P.y+RS(16,26),P.z+RS(-34,-8)),c,220,RS(9,14),2.2); beep(RS(200,500),.4,'sine',.03,0,.3); noiseBurst(.3,.08,300,.15); if(++n>26) clearInterval(fw); },320);
   setTimeout(()=>{ const L=V3(P.x,P.y+9,P.z-20); cine(clearShot(L,[V3(P.x+4,P.y+2.6,P.z+14),V3(P.x-4,P.y+2.6,P.z+14),V3(P.x+2,P.y+3.5,P.z+9),V3(P.x,P.y+8,P.z+8)]),L,3); },2600);
   setTimeout(()=>cine(V3(P.x+4,P.y+34,P.z+30),V3(CASTLE.x,50,CASTLE.z+20),4.5),6200);
-  setTimeout(()=>{ $('endtxt').innerHTML=`Dunmere is <b>SDF Kingdom</b> now. ${S.followers.length} members, Old Moss, and a banner nobody can take down.<br><br>Up the hill, behind the blue gate, the King has heard your name.<br><i>— end of the mini demo —</i>`; $('end').classList.add('on'); },11500); }
+  setTimeout(()=>{ $('endtxt').innerHTML=`Dunmere is <b>SDF Kingdom</b> now. ${S.followers.length} members, Old Moss, and a banner nobody can take down.<br><br>Up the hill, in his castle, the King has heard your name.<br><i>— end of the mini demo —</i>`; $('end').classList.add('on'); },11500); }
 // ---------- interaction (E)
 function interactions(){ const L=[]; const near=(p,r)=>dxz(p,player.pos)<r;
   if(near(MOSS_G.position,4.6)&&!S.finale) L.push({d:dxz(MOSS_G.position,player.pos)-1.5,label:S.pieces.some(p=>p.id==='mantle'&&!p.given)?'Offer the Sacred Mantle':'Talk to Old Moss',act:talkMoss});
