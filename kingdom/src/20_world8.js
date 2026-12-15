@@ -7,9 +7,14 @@ var BIOME_R, BIOME_TINT;
 function boxK(x,z,b,e){ return smooth((x-b.x0)/e)*smooth((b.x1-x)/e)*smooth((z-b.z0)/e)*smooth((b.z1-z)/e); }
 function segDT(x,z,a,b){ const vx=b[0]-a[0], vz=b[1]-a[1], L=vx*vx+vz*vz||1, t=clamp(((x-a[0])*vx+(z-a[1])*vz)/L,0,1); return [Math.hypot(x-a[0]-vx*t,z-a[1]-vz*t),t]; }
 // ---------- the ground. Blackwood keeps its doc north and doc south rims ; its doc east edge is now a thick wall of rock with one gap
+function fiGround(x,z){ let m=FI_VOID;   // the Floating Isles : a void under the cloud, the isles standing out of it (their undersides are 29b_isles.js's meshes)
+  const n=Math.sin(x*.37+z*.21)*.5+Math.sin(x*.13-z*.29)*.5;
+  for(const [ix,iz,ir,it] of FI_ISLES){ const d=Math.hypot(x-ix,z-iz); if(d<ir+2) m=Math.max(m,lerp(it+n*.6+(d<ir*.5?n*.5:0),FI_VOID,smooth((d-ir+1.2)/2.6))); }
+  return m; }
 function biomeH(x,z,h){
   if(z>-498&&x>-598) return h;
   if(z<-500) h+=(60*smooth((-x-296)/16)+45*smooth((x-266)/14))*(1-smooth((-z-812)/6));
+  { const k=boxK(x,z,FLOATB,10); if(k>0) h=lerp(h,fiGround(x,z),k); }
   const far=Math.max(smooth((-z-816)/6),smooth((-x-604)/8)); if(far<=0) return h;
   return lerp(h,landH(x,z,true),far); }
 // the land past the old valley : closed rock, the biome boxes, the passes. pass=false : without the passes (their own end heights)
@@ -90,12 +95,15 @@ function biomeTint(c,x,z,h,n,n2){ if(Math.hypot(x-PEAK.x,z-PEAK.z)<PK.r_foot+8||
   if((k=boxK(x,z,RFOREST,16))>0) c.lerp(n2>.55?T.leaf2:T.leaf,k*.9);
   if((k=boxK(x,z,UNDERGROUND,18))>0) c.lerp(n2>.5?T.ug:T.ug2,k*.95);
   if((k=boxK(x,z,BLOODQ,14))>0) c.lerp(n2>.66?T.sap:n2>.45?T.blood:T.blood2,k*.95);
+  if((k=boxK(x,z,FLOATB,10))>0){ if(!T.fiG){ T.fiG=new THREE.Color(0x5a9a3a); T.fiM=new THREE.Color(0x3e7a3a); T.fiR=new THREE.Color(0x4a4058); }   // the isles : green grass and moss on top, dark rock
+    c.lerp(h>30?(n2>.56?T.fiM:T.fiG):T.fiR,k); }
   if((k=boxK(x,z,RUINS,16))>0){ if(!T.ruC){ T.ruC=new THREE.Color(0x6e6a62); T.ruC2=new THREE.Color(0x5a5650); T.ruR=new THREE.Color(0x6a5444); T.ruI=new THREE.Color(0x3e5230); }
     c.lerp(n2>.66?T.ruI:n>.68?T.ruR:n2>.42?T.ruC:T.ruC2,k*.97); }
   if((k=boxK(x,z,WPEAKS,16))>0){ c.lerp(n2>.58?T.snow2:T.snow,k*.97); if(Math.hypot(x-FROZEN_LAKE.x,z-FROZEN_LAKE.z)<FROZEN_LAKE.r+2) c.lerp(T.ice,k*.8); }
   if(h<3.2&&(x>200||z<-1200)) c.lerp(T.sand,smooth((3.2-h)/1.6)); }
 // the minimap's ground colour past the old valley (07_ui.js) : null = keep the usual one
 function biomeMapC(x,z,h){ if(Math.hypot(x-PEAK.x,z-PEAK.z)<PK.r_foot+4||(x>-1012&&x<-750&&z>-262&&z<-140)) return h>260?[214,220,232]:h>166?[120,110,100]:h>104?[150,150,140]:[200,206,214];
+  if(boxK(x,z,FLOATB,10)>.5) return h>30?[70,130,60]:[40,30,60];
   if(!farLand(x,z)||h<.2) return null;
   if(boxK(x,z,MOOR,14)>.5) return [78,62,70]; if(boxK(x,z,MIRE,16)>.5) return [34,52,30]; if(boxK(x,z,RFOREST,16)>.5) return [30,56,30];
   if(boxK(x,z,UNDERGROUND,18)>.5) return [20,16,14]; if(boxK(x,z,BLOODQ,14)>.5) return [96,26,28]; if(boxK(x,z,RUINS,16)>.5) return boxK(x,z,RU_CITY,4)>.5?[92,88,80]:[74,70,62]; if(boxK(x,z,WPEAKS,16)>.5) return Math.hypot(x-FROZEN_LAKE.x,z-FROZEN_LAKE.z)<FROZEN_LAKE.r?[120,190,206]:[206,216,228]; return [44,40,46]; }

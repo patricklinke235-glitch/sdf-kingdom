@@ -66,6 +66,12 @@ const RU_SPIRE={x:-1214,z:-1182,h:42};                  // The Antenna Spire
 const RU_DEPOT={x:-1238,z:-1108,ry:Math.PI/2};          // Rustgate Depot, at the city's edge, about 120 m from the portal
 const RU_HANGAR={x:-1046,z:-1150};                      // Rivet's Hangar : a container on a scrap heap
 const RU_PORTAL={x:-1312,z:-1244,r:4};                  // the hidden point behind the tower : the portal and the Warden Engine
+// The Floating Isles (7.9) : a sealed bowl in the closed rock between Blackwood and the Mire (never seen from outside, entered only by the Ruins portal).
+// Inside : a void, a sea of mauve cloud, and the isles standing out of it. FI_ISLES : x, z, r, top height (filled in by 29b_isles.js)
+const FLOATB={x0:-590,x1:-350,z0:-815,z1:-600}, FI_VOID=-60, FI_CLOUD=22;
+const FI_ISLES=[[-380,-634,12,40],[-400,-660,8,42],[-424,-638,8,44],[-448,-664,10,45],[-494,-642,24,48],[-432,-708,16,46],[-468,-694,8,47],[-520,-728,38,52],[-446,-772,15,50],[-486,-782,13,56],[-558,-786,9,58]];
+// 0 the first isle (the portal lands here), 1-3 the bridges, 4 the forest of big isles, 5 and 8 gnome villages, 6 a crossing, 7 Capstead, 9 The Glowdig, 10 the Cloud Lighthouse
+const FI_BRIDGES=[[0,1],[1,2],[2,3],[3,4],[3,6],[6,5],[6,7],[4,7],[5,8],[8,9],[9,7],[7,10]];   // the ones from 5 on drop 3 s after you cross
 const SR_ISLES=[[-876,-197,6,116],[-859,-213,5,121],[-844,-196,6,124],[-828,-178,5,127],[-812,-195,6,131],[-796,-214,5,135],[-780,-200,6,140],[-766,-200,7,146]];   // x, z, r, top
 // the passes : a straight cut through the rock between two places (a and b, width w each side). h0/h1 : floor heights, or null = the ground at that end
 const BIOME_PASSES=[

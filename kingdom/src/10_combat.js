@@ -118,6 +118,7 @@ function stepPlayer(){ const u=player.g.userData, dt=STEP; player.prev.copy(play
   if(T){ tx=T.pos.x-player.pos.x; tz=T.pos.z-player.pos.z; const d=Math.hypot(tx,tz); if(d>1e-3){ tx/=d; tz/=d; } else { tx=Math.sin(player.h); tz=Math.cos(player.h); } }
   const fx=T?tx:Math.sin(cam.yaw), fz=T?tz:Math.cos(cam.yaw);
   let mx=fx*iz+fz*ix, mz=fz*iz-fx*ix; const ml=Math.hypot(mx,mz); if(ml>0){ mx/=ml; mz/=ml; }
+  if(MOVE_FLIP){ mx=-mx; mz=-mz; }   // a Spore Huffer's colour cloud (29b_isles.js)
   const I={mx,mz,ml};
   let b=player.buf; if(b&&--b.f<0) b=player.buf=null;
   player.f++; player.iframe=false; player.back=false; player.hop=0;
