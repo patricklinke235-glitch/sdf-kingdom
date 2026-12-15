@@ -249,18 +249,23 @@ function animHuman(g,speed,dt,t){
   if(u.swingT>0&&(u.atkT==null||u.swingT>(u._sw||0)+.001)) humOnce(u,'atk','atkT',(u.swingD||.42)*1.55);
   u._sw=Math.max(0,u.swingT);
   if(u.hurtT>.2&&u.hitT==null) humOnce(u,'hit','hitT',.42);
-  if(u.rollT>0&&u.rT==null) humOnce(u,'roll','rT',.5);
-  if(u.rollT<=0&&u.rT!=null&&u.rT>.5) u.rT=null;
+  if(u.rollT>0&&u.rT==null) humOnce(u,'roll','rT',u.rollD||.5);
+  if(u.rollT<=0&&u.rT!=null&&u.rT>(u.rollD||.5)) u.rT=null;
   let aw=0, hw=0, rw=0;
   if(u.atkT!=null){ u.atkT+=d; aw=humEnv(u.atkT,u.atkTD,.05,.16); if(u.atkT>=u.atkTD) u.atkT=null; }
   if(u.hitT!=null){ u.hitT+=d; hw=.75*humEnv(u.hitT,u.hitTD,.04,.18); if(u.hitT>=u.hitTD) u.hitT=null; }
   if(u.rT!=null){ u.rT+=d; rw=humEnv(u.rT,u.rTD,.04,.1); }
+  // u.charge : the hero holds a charged hit. The punch clip is frozen near its start, the fist pulled back
+  if(u.charge){ if(!u._ch){ u._ch=true; u.chW=0; A.atk.reset(); } A.atk.timeScale=0; A.atk.time=A.atk.getClip().duration*.14; u.chW=Math.min(1,u.chW+d*7); aw=u.chW; u.atkT=null; } else if(u._ch) u._ch=false;
   // locomotion blend + speed-matched playback
-  const s=speed; let w0=0,w1=0,w2=0,w3=0;
+  // u.air : the hero is in a jump. There is no jump clip yet, so the flight part of the sprint stride (both feet off the ground, legs wide apart) is held, almost frozen
+  if(u.air&&!u._air) A.rL.time=A.rU.time=A.rL.getClip().duration*.27; u._air=u.air;
+  const s=u.air?HUM_V.run+1:speed; let w0=0,w1=0,w2=0,w3=0;
   if(s<.15) w0=1; else if(s<.6){ const k=(s-.15)/.45; w0=1-k; w1=k; } else if(s<2.3) w1=1; else if(s<HUM_V.jog){ const k=(s-2.3)/(HUM_V.jog-2.3); w1=1-k; w2=k; } else if(s<HUM_V.run){ const k=(s-HUM_V.jog)/(HUM_V.run-HUM_V.jog); w2=1-k; w3=k; } else w3=1;
-  const lw=u.lw, kk=Math.min(1,d*10); lw[0]+=(w0-lw[0])*kk; lw[1]+=(w1-lw[1])*kk; lw[2]+=(w2-lw[2])*kk; lw[3]+=(w3-lw[3])*kk;
-  const tsW=Math.min(1.7,Math.max(.6,s/HUM_V.walk)), tsJ=Math.min(1.5,Math.max(.75,s/HUM_V.jog)), tsR=Math.min(1.4,Math.max(.8,s/HUM_V.run));
-  A.wL.timeScale=A.wU.timeScale=tsW; A.jL.timeScale=A.jU.timeScale=tsJ; A.rL.timeScale=A.rU.timeScale=tsR;
+  const lw=u.lw, kk=Math.min(1,d*(u.air?18:10)); lw[0]+=(w0-lw[0])*kk; lw[1]+=(w1-lw[1])*kk; lw[2]+=(w2-lw[2])*kk; lw[3]+=(w3-lw[3])*kk;
+  const tsW=Math.min(1.7,Math.max(.6,s/HUM_V.walk)), tsJ=Math.min(1.5,Math.max(.75,s/HUM_V.jog)), tsR=u.air?.22:Math.min(1.4,Math.max(.8,s/HUM_V.run));
+  const dirA=u.back?-1:1; // u.back : the hero backs away from a locked target, the same clips run backwards
+  A.wL.timeScale=A.wU.timeScale=tsW*dirA; A.jL.timeScale=A.jU.timeScale=tsJ*dirA; A.rL.timeScale=A.rU.timeScale=tsR*dirA;
   const base=1-rw, ub=base*(1-aw)*(1-hw), mv=lw[1]+lw[2]+lw[3], hk=u.hold?.4:0;
   const set=(a,w)=>{ a.enabled=w>.002; a.setEffectiveWeight(w); };
   set(A.iL,lw[0]*base); set(A.wL,lw[1]*base); set(A.jL,lw[2]*base); set(A.rL,lw[3]*base);

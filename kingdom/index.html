@@ -47,9 +47,13 @@ body.title #hud,body.cine #hud{opacity:0}
 #hpw{position:fixed;left:18px;bottom:22px;width:300px;padding:9px 12px}
 #hpw .lab{display:flex;justify-content:space-between;font:700 11px Cinzel,serif;letter-spacing:.25em;color:var(--gold);margin-bottom:5px}
 #hpbar{height:10px;background:rgba(60,10,20,.8);border:1px solid rgba(0,0,0,.6);overflow:hidden}#hpbar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#7a0f1a,#d8283a);box-shadow:0 0 10px #ff2a3a;transition:width .2s}
-#mapwrap{position:fixed;right:18px;top:18px;width:190px;height:190px;border-radius:50%;overflow:hidden;border:2px solid var(--line);box-shadow:0 0 0 4px rgba(0,0,0,.5),0 0 30px rgba(120,80,255,.25)}
+#stw{height:0;opacity:0;overflow:hidden;transition:opacity .35s,height .25s,margin .25s}#stw.on{height:7px;opacity:1;margin-top:5px}
+#stbar{height:6px;background:rgba(14,30,12,.8);border:1px solid rgba(0,0,0,.6);overflow:hidden}#stbar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#2f5a26,#86c45c);box-shadow:0 0 8px rgba(120,220,90,.55)}#stbar.out i{background:linear-gradient(90deg,#4a3a1c,#8a7440);box-shadow:none}
+#lock{position:fixed;left:0;top:0;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px dashed #efe9df;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.55),0 0 10px rgba(0,0,0,.6);display:none;pointer-events:none;animation:lockspin 7s linear infinite}#lock.on{display:block}#lock:after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#efe9df}
+@keyframes lockspin{to{transform:rotate(360deg)}}
+#mapwrap{position:fixed;right:18px;bottom:50px;width:190px;height:190px;border-radius:50%;overflow:hidden;border:2px solid var(--line);box-shadow:0 0 0 4px rgba(0,0,0,.5),0 0 30px rgba(120,80,255,.25)}
 #minimap{width:100%;height:100%}
-#maplab{position:fixed;right:18px;top:214px;width:190px;text-align:center;font:700 11px Cinzel,serif;letter-spacing:.3em;color:var(--gold)}
+#maplab{position:fixed;right:18px;bottom:12px;width:190px;text-align:center;font:700 11px Cinzel,serif;letter-spacing:.3em;color:var(--gold)}
 #maplab span{display:block;font:400 11px Spectral,serif;letter-spacing:.05em;color:rgba(239,233,223,.6);margin-top:2px}
 #prompt{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);padding:9px 18px;font:600 16px Spectral,serif;opacity:0;transition:.2s;white-space:nowrap}
 #prompt.on{opacity:1}
@@ -58,10 +62,10 @@ body.title #hud,body.cine #hud{opacity:0}
 #toast .r{font:700 14px Cinzel,serif;letter-spacing:.5em}#toast{width:min(86vw,900px)}#toast .n{font:900 clamp(26px,3.2vw,40px) Cinzel,serif;letter-spacing:.06em;line-height:1.1;text-shadow:0 0 30px currentColor,0 3px 0 #000}#toast .no{display:block;font:700 15px Cinzel,serif;letter-spacing:.4em;opacity:.8;margin-bottom:2px}#toast .d{font:italic 17px Spectral,serif;color:rgba(239,233,223,.8)}
 #msg{position:fixed;left:50%;top:34%;transform:translateX(-50%);font:700 22px Cinzel,serif;letter-spacing:.15em;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .4s;text-align:center}
 #msg.on{opacity:1}
-#boss{position:fixed;left:50%;top:26px;transform:translateX(-50%);width:520px;text-align:center;display:none}
+#boss{position:fixed;left:max(50%,calc(400px + min(260px,(100vw - 420px)/2)));top:26px;transform:translateX(-50%);width:min(520px,calc(100vw - 420px));text-align:center;display:none}
 #boss.on{display:block}#boss .n{font:900 16px Cinzel,serif;letter-spacing:.4em;color:#bfe8ff;text-shadow:0 0 12px #3ab8ff}
 #boss .b{height:9px;margin-top:6px;background:rgba(10,30,50,.8);border:1px solid rgba(90,216,255,.5)}#boss .b i{display:block;height:100%;background:linear-gradient(90deg,#1a6aaa,#5ad8ff);box-shadow:0 0 12px #5ad8ff}
-#dlg{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);width:min(760px,90vw);padding:16px 22px 14px;display:none;pointer-events:none}
+#dlg{position:fixed;left:max(50%,calc(332px + min(760px,max(420px,100vw - 556px))/2));bottom:34px;transform:translateX(-50%);width:min(760px,max(420px,calc(100vw - 556px)));padding:16px 22px 14px;display:none;pointer-events:none}
 #dlg.on{display:block}#dlg .who{font:700 14px Cinzel,serif;letter-spacing:.3em;color:var(--gold);margin-bottom:6px}#dlg .txt{font:400 20px Spectral,serif;line-height:1.45}#dlg .nx{position:absolute;right:16px;bottom:10px;font:12px Cinzel,serif;color:rgba(239,233,223,.6);letter-spacing:.2em}
 #sew{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(820px,94vw);padding:22px 24px;display:none;pointer-events:auto}
 #sew.on{display:block}#sew h2{margin:0 0 4px;font:900 22px Cinzel,serif;letter-spacing:.3em;color:var(--gold)}#sew p.h{margin:0 0 16px;font-style:italic;color:rgba(239,233,223,.7)}
@@ -72,6 +76,10 @@ body.title #hud,body.cine #hud{opacity:0}
 #sew .x{margin-top:12px;font:12px Cinzel,serif;letter-spacing:.2em;color:rgba(239,233,223,.6)}
 #dmg{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .dn{position:absolute;font:900 22px Cinzel,serif;color:#fff;text-shadow:0 0 8px #3ab8ff,0 2px 0 #000;transform:translate(-50%,-50%);white-space:nowrap}
+.dn.poison{font-size:16px;color:#9aff7a;text-shadow:0 0 8px #3aff2a,0 2px 0 #000}
+#hpn{font:600 11px Cinzel,serif;color:var(--cream);opacity:.8;margin-left:6px}
+#fx{position:absolute;left:calc(100% + 8px);top:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;white-space:nowrap;font:600 10px Cinzel,serif;letter-spacing:.06em}#fx:empty{display:none}#fx span{padding:1px 6px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.45);color:#e8d8c0}#fx .fx-poison{color:#9aff7a;border-color:#3a7a2a}#fx .fx-bleed,#fx .fx-burn{color:#ff8a6a;border-color:#7a2a1a}
+#stats{position:fixed;right:18px;top:42%;transform:translateY(-50%);width:300px;padding:14px 16px;display:none;font:13px "EB Garamond",Georgia,serif;color:var(--cream);z-index:6}#stats.on{display:block}#stats h3{margin:0 0 6px;font:700 14px Cinzel,serif;letter-spacing:.12em;color:#e8c070}#stats table{width:100%;border-collapse:collapse;margin:8px 0}#stats td{padding:2px 4px}#stats td:nth-child(even){text-align:right;color:#fff;font-weight:600}#stats .wr{font-size:12px}#stats .wr b{display:inline-block;width:46px;color:#b8a888;font-weight:400;text-transform:uppercase;font-size:10px;letter-spacing:.1em}#stats .dim{opacity:.6;font-size:11px}
 .dn.crit{font-size:32px;color:#ffe08a;text-shadow:0 0 12px #ff9a2e,0 2px 0 #000}.dn.hurt{color:#ff6a6a;text-shadow:0 0 8px #ff0a2a,0 2px 0 #000}
 #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .8s;z-index:15}
 #fade.on{opacity:1}
@@ -80,7 +88,11 @@ body.cine #bars:before,body.cine #bars:after{height:11vh}
 #end{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:18;background:radial-gradient(ellipse,rgba(10,6,20,.2),rgba(5,3,10,.85) 70%)}
 #end.on{display:flex}#end .logo{font-size:120px}#end .king{margin-top:40px}#end p{font:italic 19px Spectral,serif;color:rgba(239,233,223,.8);max-width:620px;text-align:center;line-height:1.5}
 #end button{margin-top:18px;font:700 14px Cinzel,serif;letter-spacing:.3em;padding:12px 30px;color:var(--cream);background:rgba(60,30,100,.6);border:1px solid var(--gold);cursor:pointer;pointer-events:auto}
-#help{position:fixed;right:18px;bottom:18px;font-size:12.5px;color:rgba(239,233,223,.55);text-align:right;line-height:1.75}
+#money{position:fixed;right:18px;bottom:250px;width:190px;text-align:center}
+#sky{position:fixed;right:200px;bottom:106px;width:11px;height:11px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#ffe2a8,#ff7a2e 70%);box-shadow:0 0 10px 2px rgba(255,110,40,.7);transition:background .9s,box-shadow .9s}
+#sky.moon{background:#dfe8ff;box-shadow:inset -3px -1px 0 0 rgba(16,14,34,.9),0 0 9px 1px rgba(150,185,255,.7)}
+#money span{display:inline-block;padding:3px 16px 2px;font:700 15px Cinzel,serif;letter-spacing:.14em;color:#ffcf7a}#money span i{font-style:normal;color:var(--gold);font-size:12px;margin-left:5px}
+#help{position:fixed;right:226px;bottom:12px;max-width:calc(100vw - 600px);font-size:12.5px;color:rgba(239,233,223,.55);text-align:right;line-height:1.75}
 #fps{position:fixed;left:50%;top:4px;transform:translateX(-50%);font:11px monospace;color:rgba(255,255,255,.35)}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -89,11 +101,14 @@ body.cine #bars:before,body.cine #bars:after{height:11vh}
 <div id="hud">
   <div id="goals" class="panel"><h3>THE CULT</h3><div id="glist"></div></div>
   <div id="inv"></div>
-  <div id="hpw" class="panel"><div class="lab"><span>LIFE</span><span id="fol">FOLLOWERS 0 / 5</span></div><div id="hpbar"><i></i></div></div>
+  <div id="hpw" class="panel"><div class="lab"><span>LIFE <b id="hpn"></b></span><span id="fol">FOLLOWERS 0 / 5</span></div><div id="hpbar"><i></i></div><div id="fx"></div><div id="stw"><div id="stbar"><i></i></div></div></div>
   <div id="mapwrap"><canvas id="minimap" width="380" height="380"></canvas></div><div id="maplab"><b id="zone">THE LOW</b><span id="tod">ember dusk</span></div>
+  <div id="money"><span class="panel"><b id="cash">50</b><i>$</i></span></div><i id="sky"></i>
   <div id="prompt" class="panel"></div>
+  <div id="lock"></div>
   <div id="boss"><div class="n">THE HOLLOW RIDER</div><div class="b"><i></i></div></div>
-  <div id="help"><kbd>WASD</kbd> move · <kbd>Shift</kbd> run · <kbd>Space</kbd> strike · <kbd>Q</kbd> roll<br><kbd>E</kbd> use · <kbd>F</kbd> car · <kbd>T</kbd> dusk / night · drag mouse = camera</div>
+  <div id="stats" class="panel"></div>
+  <div id="help"><kbd>WASD</kbd> move · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump · <kbd>Q</kbd> roll<br><kbd>Click</kbd> strike · hold = heavy blow · <kbd>X</kbd> or wheel click = lock on<br><kbd>E</kbd> use · <kbd>T</kbd> dusk / night · <kbd>F2</kbd> PS2 picture · <kbd>H</kbd> bandage · <kbd>I</kbd> stats · <kbd>F3</kbd> old look · drag = camera</div>
 </div>
 <div id="toast"><div class="r"></div><div class="n"></div><div class="d"></div></div>
 <div id="msg"></div>
@@ -109,7 +124,7 @@ body.cine #bars:before,body.cine #bars:after{height:11vh}
   <div class="king">KINGDOM</div>
   <div class="sub">a dark-fantasy cult classic · mini demo</div>
   <button id="start">BEGIN</button>
-  <div class="keys"><span><kbd>WASD</kbd> move</span><span><kbd>Shift</kbd> run</span><span><kbd>Space</kbd> strike</span><span><kbd>Q</kbd> roll</span><span><kbd>E</kbd> use / talk</span><span><kbd>F</kbd> junk car</span><span><kbd>T</kbd> dusk / night</span><span>drag = camera</span></div>
+  <div class="keys"><span><kbd>WASD</kbd> move</span><span><kbd>Shift</kbd> run</span><span><kbd>Click</kbd> strike · hold = heavy blow</span><span><kbd>Q</kbd> roll</span><span><kbd>Space</kbd> jump</span><span><kbd>E</kbd> use / talk</span><span><kbd>X</kbd> lock on</span><span><kbd>T</kbd> dusk / night</span><span>drag = camera</span></div>
 </div>
 <div id="end"><div class="strike">THE TOWN OF <s>DUNMERE</s></div><div class="logo">SDF</div><div class="king">KINGDOM</div><p id="endtxt"></p><button id="again">KEEP PLAYING</button></div>
 <div id="fps"></div>

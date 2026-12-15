@@ -37,7 +37,7 @@ const GIANT=[]; // {x,z,s,ry,v,col}
 function giantAt(x,z,s,v=null,col=null){ GIANT.push({x,z,s,ry:RS(0,6.28),v:v??Math.floor(rnd()*SHROOM_V.length),col}); addSolid(x,z,4.5*.34*s,4.5*.34*s,0,hAt(x,z)+9*s); }
 // the hollow : a forest of them, the biggest in the middle ; a few lean out of Blackwood too
 for(const s of scatter(46,{x0:-188,x1:-68,z0:-228,z1:-112},(x,z)=>inHollow(x,z,.3)&&freeGround(x,z,3,3)&&Math.hypot(x-HEART.x,z-HEART.z)>15&&Math.hypot(x-GCAMP.x,z-GCAMP.z)>17,10.5)) giantAt(s.x,s.z,RS(.55,1.55)*(.7+hollowK(s.x,s.z)*.6));
-for(const s of scatter(14,BLACKWOOD,(x,z)=>freeGround(x,z,3,2)&&z<40,14)) giantAt(s.x,s.z,RS(.4,.8));
+for(const s of scatter(14,{x0:-330,x1:-110,z0:-110,z1:110},(x,z)=>glimK(x,z)>.6&&freeGround(x,z,3,2),14)) giantAt(s.x,s.z,RS(.4,.8));   // a few stand in the Glimmerhollow's north band (step 4)
 for(const [x,z,s] of [[-118,-140,1.25],[-142,-150,1.05],[-96,-172,1.4],[-160,-196,1.3]]) giantAt(x,z,s); // landmarks you see from the path
 { const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(), c=new THREE.Color(); const PAL=[0xa060d8,0x7a48c8,0xc8509a,0x5a80c8,0x6a50b8,0xb070d0,0x8a3a8a];
   SHROOM_V.forEach((v,k)=>{ const list=GIANT.filter(o=>o.v===k); if(!list.length) return;
@@ -132,7 +132,8 @@ function makeIsland(x,y,z,R,fall=true){ const g=new THREE.Group(); g.position.se
   for(let i=0;i<4;i++){ const m=new THREE.Mesh(CRY_V[i%3],CRY_M[i%2]); const a=RS(0,6.28); m.position.set(Math.sin(a)*R*.6,-.2,Math.cos(a)*R*.6); m.scale.setScalar(R*RS(.07,.14)); m.rotation.y=RS(0,6); g.add(m); }
   if(fall){ for(const ry of[0,Math.PI/2]){ const f=new THREE.Mesh(new THREE.PlaneGeometry(R*.22,R*5.5),FALL_M); f.position.set(R*.8,-R*2.75,0); f.rotation.y=ry; g.add(f); } }
   scene.add(g); MYTH.islands.push({g,y,ph:RS(0,6.28),sp:RS(.1,.2)}); return g; }
-for(const [x,y,z,R,f] of [[-125,118,-172,22,1],[-58,150,-238,14,1],[72,136,-252,18,1],[-218,104,-62,12,0],[196,140,-214,16,1],[-165,178,-262,10,0],[246,160,-92,11,0],[10,205,-330,28,1],[-260,170,60,15,1]]) makeIsland(x,y,z,R,!!f);
+// no floating islands in the Glimmerhollow (7.3 and section 20 [DÉCIDÉ]) : makeIsland stays for later use, the list is empty
+for(const [x,y,z,R,f] of []) makeIsland(x,y,z,R,!!f);
 // ---------- Ironroot Hold : the dwarf gate cut into the north-east cliff
 const IRON_Y=hAt(IRONROOT.x,IRONROOT.z+4);
 { const fr=new Frame(IRONROOT.x,IRON_Y,IRONROOT.z,0), st=MAT.stone, dark=MAT.dark, ember=glowMat(0x2a0a04,0xff7a2a,2.8), gold=MC(0x8a6a2a);

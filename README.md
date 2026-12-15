@@ -8,7 +8,9 @@ La démo roule dans un navigateur web (Chrome ou Edge) et elle est faite avec [t
 
 > **Commence ici : [`SDF_Kingdom_Design_Document.md`](SDF_Kingdom_Design_Document.md)** (14 décembre 2026). C'est le document de design complet de Patrick : les règles, la carte et les 12 biomes, chaque créature, chaque personnage, les armes, les vêtements, le combat, l'histoire et la direction artistique. **C'est la référence.** Sa section 00 dit comment travailler et dans quel ordre bâtir.
 >
-> La démo actuelle ne suit pas encore ce document partout. Par exemple, elle a encore la voiture (touche F), des îles flottantes au-dessus du Glimmerhollow et Ironroot Hold sur la falaise du nord-est. Le document décide autrement.
+> La démo actuelle ne suit pas encore ce document partout. Par exemple, elle a encore des îles flottantes au-dessus du Glimmerhollow et Ironroot Hold sur la falaise du nord-est. Le document décide autrement.
+>
+> **14 décembre (soir) : l'étape 1 du document, « bouger et se battre » (section 10.9), est commencée.** Endurance, roulade avec invincibilité, enchaînement de 3 coups, coup chargé, garde (poise) du Bog Brute, verrouillage, saut, mannequin d'entraînement, mini-carte en bas à droite avec la boussole, l'argent et un petit soleil ou une lune pour l'heure. La voiture est enlevée (c'est maintenant une épave). Les détails sont dans [`JOURNAL_DU_JEU.md`](JOURNAL_DU_JEU.md) et les bugs dans [`BUGS.md`](BUGS.md).
 
 ---
 
@@ -28,14 +30,23 @@ Il faut Internet : three.js et les polices viennent d'Internet.
 | Touche | Action |
 |---|---|
 | W A S D | Marcher |
-| Shift | Courir |
-| Espace ou clic | Coup de poing |
-| Q | Roulade (elle esquive aussi les boules des chamans) |
+| Shift | Courir (ça vide l'endurance, la barre verte) |
+| Clic gauche | Coup de poing. Clique encore pendant le coup pour enchaîner : le 3e coup fait 130 % |
+| Clic gauche tenu 1 seconde | Coup chargé : 250 %. Il repousse les petites créatures et c'est le seul coup qui fait broncher le Bog Brute. Garde la souris immobile pendant que tu tiens (bouger la souris = tourner la caméra). Une roulade annule la charge |
+| Q | Roulade dans la direction des touches. Tu es invincible au milieu de la roulade. Sans direction : un petit pas en arrière |
+| Espace | Sauter (ça passe par-dessus l'onde de choc du Bog Brute) |
+| X ou clic de molette | Verrouiller l'ennemi le plus près du milieu de l'écran (un rond blanc apparaît dessus). Refais-le pour lâcher |
+| Molette (quand tu es verrouillé) | Changer de cible |
 | E | Parler, utiliser, coudre à l'établi |
-| F | Monter dans la vieille voiture |
 | T | Passer du crépuscule mauve à la nuit |
+| F2 | Image « vraie PS2 » : le jeu est dessiné en 448 lignes puis agrandi. Refais F2 pour revenir |
+| H | Bandage : 80 de Vie en 2 secondes (section 10.6). On les coud à l'établi : 1 lin = 3 bandages, 5 au maximum |
+| I | Le panneau des stats : ce que tu portes, ton arme, ta Vie, ta Défense, ton Attaque… (section 10.1) |
+| F3 | Allume ou éteint les matériaux « old PS2 » et les ombres rondes (allumés au départ). `?modern` à la fin de l'adresse démarre avec l'ancien rendu |
 | Glisser la souris | Tourner la caméra |
-| 1 à 5 (dans la couture) | Choisir la pièce à coudre |
+| 1 à 6 (dans la couture) | Choisir la pièce à coudre |
+
+Pour t'entraîner : il y a un **mannequin de jute** à côté de ta hutte. Il ne casse jamais.
 
 ### Où aller
 
@@ -62,6 +73,7 @@ L'ordre des fichiers compte : un fichier peut seulement utiliser ce que les fich
 | Fichier | Ce qu'il fait |
 |---|---|
 | `00_core.js` | Le moteur : rendu, lumières, post-effets (bloom, couleurs, effet « trip », look PS2), sons |
+| `00a_data.js` | Charge les fichiers de chiffres de `kingdom/data/` (`combat.json` et `balance.json`) |
 | `01_data.js` | Les tissus, les recettes de pièces, les raretés |
 | `01b_tex.js`, `01c_tex.js`, `01d_folk_tex.js` | Les textures peintes par le code (tissus, pierre, bois, visages) |
 | `02_terrain.js` | Le terrain, les routes, le ciel (aurores, planète), l'eau, l'herbe |
@@ -75,14 +87,28 @@ L'ordre des fichiers compte : un fichier peut seulement utiliser ce que les fich
 | `05_fx.js`, `05b_spores.js` | Les particules : feu, étincelles, lucioles, spores |
 | `06_creatures.js`, `06b_beasts.js` | Les Gloomhounds, le Hollow Rider, Old Moss, les Cinder Imps, le Bog Brute |
 | `07_ui.js` | L'interface : dialogues, inventaire, objectifs, mini-carte |
-| `08_game.js` | Le joueur, le combat, la couture, les quêtes |
+| `08_game.js` | L'état du jeu, les créatures et leur intelligence, les villageois, la couture, les quêtes |
 | `08b_mythic_game.js` | Les gobelins, les nains, la quête du Glowcap Hood, les poings runiques |
 | `09_main.js` | L'heure du jour, la boucle du jeu, l'écran titre |
+| `10_combat.js` | **Le héros** : bouger, l'endurance, la roulade, le saut, les coups de poing, le verrouillage, la caméra, le mannequin (section 10.9 du document) |
+| `11_stats.js` | **Les stats** (section 10) : les stats du héros selon ce qu'il porte, la formule des dégâts, les stats des créatures, les effets, le poison du Glimmerhollow, les bandages, le panneau des stats (I) |
+| `12_look.js` | **Le look old PS2** (section 00.10) : matériaux simples sans normal map ni PBR, ombres dures, ombres rondes sous les personnages et les créatures. Touche F3 |
+| `13_attacks.js` | **Les attaques des créatures** (section 10.11) : les escarbilles et les pierres lancées, le vol du goblin, le cri glacé du Rider. Les chiffres sont dans `balance.json` |
+| `13b_blackwood.js` | **Les créatures de Blackwood** (section 7.1) : The Pack Mother (certaines nuits ; `?packmother` pour la voir tout de suite), les Pocket Guards, le soin du shaman, les coups du chef goblin, l'argent des goblins |
+| `99_start.js` | Toujours le dernier : il démarre le jeu et donne les outils de test |
+
+**Les chiffres du combat ne sont pas dans le code.** Ils sont dans **`kingdom/data/combat.json`** (endurance, durée de la roulade, distance du verrouillage...) et **`kingdom/data/balance.json`** (les stats du héros, des pièces, des armes et des créatures, les dégâts de chaque attaque, les effets, les bandages). Pour changer la sensation du combat, change un chiffre là, puis recharge la page. Pas besoin de refaire `node build.js` pour ça.
 
 **Astuce pour tester :** dans la console du navigateur (F12), `__sdf.ev("code")` exécute du code dans le jeu. Exemple pour te téléporter au camp des gobelins :
 ```
 __sdf.ev("player.pos.set(GCAMP.x,0,GCAMP.z+15); player.pos.y=hAt(player.pos.x,player.pos.z)")
 ```
+
+Autres outils de test :
+
+- Ouvre **http://localhost:8768/?play** pour sauter l'écran titre et les cartes noires. Ajoute **`?448`** (ou `?play&448`) pour démarrer avec l'image PS2. Attention : `?play` saute aussi les deux phrases du début du jeu ; pour voir le vrai début, ouvre l'adresse sans rien.
+- `__sdf.hold(true)` gèle le jeu, puis `__sdf.sim(60)` le fait avancer d'exactement 60 images (1 seconde), toujours pareil. C'est comme ça que les chiffres du combat ont été vérifiés (par exemple : la roulade fait 3,5 m et rend invincible de l'image 4 à l'image 17). `__sdf.hold(false)` repart le jeu.
+- `__sdf.draw()` dessine l'image tout de suite (utile quand l'onglet est caché).
 
 ---
 

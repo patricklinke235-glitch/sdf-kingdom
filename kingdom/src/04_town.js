@@ -3,18 +3,20 @@ initMats();
 { const wt=windowTex(true); MAT.winLit=glowMat(0x201008,0xffffff,2.2,{map:wt,emissiveMap:wt}); }
 // ---------- colliders (oriented boxes in a 16 m grid) + things you can use with E
 const SOLIDS=[], SGRID={}, INTERACT=[];
-function addSolid(x,z,w,d,ry=0,top=null){ const s={x,z,hw:w/2,hd:d/2,c:Math.cos(ry),s:Math.sin(ry),r:Math.hypot(w,d)/2,top:top??hAt(x,z)+(Math.hypot(w,d)>3?9:2.5)}; SOLIDS.push(s); const r=s.r+1.2;
+function addSolid(x,z,w,d,ry=0,top=null){ const s={x,z,hw:w/2,hd:d/2,c:Math.cos(ry),s:Math.sin(ry),r:Math.hypot(w,d)/2,top:top??hAt(x,z)+(Math.hypot(w,d)>3?9:2.5),off:false}; SOLIDS.push(s); MAPSTATE.dirty=true; const r=s.r+1.2;
   for(let i=Math.floor((x-r)/16);i<=Math.floor((x+r)/16);i++) for(let j=Math.floor((z-r)/16);j<=Math.floor((z+r)/16);j++) (SGRID[i+','+j]=SGRID[i+','+j]||[]).push(s); return s; }
 function collide(p,rad){ let hit=false; const b=SGRID[Math.floor(p.x/16)+','+Math.floor(p.z/16)]; if(!b) return false;
-  for(const s of b){ const dx=p.x-s.x, dz=p.z-s.z; if(dx*dx+dz*dz>(s.r+rad)**2) continue;
+  for(const s of b){ if(s.off) continue; const dx=p.x-s.x, dz=p.z-s.z; if(dx*dx+dz*dz>(s.r+rad)**2) continue;
     const lx=dx*s.c-dz*s.s, lz=dx*s.s+dz*s.c; const cx=clamp(lx,-s.hw,s.hw), cz=clamp(lz,-s.hd,s.hd); const ox=lx-cx, oz=lz-cz, d=Math.hypot(ox,oz);
     if(d>=rad) continue; let nx,nz,pen;
     if(d>1e-4){ nx=ox/d; nz=oz/d; pen=rad-d; } else { const ex=s.hw-Math.abs(lx), ez=s.hd-Math.abs(lz); if(ex<ez){ nx=Math.sign(lx)||1; nz=0; pen=ex+rad; } else { nx=0; nz=Math.sign(lz)||1; pen=ez+rad; } }
     p.x+=(nx*s.c+nz*s.s)*pen; p.z+=(-nx*s.s+nz*s.c)*pen; hit=true; }
   return hit; }
 // is a point inside a building (used to keep the camera out of walls)
-function insideSolid(x,y,z){ const b=SGRID[Math.floor(x/16)+','+Math.floor(z/16)]; if(!b) return false; for(const s of b){ if(s.r<1.3||y>s.top) continue; const dx=x-s.x, dz=z-s.z, lx=dx*s.c-dz*s.s, lz=dx*s.s+dz*s.c; if(Math.abs(lx)<s.hw+.35&&Math.abs(lz)<s.hd+.35) return true; } return false; }
-function solidAt(x,z,rad=.4){ const p={x,z}; return collide(p,rad); }
+function insideSolid(x,y,z){ const b=SGRID[Math.floor(x/16)+','+Math.floor(z/16)]; if(!b) return false; for(const s of b){ if(s.off||s.r<1.3||y>s.top) continue; const dx=x-s.x, dz=z-s.z, lx=dx*s.c-dz*s.s, lz=dx*s.s+dz*s.c; if(Math.abs(lx)<s.hw+.35&&Math.abs(lz)<s.hd+.35) return true; } return false; }
+function solidAt(x,z,rad=.4){ const p={x,z}; return collide(p,rad); }   // (collide skips switched-off solids, so this does too)
+// the off-switch (step 4) : a gate that opens, a rockfall that is cleared. An off solid stops nothing and leaves the minimap
+function setSolid(s,on){ if(!s||s.off===!on) return s; s.off=!on; MAPSTATE.dirty=true; return s; }
 function addInteract(o){ INTERACT.push(o); return o; }
 function offRoad(x,z,clear){ for(let k=0;k<6;k++){ const n=roadNear(x,z); if(!n.r||n.d>n.r.w/2+clear) break; const dx=x-n.p.x, dz=z-n.p.z, l=Math.hypot(dx,dz)||1; x+=dx/l*(n.r.w/2+clear-n.d+.2); z+=dz/l*(n.r.w/2+clear-n.d+.2); } return [x,z]; }
 // ---------- small reusable props
@@ -128,7 +130,7 @@ function buildKitHouse(h){
 // ---------- the shacks of the Low : crooked planks, rusty tin, tarps, cables with bulbs, screens that still flicker
 const SCREENS=[];
 function screenTex(){ return canvasTex(128,96,(g,W,H)=>{ g.fillStyle='#061018'; g.fillRect(0,0,W,H); for(let i=0;i<1600;i++){ g.fillStyle=`rgba(120,200,255,${Math.random()*.35})`; g.fillRect(Math.random()*W,Math.random()*H,2,1); }
-  g.fillStyle='#7ad8ff'; g.font='700 13px "Courier New",monospace'; g.textAlign='center'; g.fillText('THE LORD',W/2,36); g.fillText('PROVIDES',W/2,52); g.fillStyle='#ff4a6a'; g.fillText('▲ OBEY ▲',W/2,74);
+  g.fillStyle='#7ad8ff'; g.font='700 13px "Courier New",monospace'; g.textAlign='center'; g.fillText('THE KING',W/2,36); g.fillText('PROVIDES',W/2,52); g.fillStyle='#ff4a6a'; g.fillText('▲ OBEY ▲',W/2,74);
   for(let y=0;y<H;y+=3){ g.fillStyle='rgba(0,0,0,.35)'; g.fillRect(0,y,W,1); } g.fillStyle='rgba(120,220,255,.25)'; g.fillRect(0,Math.random()*H,W,6); }); }
 const SCREEN_MAT=new THREE.MeshBasicMaterial({map:screenTex(),color:new THREE.Color(1.6,1.8,2)});
 function buildShack(s,i){
@@ -147,7 +149,7 @@ function buildShack(s,i){
   else { fr.box(.55,.5,.05,MAT.dark,wx,1.5,d/2+.07,0); for(const r of[-.5,.5]) fr.box(.75,.1,.05,MAT.plankD,wx,1.5,d/2+.11,0,0,0,r); }
   // stuff around
   if(rnd()<.6) crate(fr,-w/2-.45,0,RS(-d/3,d/3),RS(.45,.7),RS(0,1)); if(rnd()<.5) sack(fr,w/2+.4,0,d/2-.3); if(rnd()<.35) barrel(fr,-w/2+.2,0,d/2+.7);
-  if(rnd()<.25){ fr.box(1.0,.7,.06,MAT.iron,RS(-w/4,w/4),1.9,-(d/2+.05),0); const sc=new THREE.Mesh(new THREE.PlaneGeometry(.86,.58),SCREEN_MAT); sc.position.copy(fr.world(sc.position.x,1.9,-(d/2+.1))); sc.rotation.y=s.ry+Math.PI; sc.userData.ph=Math.random()*9; scene.add(sc); SCREENS.push(sc);
+  if(rnd()<.25){ const bx=RS(-w/4,w/4); fr.box(1.0,.7,.06,MAT.iron,bx,1.9,-(d/2+.05),0); const sc=new THREE.Mesh(new THREE.PlaneGeometry(.86,.58),SCREEN_MAT); sc.position.copy(fr.world(bx,1.9,-(d/2+.1))); sc.rotation.y=s.ry+Math.PI; sc.userData.ph=Math.random()*9; scene.add(sc); SCREENS.push(sc);
     const w2=fr.world(0,1.9,-(d/2+.4)); lightSrc(w2.x,w2.y,w2.z,0x4ab8ff,10,3); }
   addSolid(s.x,s.z,w+.25,d+.25,s.ry,y0+H+.4);
   return fr.world(0,H+.2,0);
@@ -182,30 +184,14 @@ function buildStall(x,z,ry,i){ [x,z]=offRoad(x,z,2.4); const y=hAt(x,z), fr=new 
   for(let k=0;k<14;k++){ const [c,r]=goods[(i+k)%5]; fr.geo(G('fruit'+r,()=>new THREE.IcosahedronGeometry(r,0)),MC(c),RS(-1.2,1.2),1.06+r*.8,RS(-.3,.6)); }
   crate(fr,-1.8,0,.3,.55); sack(fr,1.8,0,.5); lantern(fr,1.25,2.2,.95);
   addSolid(x,z,3,1.9,ry); }
-// ---------- the Rag Hut : your workshop
-let BENCH=null, MANNEQUIN=null, SDF_WALL=null;
-function buildRagHut(){
-  const r=RAGHUT, y0=hAt(r.x,r.z), fr=new Frame(r.x,y0,r.z,r.ry), w=r.w, d=r.d, H=2.9;
-  fr.box(w+.3,.3,d+.3,MAT.rubble,0,.05,0,1.5);
-  fr.box(w,H,.12,MAT.plankG,0,H/2,-d/2,1.4); for(const sx of[-1,1]) fr.box(.12,H,d,MAT.plankG,sx*w/2,H/2,0,1.4,0,0,sx*.02);
-  fr.box(w*.35,H,.12,MAT.plankG,-w/2+w*.175,H/2,d/2,1.4); fr.box(w*.35,H,.12,MAT.plankG,w/2-w*.175,H/2,d/2,1.4); fr.box(w*.3,.5,.12,MAT.plankG,0,H-.25,d/2,1.4);
-  fr.box(w+.8,.06,d+.8,MAT.metal,0,H+.15,0,1.2,.14,0,0);
-  // tarp awning over the bench
-  fr.box(w*.9,.04,2.8,SM({map:clothTex(0x3a4a6a).map,roughness:1}),0,2.55,d/2+1.4,0,-.18,0,0); for(const sx of[-1,1]) fr.box(.1,2.5,.1,MAT.beam,sx*(w*.42),1.25,d/2+2.7,0);
-  // the bench, fabric rolls, scissors, a lamp
-  const bz=d/2+1.2; fr.box(2.6,.1,1.0,MAT.plank,0,.92,bz,1); for(const sx of[-1,1]) for(const sz of[-1,1]) fr.box(.1,.9,.1,MAT.beam,sx*1.2,.45,bz+sz*.4,0);
-  for(const [x,c,fab] of [[-.8,0x4f5d4a,'fleece'],[-.4,0x7a2a24,'flannel'],[.35,0xcdbf9c,'cotton']]){ fr.geo(G('roll',()=>new THREE.CylinderGeometry(.1,.1,.7,7)),FM('rollm|'+c,fabTex(fab,c,true)),x,1.08,bz,0,0,Math.PI/2); }
-  fr.box(.5,.02,.35,SM({map:fabTex('denim',0x34507a,true),roughness:1}),.8,.98,bz,0);
-  lantern(fr,1.0,2.3,bz-.1);
-  BENCH=fr.world(0,0,bz+1.1);
-  // mannequin with the SDF mark
-  const mq=fr.world(-w/2-1,0,d/2+.9); MANNEQUIN=mq;
-  // SDF painted on the front planks
-  const t=canvasTex(256,128,g=>{ g.clearRect(0,0,256,128); drawSDF(g,128,66,104,'#efe9df',1.5); g.globalCompositeOperation='destination-out'; for(let i=0;i<500;i++){ g.globalAlpha=Math.random()*.6; g.fillRect(Math.random()*256,Math.random()*128,2+Math.random()*4,1+Math.random()*2); } });
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(1.7,.85),new THREE.MeshLambertMaterial({map:t,transparent:true,depthWrite:false})); m.position.copy(fr.world(w/2-w*.175,2.0,d/2+.08)); m.rotation.y=r.ry; scene.add(m); SDF_WALL=m;
-  const s2=sign('RAG HUT',1.4,.38,{bg:'#2a1a10',fg:'#e8d8b0'}); s2.position.copy(fr.world(-w/2+w*.175,2.4,d/2+.09)); s2.rotation.y=r.ry; scene.add(s2);
-  addSolid(r.x,r.z,w+.3,d+.3,r.ry); addSolid(BENCH.x,BENCH.z-1.1,2.8,1.1,r.ry);
-}
+// ---------- your bench is in the cave now (section 20 removes the Rag Hut ; 6.1). It is only furniture : you sew at the machine (04e_cave.js),
+// the workbench comes with the house (6.2). BENCH stays declared here, 04e_cave.js may move it before 08 runs.
+let BENCH=caveAt(2.8,8), MANNEQUIN=null, SDF_WALL=null;
+// a plain work bench so the sewing spot is visible until 04e_cave.js builds the real corner (04e : delete this call and build your own)
+function buildCaveBench(){ const fr=new Frame(BENCH.x,BENCH.y,BENCH.z,CAVE.ry+Math.PI/2);
+  fr.box(2.2,.1,.9,MAT.plank,0,.92,0,1); for(const sx of[-1,1]) for(const sz of[-1,1]) fr.box(.1,.9,.1,MAT.beam,sx*1,.45,sz*.35,0);
+  for(const [x,c,fab] of [[-.6,0xcdbf9c,'cotton'],[-.2,0x7a2a24,'flannel']]) fr.geo(G('roll',()=>new THREE.CylinderGeometry(.1,.1,.7,7)),FM('rollm|'+c,fabTex(fab,c,true)),x,1.08,0,0,0,Math.PI/2);
+  lantern(fr,.8,1.9,-.2,false); addSolid(BENCH.x,BENCH.z,1.2,2.4,CAVE.ry); }
 // ---------- plaza : cobbles, well, banner pole, notice board
 let POLE=null, POLE_FLAG=null, TOWN_SIGN=null, BANNERS=[];
 function buildPlaza(){
@@ -218,7 +204,7 @@ function buildPlaza(){
   const pf=new Frame(px,py,pz,0); pf.cyl(.12,.16,9,MAT.beam,0,4.5,0,7); pf.cyl(.5,.7,.6,MAT.stone,0,.3,0,8); addSolid(px,pz,1.2,1.2);
   POLE_FLAG=new THREE.Mesh(new THREE.PlaneGeometry(1.6,2.8,8,1),new THREE.MeshLambertMaterial({map:bannerTex(false).map,side:THREE.DoubleSide,alphaTest:.5})); POLE_FLAG.position.set(px+.82,py+7.4,pz); scene.add(POLE_FLAG); POLE_FLAG.userData.base=POLE_FLAG.geometry.attributes.position.array.slice();
   let [nx,nz]=offRoad(PLAZA.x+10,PLAZA.z+8,2); const nf=new Frame(nx,hAt(nx,nz),nz,-.8); for(const sx of[-1,1]) nf.box(.14,2.3,.14,MAT.beam,sx*.9,1.15,0,0); nf.box(2.1,1.3,.08,MAT.plank,0,1.55,0,1);
-  const note=sign('BY ORDER OF THE LORD : NO GATHERING',1.8,.5,{bg:'#d8ccb0',fg:'#3a2a1a',wood:false}); note.position.copy(nf.world(0,1.6,.06)); note.rotation.y=-.8; scene.add(note);
+  const note=sign('BY ORDER OF THE KING : NO GATHERING',1.8,.5,{bg:'#d8ccb0',fg:'#3a2a1a',wood:false}); note.position.copy(nf.world(0,1.6,.06)); note.rotation.y=-.8; scene.add(note);
   // the town sign at the bottom of the King's Road
   let [sx,sz]=offRoad(12,114,1.2); const sy=hAt(sx,sz), sf=new Frame(sx,sy,sz,-.3); for(const k of[-1,1]) sf.box(.2,2.8,.2,MAT.beam,k*1.5,1.4,0,0);
   TOWN_SIGN=sign(TOWN.toUpperCase(),3.2,.9,{bg:'#2a1a10',fg:'#e8d8b0'}); TOWN_SIGN.position.copy(sf.world(0,2.2,.12)); TOWN_SIGN.rotation.y=-.3; scene.add(TOWN_SIGN); addSolid(sx,sz,3.4,.5,-.3);
@@ -274,7 +260,7 @@ SHACKS.forEach(buildShack);
 }
 HOUSES.forEach(h=>h.chapel?buildChapel(h):buildHouse(h));
 STALLS.forEach((s,i)=>buildStall(s.x,s.z,s.ry,i));
-buildRagHut(); buildPlaza(); buildCastle();
+buildCaveBench(); buildPlaza(); buildCastle();
 { // lantern posts along the King's Road (from the market up)
   const M=MAIN.pts; let side=1; for(let i=10;i<M.length-4;i+=11){ const p=M[i], q=M[i+1]; if(p.z>70) continue; const tx=q.x-p.x, tz=q.z-p.z, tl=Math.hypot(tx,tz); const nx=-tz/tl, nz=tx/tl; side=-side;
     const x=p.x+nx*side*(MAIN.w/2+.9), z=p.z+nz*side*(MAIN.w/2+.9); if(solidAt(x,z,.6)) continue; lampPost(x,z,Math.atan2(-nx*side,-nz*side)); } }

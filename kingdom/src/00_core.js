@@ -140,10 +140,11 @@ function sign(text,w,h,{bg='#3a2616',fg='#e8d8b0',font='Cinzel,Georgia,serif',st
 
 // ---------- input
 const keys={};
+let BOOTED=false;   // true once every file is loaded (99_start.js). Before that a key is only remembered : the game is not there yet to answer it
 addEventListener('keydown',e=>{
   if(e.target&&e.target.tagName==='INPUT') return;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Tab'].includes(e.code)) e.preventDefault();
-  keys[e.code]=true; if(e.repeat) return; if(typeof onKey==='function') onKey(e.code,e);
+  keys[e.code]=true; if(e.repeat) return; if(BOOTED&&typeof onKey==='function') onKey(e.code,e);
 });
 addEventListener('keyup',e=>{ keys[e.code]=false; });
 addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });

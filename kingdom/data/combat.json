@@ -1,0 +1,33 @@
+{
+  "_about": "Every number of the hero's movement and combat (design document, section 10.9). Times are in frames at 60 per second. Change the feel here, not in the code.",
+  "tick_rate_hz": 60,
+  "capsule": { "radius_m": 0.35, "height_m": 1.83 },
+  "stamina": { "max": 100, "regen_per_s": 35, "regen_delay_frames": 30, "exhausted_delay_frames": 72, "exhausted_recover_at": 15,
+               "cost_roll": 20, "cost_backstep": 15, "cost_light_attack": { "fists": 8, "short_blades": 8, "spears": 10, "whip": 10, "ranged": 10, "heavy": 14 },
+               "cost_charged_attack": 25, "cost_sprint_per_s": 12, "cost_jump": 10 },
+  "roll": {
+    "light":  { "min_speed_pct": 130, "total_frames": 32, "iframes_start": 4, "iframes_count": 15, "cancel_frame": 25, "distance_m": 4.0, "stamina": 16 },
+    "normal": { "min_speed_pct": 80,  "total_frames": 36, "iframes_start": 4, "iframes_count": 14, "cancel_frame": 28, "distance_m": 3.5, "stamina": 20 },
+    "heavy":  { "min_speed_pct": 0,   "total_frames": 46, "iframes_start": 4, "iframes_count": 12, "cancel_frame": 37, "distance_m": 2.5, "stamina": 26 },
+    "backstep": { "total_frames": 24, "iframes_start": 2, "iframes_count": 8, "distance_m": 2.0 }
+  },
+  "input_buffer_frames": 12,
+  "attack_phases_pct": { "startup": 30, "active": 15, "recovery": 55, "roll_cancel_from_recovery_pct": 50 },
+  "fists": { "attack_speed": 2.0, "damage_min": 17, "damage_max": 25, "crit_chance": 0.18, "crit_mult": 2.0, "reach_m": 2.35, "reach_big_m": 3.3, "arc_deg": 72 },
+  "rider": { "warn_at_m": 9, "warn_min_s": 0.3, "slash_at_m": 4.2, "hit_delay_s": 0.16, "hit_reach_m": 3.6, "damage": 320, "rear_s": 2.0, "_damage": "the sword hit : its real number (320, minimum 80) is in balance.json, creatures.rider" },
+  "combo": { "hits": 3, "third_hit_mult": 1.3, "roll_attack_mult": 1.2 },
+  "heal": { "out_of_combat_delay_s": 6, "out_of_combat_per_s": 10 },
+  "charged_attack": { "hold_frames": 60, "windup_after_frames": 12, "damage_mult": 2.5, "startup": 6, "active": 8, "recovery": 40, "roll_cancel_after_recovery_frames": 20 },
+  "lock_on": { "acquire_range_m": 20, "break_range_m": 30, "lost_sight_break_s": 2.0, "auto_switch_range_m": 10,
+               "camera_distance_m": 4.5, "big_boss_height_m": 4.0, "big_boss_camera_distance_m": 7.0, "big_boss_camera_raise_m": 1.5,
+               "camera_smoothing_s": 0.15, "strafe_speed_pct": 80, "flick_threshold_px_per_s": 600 },
+  "movement": { "walk_mps": 4.0, "run_mps": 7.0, "accel_time_s": 0.15, "decel_time_s": 0.10, "turn_speed_deg_per_s": 720,
+                "jump_height_m": 1.2, "jump_air_time_s": 0.6, "air_control_pct": 30,
+                "slope_max_deg": 45, "step_max_m": 0.3 },
+  "hit_reactions": { "flinch_frames": 15, "flinch_roll_cancel_frame": 10, "knockdown_s": 0.8,
+                     "knockdown_roll_cancel_s": 0.4, "getup_iframes_s": 0.5, "max_boss_hits_per_s": 3 },
+  "hit_feel": { "hitstop_frames": 4, "hitstop_crit_frames": 6, "flash_frames": 5, "flash_strength": 0.22, "flash_skin_mult": 3.5, "shake": 0.45, "shake_crit": 0.8 },
+  "poise": { "very_rare": 100, "faction_chief": 150, "king": 200, "stagger_s": 2.0, "stagger_damage_mult": 1.5,
+             "decay_per_s": 10, "decay_after_s": 2.0, "add_light": 10, "add_roll_attack": 15, "add_charged": 35 },
+  "telegraph_min_s": { "normal": 0.4, "heavy": 0.8, "room_wide": 1.2 }
+}

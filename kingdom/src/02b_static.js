@@ -11,7 +11,7 @@ function sPush(geo,mat,m4,shadow=true){
   const key=id+'|'+Math.floor(m4.elements[12]/80)+'|'+Math.floor(m4.elements[14]/80)+'|'+(shadow?1:0);
   let b=SB.get(key); if(!b){ b={mat,geos:[],shadow}; SB.set(key,b); } b.geos.push(g);
 }
-function sFlush(){ let n=0; for(const b of SB.values()){ const g=mergeGeometries(b.geos,false); if(!g){ console.warn('merge failed'); continue; } g.computeBoundingSphere(); const m=new THREE.Mesh(g,b.mat); m.castShadow=b.shadow; m.receiveShadow=true; m.matrixAutoUpdate=false; scene.add(m); n++; } SB.clear(); return n; }
+function sFlush(){ let n=0; for(const b of SB.values()){ const g=mergeGeometries(b.geos,false); if(!g){ console.warn('merge failed'); continue; } g.computeBoundingSphere(); const m=new THREE.Mesh(g,b.mat); m.castShadow=b.shadow; m.receiveShadow=true; m.matrixAutoUpdate=false; scene.add(m); farCull(m); n++; } SB.clear(); return n; }
 // a local frame : position + heading, parts given in local metres
 class Frame{
   constructor(x,y,z,ry=0,parent=null){ this.m=new THREE.Matrix4().compose(_pv.set(x,y,z),_q.setFromEuler(_e.set(0,ry,0)),_sv.set(1,1,1)); if(parent) this.m.premultiply(parent.m); }

@@ -1,23 +1,38 @@
-// ===================== 02 TERRAIN : the hill of Dunmere (sea at the bottom, castle at the top), roads, sky, water, grass
-const WX0=-220, WX1=220, WZ0=-235, WZ1=215, CELL=2;
+// ===================== 02 TERRAIN : the valley of Dunmere (sea doc west, castle doc east, the Peak doc north), roads, pads, sky, water, grass
+// the bounds, the compass frame and every step-4 anchor live in 01e_map.js
 const CASTLE={x:0,z:-170,w:88,d:58,gateZ:-141};
-// the mythic north : the Glimmerhollow (a sunken mushroom valley, goblins) and Ironroot Hold (dwarves in the north-east cliffs)
-const HOLLOW={x:-128,z:-170}, GCAMP={x:-140,z:-178}, HEART={x:-108,z:-188}, IRONROOT={x:160,z:-150};
+// the Glimmerhollow basin (the deep, poisonous part, by the castle) and Ironroot Hold (dwarves in the doc south-east cliffs)
+const HOLLOW={x:-128,z:-170}, HEART={x:-108,z:-188}, IRONROOT={x:160,z:-150};
 function hollowK(x,z){ const dx=x-HOLLOW.x; let dz=z-HOLLOW.z; if(dz>0) dz*=.72; return 1-smooth((Math.hypot(dx,dz)-30)/30); }
-function cliffK(x,z){ return smooth((-156-z)/9)*(1-smooth((Math.abs(x-IRONROOT.x)-30)/20)); }
+function cliffK(x,z){ return smooth((-156-z)/9)*(1-smooth((Math.abs(x-IRONROOT.x)-30)/20))*smooth((z+300)/30); }
+// distance to the chain's ridge line (01e CHAIN)
+function chainD(x,z){ let best=1e9; for(let i=0;i<CHAIN.length-1;i++){ const ax=CHAIN[i][0], az=CHAIN[i][1], vx=CHAIN[i+1][0]-ax, vz=CHAIN[i+1][1]-az;
+    const t=clamp(((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz),0,1), d=Math.hypot(x-ax-vx*t,z-az-vz*t); if(d<best) best=d; } return best; }
+// the beach line : straight below the town, it bends seaward (doc west) along the north band
+const coastZ=x=>114+62*smooth((-x-120)/140);
 // ---------- layout : roads (polylines) and building pads, decided before the ground is shaped
 function rawH(x,z){
   const t=clamp((135-z)/280,0,1); let h=1.4+41*Math.pow(t,1.12);
-  h=lerp(h,-6,smooth((z-114)/52));                                  // the beach slides into the sea
+  h=lerp(h,-6,smooth((z-coastZ(x))/52));                            // the beach slides into the sea
   const away=smooth((Math.abs(x)-28)/70);
   h+=(fbm2(x*.011+3,z*.011-2)-.5)*18*away+(fbm2(x*.045,z*.045)-.5)*2.4;
-  h+=x>0?smooth((x-70)/90)*15*smooth((60-z)/80):-smooth((-x-75)/60)*3;   // east moor rises, west wood dips
+  h+=x>0?smooth((x-70)/90)*15*smooth((60-z)/80)*smooth((z+300)/60):-smooth((-x-75)/60)*3;   // the moor rises (doc south), the north band dips
   const hk=hollowK(x,z); if(hk>0) h-=hk*(16+(fbm2(x*.06,z*.06)-.5)*3);
   h+=cliffK(x,z)*(30+fbm2(x*.08+5,z*.08)*10);
-  const bx=Math.max(0,Math.abs(x)-182), bn=Math.max(0,-z-208); const rim=bx+bn;
-  h+=rim*1.5+rim*fbm2(x*.03,z*.03)*1.6;
-  return h;
+  return valleyH(x,z,h);
 }
+// the valley's shape (step 4) : east descent, the doc south shore, Blackwood's floor and its bank, Blackwood's rims, the chain and the Peak.
+// Every edge is steeper than 45 degrees, which moveHero refuses (00.12), so the valley closes by itself except at the barrier
+function valleyH(x,z,h){
+  h-=20*smooth((-z-235)/190);                                       // past the castle the land steps down toward Blackwood
+  h+=12*smooth((-x-110)/90)*(1-smooth((z-coastZ(x)+8)/30));         // the north band stays above the sea up to its own beach
+  h=lerp(h,-6,smooth((x-222)/40)*smooth((z+497)/10));               // doc south : the valley slides into the sea
+  const bw=smooth((-z-508)/16); if(bw>0) h=lerp(h,17+(fbm2(x*.02+7,z*.02)-.5)*8,bw);   // Blackwood's floor
+  { const r=1-smooth((Math.abs(z-RIDGE_Z)-2)/7); if(r>0) h+=r*9*smooth((Math.abs(x-BARRIER.x-3)-10)/8); }   // the bank, open at the barrier
+  if(z<-500) h+=60*smooth((-x-296)/16)+45*smooth((x-266)/14)+45*smooth((-z-790)/14);   // Blackwood's rims
+  const d=chainD(x,z); if(d<48) h+=CHAIN_H*(1-smooth((d-8)/40))*(.8+fbm2(x*.025+3,z*.025)*.4);
+  const dp=Math.hypot(x-PEAK.x,z-PEAK.z); if(dp<115) h+=PEAK.h*(1-smooth((dp-20)/95));
+  return h; }
 const ROADS=[];
 function addRoad(ctrl,w,kind,name){ const curve=new THREE.CatmullRomCurve3(ctrl.map(([x,z])=>V3(x,0,z)),false,'catmullrom',.5); const len=curve.getLength(); const n=Math.max(8,Math.round(len/1.5));
   const pts=curve.getSpacedPoints(n).map(p=>({x:p.x,z:p.z,h:0}));
@@ -25,11 +40,15 @@ function addRoad(ctrl,w,kind,name){ const curve=new THREE.CatmullRomCurve3(ctrl.
   for(let pass=0;pass<4;pass++){ const hs=pts.map(p=>p.h); for(let i=0;i<pts.length;i++){ let s=0,c=0; for(let k=-6;k<=6;k++){ const j=clamp(i+k,0,pts.length-1); s+=hs[j]; c++; } pts[i].h=s/c; } }
   const r={pts,w,kind,name}; ROADS.push(r); return r; }
 const MAIN=addRoad([[4,124],[-3,108],[8,88],[-4,70],[6,50],[-2,30],[10,10],[0,-10],[-12,-32],[4,-56],[-6,-80],[2,-102],[0,-122],[0,-141]],7,'main','the King\'s Road');
-const WOODPATH=addRoad([[-4,40],[-30,44],[-60,36],[-95,28],[-125,22],[-150,18]],4.5,'dirt','Blackwood path');
+const CAVEPATH=addRoad(CAVEPATH_PTS,4.5,'dirt','the cave path');   // the old Blackwood path, on to your cave (the safe path, 7.3)
 const MOORROAD=addRoad([[2,-30],[30,-34],[62,-46],[95,-58],[128,-66],[150,-72],[165,-58],[160,-30],[140,-14],[112,-20],[88,-38],[62,-46]],5,'dirt','the Moor road');
 const HOLLOWPATH=addRoad([[-95,28],[-104,0],[-100,-30],[-112,-62],[-118,-95],[-124,-125],[-130,-150],[-134,-164]],4,'dirt','the Hollow path');
 const DEEPROAD=addRoad([[165,-58],[174,-84],[170,-110],[163,-128],[160,-138]],5,'dirt','the Deep road');
 const SHOREPATH=addRoad([[-60,118],[-30,114],[-3,110],[30,116],[56,124]],4,'dirt','the shore');
+// step 4 : the old road to the barrier, the trails past it, and the black brook (a groove with no ribbon)
+const EXITROAD=addRoad(EXITROAD_PTS,4.5,'dirt','the old road');
+const BWTRAIL=addRoad(BWTRAIL_PTS,3,'dirt','the Blackwood trail'), HUTSPUR=addRoad(HUTSPUR_PTS,2.6,'dirt','the hut path');
+const BROOK=addRoad(BROOK_PTS,3,'brook','the black brook'); for(const p of BROOK.pts) p.h-=1.2;
 // road samples bucketed for quick distance queries
 const RB={}; const rbk=(x,z)=>Math.floor(x/10)+','+Math.floor(z/10);
 for(const r of ROADS) r.pts.forEach((p,i)=>{ const k=rbk(p.x,p.z); (RB[k]=RB[k]||[]).push({p,r,i}); });
@@ -37,22 +56,50 @@ function roadNear(x,z){ let best=null, bd=1e9; const cx=Math.floor(x/10), cz=Mat
   for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){ const b=RB[(cx+i)+','+(cz+j)]; if(!b) continue; for(const s of b){ const d=(s.p.x-x)**2+(s.p.z-z)**2; if(d<bd){ bd=d; best=s; } } }
   return best?{d:Math.sqrt(bd),p:best.p,r:best.r,i:best.i}:{d:99,p:null,r:null}; }
 // pads : flat ground under every building
-const PADS=[];
-function addPad(x,z,w,d,ry,margin=1.6,blend=5,h=null){ const pad={x,z,w,d,ry,margin,blend,h:h??((rawH(x,z)*2+rawH(x+w/2,z+d/2)+rawH(x-w/2,z-d/2)+rawH(x+w/2,z-d/2)+rawH(x-w/2,z+d/2))/6)}; PADS.push(pad); return pad; }
+// pads are also bucketed (32 m cells, in the order they were added : the last pad still wins) so the big valley stays quick to build
+const PADS=[], PADB=new Map(), PADB_C=32;
+function addPad(x,z,w,d,ry,margin=1.6,blend=5,h=null){ const pad={x,z,w,d,ry,margin,blend,h:h??((rawH(x,z)*2+rawH(x+w/2,z+d/2)+rawH(x-w/2,z-d/2)+rawH(x+w/2,z-d/2)+rawH(x-w/2,z+d/2))/6)}; PADS.push(pad);
+  const r=Math.hypot(w,d)/2+margin+Math.max(blend,3);
+  for(let i=Math.floor((x-r)/PADB_C);i<=Math.floor((x+r)/PADB_C);i++) for(let j=Math.floor((z-r)/PADB_C);j<=Math.floor((z+r)/PADB_C);j++){ const k=i*4096+j; let b=PADB.get(k); if(!b) PADB.set(k,b=[]); b.push(pad); }
+  return pad; }
+const _noPads=[];
+function padsAt(x,z){ return PADB.get(Math.floor(x/PADB_C)*4096+Math.floor(z/PADB_C))||_noPads; }
+// is (x,z) inside pad p grown by m metres (the pad's own rotation counts)
+function inPad(p,x,z,m=0){ const dx=x-p.x, dz=z-p.z, c=Math.cos(-p.ry), s=Math.sin(-p.ry); return Math.abs(dx*c-dz*s)<p.w/2+m&&Math.abs(dx*s+dz*c)<p.d/2+m; }
+// the height of road r at its sample nearest to (x,z) : pads that sit on a road take it, so there is no step at their edge
+function roadH(r,x,z){ let b=null, bd=1e9; for(const p of r.pts){ const d=(p.x-x)**2+(p.z-z)**2; if(d<bd){ bd=d; b=p; } } return b.h; }
 function padHit(x,z,w,d,margin){ const r=Math.hypot(w,d)/2+margin; for(const p of PADS){ if(Math.hypot(p.x-x,p.z-z)<r+Math.hypot(p.w,p.d)/2) return true; } return false; }
 function roadClear(x,z,w,d,extra=1.2){ const r=Math.hypot(w,d)/2; const n=roadNear(x,z); if(!n.r) return true; return n.d>r+n.r.w/2+extra; }
 // ---------- the town plan
 const HOUSES=[], SHACKS=[], STALLS=[];
 const PLAZA={x:0,z:38,r:13};
-const RAGHUT={x:17,z:97,w:7,d:5.6,ry:0};
+// step 4 : every pad the new places need, reserved here (after the castle pad, before the houses and shacks, before the height grid).
+// The places themselves are built later (04d..04g) : a pad added after the height grid changes nothing
+function reservePads(){
+  // your cave : the apron outside the mouth, the floor of your corner and the first room, then the mine tunnel going down
+  CAVE.y=rawH(CAVE.x+6,CAVE.z);
+  { const a=caveAt(0,-6); addPad(a.x,a.z,18,12,CAVE.ry,1,6,CAVE.y); }
+  { const a=caveAt(0,CAVE.room/2); addPad(a.x,a.z,CAVE.width,CAVE.room+1,CAVE.ry,.3,1.6,CAVE.y); }
+  { const a=caveAt(0,(CAVE.room+CAVE.depth)/2); addPad(a.x,a.z,4.2,CAVE.depth-CAVE.room,CAVE.ry,.3,2.5,CAVE.y-1.5); }
+  addPad(UNDERFALL.x,UNDERFALL.z,16,14,0,1,5);                       // the Underfall's pool ledge
+  // the Low and the High Street
+  for(const P of [LOWMKT,HOARD,FORGE,PAWN,VAULTS,LANDOFFICE]) addPad(P.x,P.z,P.w,P.d,P.ry,1.2,4);
+  addPad(SEWER.x,SEWER.z,3,3,0,.6,2);
+  // the exit : the barrier sits on the old road
+  addPad(BARRIER.x,BARRIER.z,16,12,BARRIER.ry,1,5,roadH(EXITROAD,BARRIER.x,BARRIER.z));
+  // the Glimmerhollow ring
+  addPad(HOLLOWSTEP.x,HOLLOWSTEP.z,24,24,0,1,6); addPad(SPOREWICK.x,SPOREWICK.z,20,20,0,1,6);
+  // Blackwood : Old Moss's glade, the goblin camp, the Woodcutter's Hut (yard, then the hut), Thornhollow (clearing, then the cottage)
+  addPad(GLADE.x,GLADE.z,22,22,0,1,8,roadH(BWTRAIL,GLADE.x,GLADE.z));
+  addPad(GCAMP.x,GCAMP.z,26,22,0,1,6);
+  { const h=roadH(HUTSPUR,WOODHUT.x,WOODHUT.z); addPad(WOODHUT.x,WOODHUT.z+2,16,14,0,1,5,h); addPad(WOODHUT.x,WOODHUT.z,WOODHUT.w,WOODHUT.d,WOODHUT.ry,.8,3,h); }
+  { const P=THORNHOLLOW; addPad(P.x,P.z,22,20,0,1,6); addPad(P.x,P.z,P.w,P.d,P.ry,.8,3,PADS[PADS.length-1].h); } }
 { // castle plateau + gate
   addPad(CASTLE.x,CASTLE.z,CASTLE.w+20,CASTLE.d+20,0,2,16,43.5);
-  addPad(RAGHUT.x,RAGHUT.z,RAGHUT.w,RAGHUT.d,RAGHUT.ry,2.4,5);
-  addPad(RAGHUT.x+2,RAGHUT.z+8,15,10,0,1,4); // the yard in front of your hut stays clear
+  reservePads();
   addPad(PLAZA.x,PLAZA.z,26,22,0,1,7);
-  addPad(-150,18,22,22,0,1,8); // Old Moss's glade
   addPad(128,-94,22,22,0,1,9); // the ruined tower on the moor
-  addPad(GCAMP.x,GCAMP.z,26,22,0,1,6); addPad(HEART.x,HEART.z,18,18,0,1,6); addPad(IRONROOT.x,IRONROOT.z+12,36,24,0,2,8); // goblin camp, the crystal heart, the dwarf court
+  addPad(HEART.x,HEART.z,18,18,0,1,6); addPad(IRONROOT.x,IRONROOT.z+12,36,24,0,2,8); // the crystal heart, the dwarf court
   // the chapel + market stalls come first so houses make room
   HOUSES.push({...addPad(-36,-46,12,18,.25,2,6),chapel:true,wealth:3,fl:1,roof:'slate'});
   for(const [x,z,ry] of [[-9,30,.3],[9,32,-.4],[-10,45,2.8],[8,46,3.4],[-1,49,3.14]]) STALLS.push({x,z,ry});
@@ -91,7 +138,7 @@ const GW=Math.round((WX1-WX0)/CELL)+1, GD=Math.round((WZ1-WZ0)/CELL)+1;
 const HG=new Float32Array(GW*GD), ROADW=new Float32Array(GW*GD);
 function finalH(x,z){ let h=rawH(x,z); let rw=0;
   const n=roadNear(x,z); if(n.r){ const half=n.r.w/2; const k=1-smooth((n.d-half)/7); if(k>0){ h=lerp(h,n.p.h,k); } rw=1-smooth((n.d-half+.4)/1.6); }
-  for(const p of PADS){ const dx=x-p.x, dz=z-p.z; const c=Math.cos(-p.ry), s=Math.sin(-p.ry); const lx=dx*c-dz*s, lz=dx*s+dz*c;
+  for(const p of padsAt(x,z)){ const dx=x-p.x, dz=z-p.z; const c=Math.cos(-p.ry), s=Math.sin(-p.ry); const lx=dx*c-dz*s, lz=dx*s+dz*c;
     const ex=Math.max(0,Math.abs(lx)-p.w/2-p.margin), ez=Math.max(0,Math.abs(lz)-p.d/2-p.margin); const e=Math.hypot(ex,ez); if(e>=p.blend) continue; h=lerp(h,p.h,1-smooth(e/p.blend)); }
   return [h,rw]; }
 for(let j=0;j<GD;j++) for(let i=0;i<GW;i++){ const [h,rw]=finalH(WX0+i*CELL,WZ0+j*CELL); HG[j*GW+i]=h; ROADW[j*GW+i]=rw; }
@@ -101,28 +148,42 @@ function hAt(x,z){ const fx=clamp((x-WX0)/CELL,0,GW-1.001), fz=clamp((z-WZ0)/CEL
   return u+v<1? a+(b-a)*u+(c-a)*v : d+(c-d)*(1-u)+(b-d)*(1-v); }
 function slopeAt(x,z){ const e=1.5; return Math.hypot(hAt(x+e,z)-hAt(x-e,z),hAt(x,z+e)-hAt(x,z-e))/(2*e); }
 const padH=p=>p.h;
-// ---------- terrain mesh
+// ---------- terrain mesh : one colour per grid vertex, then square chunks (192 m) so the camera only draws what it faces
+const TERRAIN_CH=96;
 const terrain=(()=>{
-  const geo=new THREE.PlaneGeometry(WX1-WX0,WZ1-WZ0,GW-1,GD-1); geo.rotateX(-Math.PI/2); geo.translate((WX0+WX1)/2,0,(WZ0+WZ1)/2);
-  const pos=geo.attributes.position, col=new Float32Array(pos.count*3); const c=new THREE.Color();
-  const G1=new THREE.Color(0x2a3a1a), G2=new THREE.Color(0x3c5022), G3=new THREE.Color(0x1c2a18), WOOD=new THREE.Color(0x1a2620), MOOR1=new THREE.Color(0x3a2e3e), MOOR2=new THREE.Color(0x4a4232),
-        ROCK=new THREE.Color(0x4a4652), HOL1=new THREE.Color(0x2c1642), HOL2=new THREE.Color(0x14324a), HOL3=new THREE.Color(0x4a1c4a), ASH=new THREE.Color(0x2a2224), SAND=new THREE.Color(0x8a7a58), WET=new THREE.Color(0x4a4232), DIRT=new THREE.Color(0x3a2e20), MUD=new THREE.Color(0x2e2418), HMUD=new THREE.Color(0x2a1830);
-  for(let k=0;k<pos.count;k++){ const x=pos.getX(k), z=pos.getZ(k); const i=Math.round((x-WX0)/CELL), j=Math.round((z-WZ0)/CELL); const h=HG[j*GW+i]; pos.setY(k,h);
+  const N=GW*GD, col=new Float32Array(N*3), nor=new Float32Array(N*3); const c=new THREE.Color();
+  const G1=new THREE.Color(0x2a3a1a), G2=new THREE.Color(0x3c5022), G3=new THREE.Color(0x1c2a18), MOOR1=new THREE.Color(0x3a2e3e), MOOR2=new THREE.Color(0x4a4232),
+        ROCK=new THREE.Color(0x4a4652), HOL1=new THREE.Color(0x2c1642), HOL2=new THREE.Color(0x14324a), HOL3=new THREE.Color(0x4a1c4a), ASH=new THREE.Color(0x2a2224), SAND=new THREE.Color(0x8a7a58), WET=new THREE.Color(0x4a4232), DIRT=new THREE.Color(0x3a2e20), MUD=new THREE.Color(0x2e2418), HMUD=new THREE.Color(0x2a1830),
+        GLM1=new THREE.Color(0x261c38), GLM2=new THREE.Color(0x1a2c3a), GLM3=new THREE.Color(0x34203e), BW1=new THREE.Color(0x1a2620), BW2=new THREE.Color(0x221a2c), BROOKC=new THREE.Color(0x0e0c14);
+  for(let j=0;j<GD;j++) for(let i=0;i<GW;i++){ const k=j*GW+i, x=WX0+i*CELL, z=WZ0+j*CELL, h=HG[k];
+    // normal from the height grid (central differences), the same on both sides of a chunk seam
+    const hl=HG[j*GW+Math.max(0,i-1)], hr=HG[j*GW+Math.min(GW-1,i+1)], hd=HG[Math.max(0,j-1)*GW+i], hu=HG[Math.min(GD-1,j+1)*GW+i];
+    { const nx=(hl-hr)/(2*CELL), nz=(hd-hu)/(2*CELL), l=Math.hypot(nx,1,nz); nor[k*3]=nx/l; nor[k*3+1]=1/l; nor[k*3+2]=nz/l; }
     const n=fbm2(x*.05,z*.05), n2=fbm2(x*.18+9,z*.18);
     c.copy(G1).lerp(G2,smooth(n*1.4-.2)).lerp(G3,smooth(n2*1.2-.4)*.6);
-    if(x<-80) c.lerp(WOOD,smooth((-x-80)/30)*.8);
-    if(x>85) c.lerp(n2>.5?MOOR1:MOOR2,smooth((x-85)/30)*.75);
-    if(z>60&&z<118) c.lerp(n>.45?MUD:DIRT,smooth((z-60)/16)*.55*(1-smooth((z-112)/8)));
+    if(x>85&&z>-300) c.lerp(n2>.5?MOOR1:MOOR2,smooth((x-85)/30)*.75*smooth((z+300)/40));
+    { const g=glimK(x,z); if(g>0) c.lerp(n2>.58?GLM2:n>.55?GLM3:GLM1,g*.85); }
+    if(z<-500){ const b=smooth((-z-510)/12); if(b>0) c.lerp(n2>.55?BW2:BW1,b*.85); }
+    if(z>60&&z<118&&x>-90) c.lerp(n>.45?MUD:DIRT,smooth((z-60)/16)*.55*(1-smooth((z-112)/8)));
     { const hk=hollowK(x,z); if(hk>0) c.lerp(n2>.58?HOL2:n>.5?HOL3:HOL1,smooth(hk*1.4)*.92); const ik=1-smooth((Math.hypot(x-IRONROOT.x,z-IRONROOT.z)-24)/22); if(ik>0) c.lerp(ASH,ik*.7); }
-    const sl=slopeAt(x,z); if(sl>.55) c.lerp(ROCK,smooth((sl-.55)/.4));
-    if(h<3.2&&z>96) c.lerp(SAND,smooth((3.2-h)/1.6)); if(h<.6&&z>96) c.lerp(WET,smooth((.6-h)/1));
-    const hm=hollowK(x,z)>.2?HMUD:DIRT; const rw=ROADW[j*GW+i]; if(rw>0) c.lerp(hm,rw*.85);
-    for(const p of PADS){ if(Math.abs(x-p.x)<p.w/2+p.margin+2&&Math.abs(z-p.z)<p.d/2+p.margin+2){ c.lerp(hm,.35); break; } }
+    const sl=Math.hypot(hr-hl,hu-hd)/(2*CELL); if(sl>.55) c.lerp(ROCK,smooth((sl-.55)/.4));
+    const shore=z>coastZ(x)-18||x>205; if(h<3.2&&shore) c.lerp(SAND,smooth((3.2-h)/1.6)); if(h<.6&&shore) c.lerp(WET,smooth((.6-h)/1));
+    const hm=hollowK(x,z)>.2?HMUD:DIRT; const rw=ROADW[k]; if(rw>0){ const nr=roadNear(x,z); c.lerp(nr.r&&nr.r.kind==='brook'?BROOKC:hm,rw*.85); }
+    for(const p of padsAt(x,z)){ if(inPad(p,x,z,p.margin+2)){ c.lerp(hm,.35); break; } }
     c.multiplyScalar(.9+(n2-.5)*.25); col[k*3]=c.r; col[k*3+1]=c.g; col[k*3+2]=c.b; }
-  geo.setAttribute('color',new THREE.BufferAttribute(col,3)); geo.computeVertexNormals();
-  const det=groundDetailTex(); det.map.colorSpace=THREE.NoColorSpace; const t=trep(det,140,140);
-  const m=new THREE.Mesh(geo,SM({vertexColors:true,map:t.map,normalMap:t.normal,normalScale:new THREE.Vector2(.6,.6),roughness:.97}));
-  m.receiveShadow=true; scene.add(m); return m; })();
+  const det=groundDetailTex(); det.map.colorSpace=THREE.NoColorSpace; const t=trep(det,1,1);
+  const mat=SM({vertexColors:true,map:t.map,normalMap:t.normal,normalScale:new THREE.Vector2(.6,.6),roughness:.97});
+  const UX=1/3.14, UZ=1/3.2, group=new THREE.Group(); group.name='terrain';
+  for(let j0=0;j0<GD-1;j0+=TERRAIN_CH) for(let i0=0;i0<GW-1;i0+=TERRAIN_CH){ const i1=Math.min(GW-1,i0+TERRAIN_CH), j1=Math.min(GD-1,j0+TERRAIN_CH), cw=i1-i0+1, cd=j1-j0+1;
+    const P=new Float32Array(cw*cd*3), C=new Float32Array(cw*cd*3), NN=new Float32Array(cw*cd*3), U=new Float32Array(cw*cd*2), idx=[];
+    for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){ const k=j*GW+i, q=(j-j0)*cw+(i-i0), x=WX0+i*CELL, z=WZ0+j*CELL;
+      P[q*3]=x; P[q*3+1]=HG[k]; P[q*3+2]=z; for(let e=0;e<3;e++){ C[q*3+e]=col[k*3+e]; NN[q*3+e]=nor[k*3+e]; } U[q*2]=x*UX; U[q*2+1]=-z*UZ; }
+    // the same triangle split as hAt (and as the old PlaneGeometry)
+    for(let j=0;j<cd-1;j++) for(let i=0;i<cw-1;i++){ const a=j*cw+i, b=(j+1)*cw+i, cc=(j+1)*cw+i+1, d=j*cw+i+1; idx.push(a,b,d,b,cc,d); }
+    const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(P,3)); geo.setAttribute('normal',new THREE.BufferAttribute(NN,3)); geo.setAttribute('color',new THREE.BufferAttribute(C,3)); geo.setAttribute('uv',new THREE.BufferAttribute(U,2));
+    geo.setIndex(cw*cd>65535?new THREE.Uint32BufferAttribute(idx,1):new THREE.Uint16BufferAttribute(idx,1)); geo.computeBoundingSphere();
+    const m=new THREE.Mesh(geo,mat); m.receiveShadow=true; m.matrixAutoUpdate=false; group.add(m); farCull(m); }
+  scene.add(group); return group; })();
 // ---------- road ribbons
 function roadMesh(r){ const pts=r.pts, n=pts.length; const pos=[], uv=[], idx=[]; let along=0;
   for(let i=0;i<n;i++){ const p=pts[i], q=pts[Math.min(i+1,n-1)], o=pts[Math.max(i-1,0)]; const tx=q.x-o.x, tz=q.z-o.z, tl=Math.hypot(tx,tz)||1; const nx=-tz/tl, nz=tx/tl;
@@ -136,7 +197,7 @@ function roadMesh(r){ const pts=r.pts, n=pts.length; const pos=[], uv=[], idx=[]
     const split=pts.findIndex(p=>p.z<70); const g1=geo.clone(), g2=geo.clone(); g1.setIndex(idx.slice(0,split*24)); g2.setIndex(idx.slice(split*24));
     for(const [g,m] of [[g1,cm],[g2,mat]]){ const me=new THREE.Mesh(g,m); me.receiveShadow=true; scene.add(me); } return; }
   const me=new THREE.Mesh(geo,mat); me.receiveShadow=true; scene.add(me); }
-ROADS.forEach(roadMesh);
+ROADS.forEach(r=>{ if(r.kind!=='brook') roadMesh(r); });   // the brook has no ribbon : its water is 04g's
 // ---------- sky : gradient + nebula clouds + stars + moon, two moods (ember dusk / violet night)
 const SKY_P={
   night:{top:0x080414,mid:0x2a1254,hor:0x7a3aa8,cd:0x140a2a,cl:0xa070e0,fog:0x3a2268,hemi:0x9a7af0,gnd:0x3a3058,moon:0xc0b0ff,moonI:3.4,hemiI:3.3,stars:1,tint:0x7a5ae0,aur:1},
@@ -193,6 +254,16 @@ const water=new THREE.Mesh(new THREE.PlaneGeometry(4000,4000,1,1).rotateX(-Math.
       float dist=length(cameraPosition-vW); float f=1.-exp(-fogD*fogD*dist*dist); c=mix(c,fogC,clamp(f,0.,1.));
       gl_FragColor=vec4(c,1.); }`}));
 water.position.y=0; water.renderOrder=-5; scene.add(water);
+// ---------- far mountains : the Peak (doc north) and the chain round the valley, past the edge of the grid. Flat silhouettes that the fog
+// does not swallow (they are landmarks you see from town) ; each frame they take a dark shade of the fog colour
+const FARMTN=(()=>{ const geos=[], top=new THREE.Color(1,1,1), base=new THREE.Color(.62,.6,.7);
+  const cone=(x,z,r,h,seg=9)=>{ const g=new THREE.ConeGeometry(r,h,seg,6,true); jitter(g,r*.12); g.translate(x,h/2-30,z); const p=g.attributes.position, cl=new Float32Array(p.count*3), cc=new THREE.Color();
+    for(let i=0;i<p.count;i++){ cc.copy(base).lerp(top,clamp((p.getY(i)+30)/h,0,1)); cl[i*3]=cc.r; cl[i*3+1]=cc.g; cl[i*3+2]=cc.b; } g.setAttribute('color',new THREE.BufferAttribute(cl,3)); g.deleteAttribute('uv'); g.deleteAttribute('normal'); geos.push(g.index?g.toNonIndexed():g); };
+  cone(PEAK.x-140,PEAK.z,220,470,11); cone(PEAK.x-60,PEAK.z+150,150,260); cone(PEAK.x-80,PEAK.z-170,160,300);
+  for(let z=-760;z<=300;z+=105){ if(Math.abs(z-PEAK.z)<190) continue; cone(-790+Math.sin(z)*30,z,150,170+((z*7919)%90+90)%90); }
+  for(const [x,z,r,h] of [[-560,-560,150,210],[-420,-680,140,170],[-300,-930,150,130],[-100,-960,170,110],[120,-950,160,120],[330,-900,150,130],[470,-720,140,90]]) cone(x,z,r,h);
+  const mat=new THREE.MeshBasicMaterial({vertexColors:true,fog:false}); const m=new THREE.Mesh(mergeGeometries(geos),mat); m.frustumCulled=false; m.renderOrder=-8;
+  m.onBeforeRender=()=>{ mat.color.copy(scene.fog.color).multiplyScalar(.6); }; scene.add(m); return m; })();
 // ---------- grass : instanced crossed blades with wind
 const GRASS_U={value:0};
 (()=>{ const tex=canvasTex(64,64,(g,W,H)=>{ g.clearRect(0,0,W,H); for(let i=0;i<20;i++){ const x=4+Math.random()*(W-8), h=H*(.45+Math.random()*.55), b=x+(Math.random()-.5)*14; const gr=g.createLinearGradient(0,H,0,H-h); gr.addColorStop(0,'#1a2610'); gr.addColorStop(1,pick(['#5a7a30','#4a6a28','#6a8a3a','#3a5a26'])); g.fillStyle=gr; g.beginPath(); g.moveTo(x-1.6,H); g.quadraticCurveTo(x,H-h*.5,b,H-h); g.lineTo(x+1.6,H); g.fill(); } });
@@ -201,6 +272,6 @@ const GRASS_U={value:0};
   mat.onBeforeCompile=s=>{ s.uniforms.uT=GRASS_U; s.vertexShader='uniform float uT;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n float ph=instanceMatrix[3].x*.31+instanceMatrix[3].z*.27; transformed.x+=sin(uT*1.9+ph)*.12*position.y; transformed.z+=cos(uT*1.4+ph)*.06*position.y;'); };
   const N=11000, im=new THREE.InstancedMesh(geo,mat,N); const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(), c=new THREE.Color(); let k=0;
   for(let t=0;t<N*4&&k<N;t++){ const x=RS(-175,175), z=RS(-200,112); const h=hAt(x,z); if(h<2.5) continue; const rn=roadNear(x,z); if(rn.r&&rn.d<rn.r.w/2+1) continue; if(slopeAt(x,z)>.6) continue;
-    if(PADS.some(p=>Math.abs(x-p.x)<p.w/2+p.margin&&Math.abs(z-p.z)<p.d/2+p.margin)) continue; if(z>64&&z<112&&Math.abs(x)<75&&rnd()<.65) continue; if(hollowK(x,z)>.25) continue;
+    if(padsAt(x,z).some(p=>inPad(p,x,z,p.margin))) continue; if(z>64&&z<112&&Math.abs(x)<75&&rnd()<.65) continue; if(hollowK(x,z)>.25||glimK(x,z)>.3) continue;
     e.set(0,rnd()*6,0); q.setFromEuler(e); const s=RS(.7,1.5); m4.compose(V3(x,h-.05,z),q,V3(s,s*RS(.7,1.3),s)); im.setMatrixAt(k,m4); c.setHSL(RS(.2,.3),RS(.25,.45),RS(.32,.5)); if(x>85) c.setHSL(RS(.08,.14),.25,.38); im.setColorAt(k,c); k++; }
   im.count=k; im.receiveShadow=true; im.castShadow=false; scene.add(im); })();

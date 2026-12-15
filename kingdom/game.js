@@ -141,10 +141,11 @@ function sign(text,w,h,{bg='#3a2616',fg='#e8d8b0',font='Cinzel,Georgia,serif',st
 
 // ---------- input
 const keys={};
+let BOOTED=false;   // true once every file is loaded (99_start.js). Before that a key is only remembered : the game is not there yet to answer it
 addEventListener('keydown',e=>{
   if(e.target&&e.target.tagName==='INPUT') return;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Tab'].includes(e.code)) e.preventDefault();
-  keys[e.code]=true; if(e.repeat) return; if(typeof onKey==='function') onKey(e.code,e);
+  keys[e.code]=true; if(e.repeat) return; if(BOOTED&&typeof onKey==='function') onKey(e.code,e);
 });
 addEventListener('keyup',e=>{ keys[e.code]=false; });
 addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
@@ -185,6 +186,12 @@ const SFX={
   fanfare(){ [392,392,523,659,784,659,784,1047].forEach((f,i)=>beep(f,.3,'triangle',.06,i*.16)); [196,262,330].forEach((f,i)=>beep(f,1.6,'sine',.05,.9+i*.02)); },
 };
 
+// ----- 00a_data.js
+// ===================== 00a DATA : the numbers live in JSON files (design document 18.3), so the balance changes without touching the code
+async function loadData(name){ const r=await fetch('data/'+name+'.json',{cache:'no-store'}); if(!r.ok) throw new Error('SDF Kingdom : data/'+name+'.json is missing ('+r.status+')'); return r.json(); }
+const DATA={combat:await loadData('combat'),balance:await loadData('balance')};
+let STATS_READY=false;   // true once 11_stats.js has run : the life bar uses the real maximum from then on
+
 // ----- 01_data.js
 // ===================== 01 DATA : fabrics, rarities, palettes, the town
 const TOWN='Dunmere';
@@ -206,9 +213,10 @@ const FABRICS={
   corduroy:{n:'Corduroy',    c:0x7a5430, r:1},
   nylon:   {n:'Nylon',       c:0x2c2d33, r:2},
   flannel: {n:'Flannel',     c:0x7a2a24, r:1},
-  fur:     {n:'Gloomfur',    c:0x3a2c4c, r:3, say:'Dark, warm, never worn. Sew it at your bench.'},
+  fur:     {n:'Gloomfur',    c:0x3a2c4c, r:3, say:'Dark, warm, never worn. Sew it at your machine.'},
   hide:    {n:'Imp hide',    c:0x6a2420, r:2, say:'Red, tough, still warm. Two make a balaclava.'},
   spore:   {n:'Glowcap felt', c:0x6a3a9a, r:3, say:'Soft, purple, it glows a little. The dwarves want three.'},
+  pelt:    {n:'Pack Mother pelt', c:0x1e1828, r:2, say:'Almost black, with grey streaks. Three make a cloak.'},
   silk:    {n:'Wraith silk', c:0x4ec8f0, r:5, say:'Cold as moonlight. It glows in the dark.'},
 };
 const fabHex=k=>'#'+FABRICS[k].c.toString(16).padStart(6,'0');
@@ -218,7 +226,7 @@ const HAIRS=[0x2a1d14,0x4a3020,0x7a5a34,0x161412,0x6a3a1e,0x8a8680,0x9a7a48,0x1e
 const TUNICS=[0x6a5a44,0x5a4a32,0x7a3a2a,0x4a5a3a,0x8a7a5a,0x3a4a5a,0x6a4a5a,0x9a8a6a,0x5a3a24];
 const LEGS=[0x4a3a2a,0x3a3a34,0x5a4a3a,0x2e2a26,0x6a5a44];
 const RICH=[0x5a1a2a,0x1a2a5a,0x2a4a2a,0x4a1a5a,0x6a4a10];
-const NAMES=['Aldric','Bram','Cedric','Dunstan','Edda','Fenna','Gisla','Hamon','Isolde','Jory','Kester','Lys','Maud','Nell','Osric','Perrin','Quill','Rowan','Sabine','Tamsin','Ulric','Wynn','Brannoc','Hild','Mirela','Tobin','Elric','Yseult'];
+const NAMES=['Aldric','Cedric','Dunstan','Edda','Fenna','Gisla','Hamon','Isolde','Jory','Lys','Maud','Nell','Osric','Perrin','Rowan','Sabine','Tamsin','Ulric','Wynn','Brannoc','Hild','Mirela','Elric','Yseult'];
 // SDF pieces : {kind:'piece',pat,fab:[..],r,no,name}
 let PIECE_NO=0;
 function newPiece(pat,fab,r,name){ PIECE_NO++; return {kind:'piece',pat,fab,r,no:PIECE_NO,name}; }
@@ -227,6 +235,7 @@ const RECIPES=[
   {id:'hoodie', n:'Gloomfur Hoodie',      d:'For you. People follow what they want to wear.',           need:{fur:1,cotton:1}, pat:'hoodie', fab:['fur','cotton','cotton'], r:3},
   {id:'bala',   n:'Imp-hide Balaclava',   d:'Cut from what bit you. Wear it : a third less damage.',       need:{hide:2}, pat:'balaclava', fab:['hide','hide'], r:2},
   {id:'ghood',  n:'Glowcap Hood',         d:'Sacred. For Thane Gorrim of Ironroot Hold. Dwarves who wear SDF forge for SDF.', need:{spore:3}, pat:'hood', fab:['spore'], r:3, forCreature:true},
+  {id:'bandage',n:'Bandages ×3',          d:'Linen torn into strips (design document 10.6). H : 80 Life in 2 seconds. You carry 5 at most.', need:{cotton:1}, r:0, consumable:true},
   {id:'tuque',  n:'Wraith-silk Tuque',    d:'Mythic. It glows. Hits harder, scares nobody away.',       need:{silk:1}, pat:'tuque', fab:['silk'], r:5},
 ];
 
@@ -661,27 +670,117 @@ function mantleTex(){ return ctex('mantle',256,256,(g,W,H)=>{ drawFabric(g,0,0,W
   drawSDF(g,W/2,H*.48,96,'#efe9df',1.5); g.fillStyle='#efe9df'; g.font='700 12px "Courier New",monospace'; g.textAlign='center'; g.fillText('SACRED · N°'+String(PIECE_NO||1).padStart(3,'0'),W/2,H*.68);
   g.globalCompositeOperation='destination-out'; g.beginPath(); g.moveTo(0,H); let x=0; while(x<=W){ g.lineTo(x,H-4-Math.random()*20); x+=5+Math.random()*8; g.lineTo(x,H-Math.random()*5); x+=3; } g.lineTo(W,H); g.closePath(); g.fill(); g.globalCompositeOperation='source-over'; }); }
 
+// ----- 01e_map.js
+// ===================== 01e MAP : step 4 ("La vallée de départ"). The ONE place for the valley's frame, bounds, anchors, road lines,
+// the S.st defaults, the new fabric and recipe ids, and the small shared registries. Only plain data and pure helpers here :
+// this file runs before 02_terrain.js, so it must not call hAt, rawH, addPad or anything built later.
+//
+// ---------- frame (design document 5.1 [DÉCIDÉ] : "le haut du schéma est l'est")
+// world -z = doc EAST (the castle)   world +z = doc WEST (the sea)   world -x = doc NORTH (the Peak)   world +x = doc SOUTH
+const FRAME={north:{x:-1,z:0},south:{x:1,z:0},east:{x:0,z:-1},west:{x:0,z:1}};
+// a world direction (dx,dz) as a doc compass word : 'north', 'south-east'...
+function docDir(dx,dz){ const n=-dx, e=-dz, a=Math.atan2(e,n); const W=['north','north-east','east','south-east','south','south-west','west','north-west'];
+  return W[((Math.round(a/(Math.PI/4))%8)+8)%8]; }
+// ---------- world bounds (metres). The terrain grid, the hero clamp, the creature net and the minimap all follow these
+const WX0=-620, WX1=300, WZ0=-820, WZ1=215, CELL=2;
+// ---------- the northern chain and the Peak (doc north = world -x). The ridge line is a heightfield ridge about 110 m high ;
+// its walkable foot is about 48 m inside the line. The Peak's summit stands just past the west edge of the grid
+const PEAK={x:-640,z:-200,h:240};
+const CHAIN=[[-560,280],[-575,120],[-580,0],[-585,-130],[-640,-200],[-560,-320],[-440,-420],[-300,-500],[-318,-590]], CHAIN_H=110;   // the last point runs into Blackwood's west rim
+// ---------- your cave (6.1) : at the Peak's foot, mouth 10 x 6 facing doc south (+x), cut into the cliff.
+// Local frame : 'across' runs along the mouth, 'depth' goes into the rock (0 = the mouth, 12 = end of your corner, 30 = end of the first room, 35 = the rockfall)
+// CAVE.y is the floor height : 02_terrain.js fills it in before any pad uses it
+const CAVE={x:-540,z:-130,ry:Math.PI/2,y:0,width:14,depth:44,corner:12,room:30,rockfall:35};
+function caveAt(across,depth,y=0){ const c=Math.cos(CAVE.ry), s=Math.sin(CAVE.ry); return V3(CAVE.x+across*c-depth*s,CAVE.y+y,CAVE.z-across*s-depth*c); }
+function inCave(x,z,pad=0){ const dx=x-CAVE.x, dz=z-CAVE.z, c=Math.cos(CAVE.ry), s=Math.sin(CAVE.ry); const across=dx*c-dz*s, depth=-(dx*s+dz*c); return depth>-pad&&depth<CAVE.depth&&Math.abs(across)<CAVE.width/2+pad; }
+const UNDERFALL={x:-531,z:-86};                 // the waterfall pool at the cliff foot, a little doc west of the cave (6.7 #9)
+const CAVE_W={x:-520,z:90}, CAVE_E={x:-470,z:-330};   // the two other holes (crystal cave, giant-roots tunnel) : later steps
+// ---------- Glimmerhollow (7.3) : a ring round the town. North band (world x < -95) and east band behind the castle (world z < -222),
+// stopped by the Blackwood ridge. The deep basin (hollowK, HOLLOW / HEART in 02_terrain.js) is the poisonous part
+function glimK(x,z){ const n=smooth((-x-95)/45), e=smooth((-z-222)/30)*(1-smooth((x-215)/20)); return Math.max(n,e)*smooth((z+506)/8); }
+const HOLLOWSTEP={x:-420,z:130,r:12};           // ring of dead mushrooms, far from the paths
+const SPOREWICK={x:-250,z:-470,r:10};           // east edge of the Glimmerhollow, toward Blackwood
+// ---------- the exit (00.8 item 2) : the old road leaves the High Street doc east, passes south of the castle, ends at the doc south-east corner
+const BARRIER={x:170,z:-505,ry:Math.atan2(35,-95)};   // Hobb Garrow's barrier ; ry lines a Frame's local z up with the road
+const RIDGE_Z=-513;                             // the bank between the valley and Blackwood, open only at the barrier
+// ---------- Blackwood, past the barrier (7.1). Look and names of the demo forest, moved here
+const BLACKWOOD={x0:-300,x1:280,z0:-810,z1:-525};
+const GLADE={x:60,z:-585,r:15};                 // Old Moss
+const GCAMP={x:-180,z:-745};                    // the goblin camp, deep, across the black brook
+const WOODHUT={x:125,z:-625,w:9,d:8,ry:0};      // The Woodcutter's Hut, on the brook bank (Bram Ashfell)
+const THORNHOLLOW={x:245,z:-770,w:8,d:6,ry:-.4};// Thornhollow Cottage, a hidden corner across the brook
+const HOUND_HOMES=[[40,-640],[150,-700],[-40,-700],[220,-600],[-130,-705]];   // the last one is nearest GCAMP : the Pack Mother's den
+const IMP_HOMES=[[0,-580],[190,-660],[-90,-770]];
+// ---------- Dunmere (00.8, 5.2). Pads are reserved in 02_terrain.js before the house and shack loops
+const LOWMKT={x:16,z:102,w:16,d:13,ry:0};       // the Low market (reuses the old Rag Hut yard)
+const HOARD={x:-36,z:88,w:16,d:12,ry:.1};       // Mother Agathe's Hoard House
+const FORGE={x:31,z:80,w:10,d:8,ry:-.2};        // Dagny's Rolling Forge
+const PAWN={x:-36,z:107,w:6,d:5,ry:.2};         // Lucan's Pawn
+const VAULTS={x:-22,z:104,w:8,d:6,ry:0};        // the Dunmere Vaults entrance, by the quay
+const SEWER={x:-6,z:92};                        // the sewer grate (6.7 #22)
+const LANDOFFICE={x:-20,z:-68,w:10,d:9,ry:0};   // Master Quill's Land Office, on the High Street
+const WRECK_AT={x:26,z:94};                     // the old junk car stays in the Low (Patrick, 14 Dec.)
+// ---------- road lines (registered in 02_terrain.js with addRoad, before the road buckets)
+const CAVEPATH_PTS=[[-4,40],[-30,44],[-60,36],[-95,28],[-125,22],[-150,18],[-250,0],[-350,-30],[-440,-70],[-505,-110],[-535,-128]];   // the safe path : the old Blackwood path, then on to the cave
+const EXITROAD_PTS=[[2,-102],[30,-108],[80,-140],[88,-215],[78,-300],[105,-390],[150,-465],[BARRIER.x,BARRIER.z],[185,-560]];          // "the old road"
+const BWTRAIL_PTS=[[185,-560],[150,-575],[105,-582],[GLADE.x+12,GLADE.z]];          // from the end of the old road to Old Moss's glade
+const HUTSPUR_PTS=[[150,-575],[134,-600],[WOODHUT.x+2,WOODHUT.z+5]];               // the spur to the Woodcutter's Hut
+const BROOK_PTS=[[-300,-650],[-150,-630],[0,-660],[120,-640],[280,-670]];           // the black brook : a 1.2 m groove, kind 'brook' (no ribbon)
+// ---------- step-4 story state : ONE namespace, S.st (08_game.js copies these in)
+const S_ST_DEFAULTS={scene:false,base:'cave',machine:'none',hobb:0,gateOpen:false,thornFound:false,thornhollowFound:false,bramNote:false,binSpins:0,firstFurOk:false,agatheGift:false,patterns:{ember:false},cultOpen:false};
+function freshSt(){ return JSON.parse(JSON.stringify(S_ST_DEFAULTS)); }
+// ---------- new fabrics and the Ember Coat (one id each)
+FABRICS.oldfur={n:'Old Fur',c:0x6e5a48,r:0,say:'Stiff, smells of attic. Still warm.'};
+FABRICS.ember={n:'Ember Crystal',c:0xc2471e,r:0,mineral:true,say:'Warm in the hand. It glows like a coal.'};
+RECIPES.push({id:'ember',n:'Ember Coat',d:'For Hobb Garrow. Ember Crystals sewn into old fur.',need:{ember:3,oldfur:1},pat:'coat',fab:['oldfur'],r:0,gift:true,needPattern:'ember'});
+function recipeOpen(r){ return !r.needPattern||!!(S.st&&S.st.patterns&&S.st.patterns[r.needPattern]); }   // (runtime only : S lives in 08_game.js)
+// ---------- shared registries
+const CREATURE_UPDATE={};                       // kind -> function(c,dt,t). 09_main.js fills the demo kinds ; an unknown kind does nothing
+const MAPSTATE={dirty:true};                    // the minimap repaints its roads and solids when this is set
+function mapDirty(){ MAPSTATE.dirty=true; }
+// far culling : the valley is 5x bigger than the fog lets you see (fog density .0036 at least : 99% fog at 600 m). Big static meshes
+// registered here are hidden when their nearest point is past FAR_CULL_D from the camera (09_main.js, 4 times a second).
+// Only for meshes in world coordinates that nothing else hides or shows (terrain chunks, merged static cells, tree groves)
+const FAR_CULL=[], FAR_CULL_D=600;
+function farCull(o){ if(o.isInstancedMesh) o.computeBoundingSphere(); else if(!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); FAR_CULL.push(o); return o; }
+function farCullTick(cp){ for(const o of FAR_CULL){ const s=o.isInstancedMesh?o.boundingSphere:o.geometry.boundingSphere; o.visible=s.center.distanceTo(cp)-s.radius<FAR_CULL_D; } }
+
 // ----- 02_terrain.js
-// ===================== 02 TERRAIN : the hill of Dunmere (sea at the bottom, castle at the top), roads, sky, water, grass
-const WX0=-220, WX1=220, WZ0=-235, WZ1=215, CELL=2;
+// ===================== 02 TERRAIN : the valley of Dunmere (sea doc west, castle doc east, the Peak doc north), roads, pads, sky, water, grass
+// the bounds, the compass frame and every step-4 anchor live in 01e_map.js
 const CASTLE={x:0,z:-170,w:88,d:58,gateZ:-141};
-// the mythic north : the Glimmerhollow (a sunken mushroom valley, goblins) and Ironroot Hold (dwarves in the north-east cliffs)
-const HOLLOW={x:-128,z:-170}, GCAMP={x:-140,z:-178}, HEART={x:-108,z:-188}, IRONROOT={x:160,z:-150};
+// the Glimmerhollow basin (the deep, poisonous part, by the castle) and Ironroot Hold (dwarves in the doc south-east cliffs)
+const HOLLOW={x:-128,z:-170}, HEART={x:-108,z:-188}, IRONROOT={x:160,z:-150};
 function hollowK(x,z){ const dx=x-HOLLOW.x; let dz=z-HOLLOW.z; if(dz>0) dz*=.72; return 1-smooth((Math.hypot(dx,dz)-30)/30); }
-function cliffK(x,z){ return smooth((-156-z)/9)*(1-smooth((Math.abs(x-IRONROOT.x)-30)/20)); }
+function cliffK(x,z){ return smooth((-156-z)/9)*(1-smooth((Math.abs(x-IRONROOT.x)-30)/20))*smooth((z+300)/30); }
+// distance to the chain's ridge line (01e CHAIN)
+function chainD(x,z){ let best=1e9; for(let i=0;i<CHAIN.length-1;i++){ const ax=CHAIN[i][0], az=CHAIN[i][1], vx=CHAIN[i+1][0]-ax, vz=CHAIN[i+1][1]-az;
+    const t=clamp(((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz),0,1), d=Math.hypot(x-ax-vx*t,z-az-vz*t); if(d<best) best=d; } return best; }
+// the beach line : straight below the town, it bends seaward (doc west) along the north band
+const coastZ=x=>114+62*smooth((-x-120)/140);
 // ---------- layout : roads (polylines) and building pads, decided before the ground is shaped
 function rawH(x,z){
   const t=clamp((135-z)/280,0,1); let h=1.4+41*Math.pow(t,1.12);
-  h=lerp(h,-6,smooth((z-114)/52));                                  // the beach slides into the sea
+  h=lerp(h,-6,smooth((z-coastZ(x))/52));                            // the beach slides into the sea
   const away=smooth((Math.abs(x)-28)/70);
   h+=(fbm2(x*.011+3,z*.011-2)-.5)*18*away+(fbm2(x*.045,z*.045)-.5)*2.4;
-  h+=x>0?smooth((x-70)/90)*15*smooth((60-z)/80):-smooth((-x-75)/60)*3;   // east moor rises, west wood dips
+  h+=x>0?smooth((x-70)/90)*15*smooth((60-z)/80)*smooth((z+300)/60):-smooth((-x-75)/60)*3;   // the moor rises (doc south), the north band dips
   const hk=hollowK(x,z); if(hk>0) h-=hk*(16+(fbm2(x*.06,z*.06)-.5)*3);
   h+=cliffK(x,z)*(30+fbm2(x*.08+5,z*.08)*10);
-  const bx=Math.max(0,Math.abs(x)-182), bn=Math.max(0,-z-208); const rim=bx+bn;
-  h+=rim*1.5+rim*fbm2(x*.03,z*.03)*1.6;
-  return h;
+  return valleyH(x,z,h);
 }
+// the valley's shape (step 4) : east descent, the doc south shore, Blackwood's floor and its bank, Blackwood's rims, the chain and the Peak.
+// Every edge is steeper than 45 degrees, which moveHero refuses (00.12), so the valley closes by itself except at the barrier
+function valleyH(x,z,h){
+  h-=20*smooth((-z-235)/190);                                       // past the castle the land steps down toward Blackwood
+  h+=12*smooth((-x-110)/90)*(1-smooth((z-coastZ(x)+8)/30));         // the north band stays above the sea up to its own beach
+  h=lerp(h,-6,smooth((x-222)/40)*smooth((z+497)/10));               // doc south : the valley slides into the sea
+  const bw=smooth((-z-508)/16); if(bw>0) h=lerp(h,17+(fbm2(x*.02+7,z*.02)-.5)*8,bw);   // Blackwood's floor
+  { const r=1-smooth((Math.abs(z-RIDGE_Z)-2)/7); if(r>0) h+=r*9*smooth((Math.abs(x-BARRIER.x-3)-10)/8); }   // the bank, open at the barrier
+  if(z<-500) h+=60*smooth((-x-296)/16)+45*smooth((x-266)/14)+45*smooth((-z-790)/14);   // Blackwood's rims
+  const d=chainD(x,z); if(d<48) h+=CHAIN_H*(1-smooth((d-8)/40))*(.8+fbm2(x*.025+3,z*.025)*.4);
+  const dp=Math.hypot(x-PEAK.x,z-PEAK.z); if(dp<115) h+=PEAK.h*(1-smooth((dp-20)/95));
+  return h; }
 const ROADS=[];
 function addRoad(ctrl,w,kind,name){ const curve=new THREE.CatmullRomCurve3(ctrl.map(([x,z])=>V3(x,0,z)),false,'catmullrom',.5); const len=curve.getLength(); const n=Math.max(8,Math.round(len/1.5));
   const pts=curve.getSpacedPoints(n).map(p=>({x:p.x,z:p.z,h:0}));
@@ -689,11 +788,15 @@ function addRoad(ctrl,w,kind,name){ const curve=new THREE.CatmullRomCurve3(ctrl.
   for(let pass=0;pass<4;pass++){ const hs=pts.map(p=>p.h); for(let i=0;i<pts.length;i++){ let s=0,c=0; for(let k=-6;k<=6;k++){ const j=clamp(i+k,0,pts.length-1); s+=hs[j]; c++; } pts[i].h=s/c; } }
   const r={pts,w,kind,name}; ROADS.push(r); return r; }
 const MAIN=addRoad([[4,124],[-3,108],[8,88],[-4,70],[6,50],[-2,30],[10,10],[0,-10],[-12,-32],[4,-56],[-6,-80],[2,-102],[0,-122],[0,-141]],7,'main','the King\'s Road');
-const WOODPATH=addRoad([[-4,40],[-30,44],[-60,36],[-95,28],[-125,22],[-150,18]],4.5,'dirt','Blackwood path');
+const CAVEPATH=addRoad(CAVEPATH_PTS,4.5,'dirt','the cave path');   // the old Blackwood path, on to your cave (the safe path, 7.3)
 const MOORROAD=addRoad([[2,-30],[30,-34],[62,-46],[95,-58],[128,-66],[150,-72],[165,-58],[160,-30],[140,-14],[112,-20],[88,-38],[62,-46]],5,'dirt','the Moor road');
 const HOLLOWPATH=addRoad([[-95,28],[-104,0],[-100,-30],[-112,-62],[-118,-95],[-124,-125],[-130,-150],[-134,-164]],4,'dirt','the Hollow path');
 const DEEPROAD=addRoad([[165,-58],[174,-84],[170,-110],[163,-128],[160,-138]],5,'dirt','the Deep road');
 const SHOREPATH=addRoad([[-60,118],[-30,114],[-3,110],[30,116],[56,124]],4,'dirt','the shore');
+// step 4 : the old road to the barrier, the trails past it, and the black brook (a groove with no ribbon)
+const EXITROAD=addRoad(EXITROAD_PTS,4.5,'dirt','the old road');
+const BWTRAIL=addRoad(BWTRAIL_PTS,3,'dirt','the Blackwood trail'), HUTSPUR=addRoad(HUTSPUR_PTS,2.6,'dirt','the hut path');
+const BROOK=addRoad(BROOK_PTS,3,'brook','the black brook'); for(const p of BROOK.pts) p.h-=1.2;
 // road samples bucketed for quick distance queries
 const RB={}; const rbk=(x,z)=>Math.floor(x/10)+','+Math.floor(z/10);
 for(const r of ROADS) r.pts.forEach((p,i)=>{ const k=rbk(p.x,p.z); (RB[k]=RB[k]||[]).push({p,r,i}); });
@@ -701,22 +804,50 @@ function roadNear(x,z){ let best=null, bd=1e9; const cx=Math.floor(x/10), cz=Mat
   for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){ const b=RB[(cx+i)+','+(cz+j)]; if(!b) continue; for(const s of b){ const d=(s.p.x-x)**2+(s.p.z-z)**2; if(d<bd){ bd=d; best=s; } } }
   return best?{d:Math.sqrt(bd),p:best.p,r:best.r,i:best.i}:{d:99,p:null,r:null}; }
 // pads : flat ground under every building
-const PADS=[];
-function addPad(x,z,w,d,ry,margin=1.6,blend=5,h=null){ const pad={x,z,w,d,ry,margin,blend,h:h??((rawH(x,z)*2+rawH(x+w/2,z+d/2)+rawH(x-w/2,z-d/2)+rawH(x+w/2,z-d/2)+rawH(x-w/2,z+d/2))/6)}; PADS.push(pad); return pad; }
+// pads are also bucketed (32 m cells, in the order they were added : the last pad still wins) so the big valley stays quick to build
+const PADS=[], PADB=new Map(), PADB_C=32;
+function addPad(x,z,w,d,ry,margin=1.6,blend=5,h=null){ const pad={x,z,w,d,ry,margin,blend,h:h??((rawH(x,z)*2+rawH(x+w/2,z+d/2)+rawH(x-w/2,z-d/2)+rawH(x+w/2,z-d/2)+rawH(x-w/2,z+d/2))/6)}; PADS.push(pad);
+  const r=Math.hypot(w,d)/2+margin+Math.max(blend,3);
+  for(let i=Math.floor((x-r)/PADB_C);i<=Math.floor((x+r)/PADB_C);i++) for(let j=Math.floor((z-r)/PADB_C);j<=Math.floor((z+r)/PADB_C);j++){ const k=i*4096+j; let b=PADB.get(k); if(!b) PADB.set(k,b=[]); b.push(pad); }
+  return pad; }
+const _noPads=[];
+function padsAt(x,z){ return PADB.get(Math.floor(x/PADB_C)*4096+Math.floor(z/PADB_C))||_noPads; }
+// is (x,z) inside pad p grown by m metres (the pad's own rotation counts)
+function inPad(p,x,z,m=0){ const dx=x-p.x, dz=z-p.z, c=Math.cos(-p.ry), s=Math.sin(-p.ry); return Math.abs(dx*c-dz*s)<p.w/2+m&&Math.abs(dx*s+dz*c)<p.d/2+m; }
+// the height of road r at its sample nearest to (x,z) : pads that sit on a road take it, so there is no step at their edge
+function roadH(r,x,z){ let b=null, bd=1e9; for(const p of r.pts){ const d=(p.x-x)**2+(p.z-z)**2; if(d<bd){ bd=d; b=p; } } return b.h; }
 function padHit(x,z,w,d,margin){ const r=Math.hypot(w,d)/2+margin; for(const p of PADS){ if(Math.hypot(p.x-x,p.z-z)<r+Math.hypot(p.w,p.d)/2) return true; } return false; }
 function roadClear(x,z,w,d,extra=1.2){ const r=Math.hypot(w,d)/2; const n=roadNear(x,z); if(!n.r) return true; return n.d>r+n.r.w/2+extra; }
 // ---------- the town plan
 const HOUSES=[], SHACKS=[], STALLS=[];
 const PLAZA={x:0,z:38,r:13};
-const RAGHUT={x:17,z:97,w:7,d:5.6,ry:0};
+// step 4 : every pad the new places need, reserved here (after the castle pad, before the houses and shacks, before the height grid).
+// The places themselves are built later (04d..04g) : a pad added after the height grid changes nothing
+function reservePads(){
+  // your cave : the apron outside the mouth, the floor of your corner and the first room, then the mine tunnel going down
+  CAVE.y=rawH(CAVE.x+6,CAVE.z);
+  { const a=caveAt(0,-6); addPad(a.x,a.z,18,12,CAVE.ry,1,6,CAVE.y); }
+  { const a=caveAt(0,CAVE.room/2); addPad(a.x,a.z,CAVE.width,CAVE.room+1,CAVE.ry,.3,1.6,CAVE.y); }
+  { const a=caveAt(0,(CAVE.room+CAVE.depth)/2); addPad(a.x,a.z,4.2,CAVE.depth-CAVE.room,CAVE.ry,.3,2.5,CAVE.y-1.5); }
+  addPad(UNDERFALL.x,UNDERFALL.z,16,14,0,1,5);                       // the Underfall's pool ledge
+  // the Low and the High Street
+  for(const P of [LOWMKT,HOARD,FORGE,PAWN,VAULTS,LANDOFFICE]) addPad(P.x,P.z,P.w,P.d,P.ry,1.2,4);
+  addPad(SEWER.x,SEWER.z,3,3,0,.6,2);
+  // the exit : the barrier sits on the old road
+  addPad(BARRIER.x,BARRIER.z,16,12,BARRIER.ry,1,5,roadH(EXITROAD,BARRIER.x,BARRIER.z));
+  // the Glimmerhollow ring
+  addPad(HOLLOWSTEP.x,HOLLOWSTEP.z,24,24,0,1,6); addPad(SPOREWICK.x,SPOREWICK.z,20,20,0,1,6);
+  // Blackwood : Old Moss's glade, the goblin camp, the Woodcutter's Hut (yard, then the hut), Thornhollow (clearing, then the cottage)
+  addPad(GLADE.x,GLADE.z,22,22,0,1,8,roadH(BWTRAIL,GLADE.x,GLADE.z));
+  addPad(GCAMP.x,GCAMP.z,26,22,0,1,6);
+  { const h=roadH(HUTSPUR,WOODHUT.x,WOODHUT.z); addPad(WOODHUT.x,WOODHUT.z+2,16,14,0,1,5,h); addPad(WOODHUT.x,WOODHUT.z,WOODHUT.w,WOODHUT.d,WOODHUT.ry,.8,3,h); }
+  { const P=THORNHOLLOW; addPad(P.x,P.z,22,20,0,1,6); addPad(P.x,P.z,P.w,P.d,P.ry,.8,3,PADS[PADS.length-1].h); } }
 { // castle plateau + gate
   addPad(CASTLE.x,CASTLE.z,CASTLE.w+20,CASTLE.d+20,0,2,16,43.5);
-  addPad(RAGHUT.x,RAGHUT.z,RAGHUT.w,RAGHUT.d,RAGHUT.ry,2.4,5);
-  addPad(RAGHUT.x+2,RAGHUT.z+8,15,10,0,1,4); // the yard in front of your hut stays clear
+  reservePads();
   addPad(PLAZA.x,PLAZA.z,26,22,0,1,7);
-  addPad(-150,18,22,22,0,1,8); // Old Moss's glade
   addPad(128,-94,22,22,0,1,9); // the ruined tower on the moor
-  addPad(GCAMP.x,GCAMP.z,26,22,0,1,6); addPad(HEART.x,HEART.z,18,18,0,1,6); addPad(IRONROOT.x,IRONROOT.z+12,36,24,0,2,8); // goblin camp, the crystal heart, the dwarf court
+  addPad(HEART.x,HEART.z,18,18,0,1,6); addPad(IRONROOT.x,IRONROOT.z+12,36,24,0,2,8); // the crystal heart, the dwarf court
   // the chapel + market stalls come first so houses make room
   HOUSES.push({...addPad(-36,-46,12,18,.25,2,6),chapel:true,wealth:3,fl:1,roof:'slate'});
   for(const [x,z,ry] of [[-9,30,.3],[9,32,-.4],[-10,45,2.8],[8,46,3.4],[-1,49,3.14]]) STALLS.push({x,z,ry});
@@ -755,7 +886,7 @@ const GW=Math.round((WX1-WX0)/CELL)+1, GD=Math.round((WZ1-WZ0)/CELL)+1;
 const HG=new Float32Array(GW*GD), ROADW=new Float32Array(GW*GD);
 function finalH(x,z){ let h=rawH(x,z); let rw=0;
   const n=roadNear(x,z); if(n.r){ const half=n.r.w/2; const k=1-smooth((n.d-half)/7); if(k>0){ h=lerp(h,n.p.h,k); } rw=1-smooth((n.d-half+.4)/1.6); }
-  for(const p of PADS){ const dx=x-p.x, dz=z-p.z; const c=Math.cos(-p.ry), s=Math.sin(-p.ry); const lx=dx*c-dz*s, lz=dx*s+dz*c;
+  for(const p of padsAt(x,z)){ const dx=x-p.x, dz=z-p.z; const c=Math.cos(-p.ry), s=Math.sin(-p.ry); const lx=dx*c-dz*s, lz=dx*s+dz*c;
     const ex=Math.max(0,Math.abs(lx)-p.w/2-p.margin), ez=Math.max(0,Math.abs(lz)-p.d/2-p.margin); const e=Math.hypot(ex,ez); if(e>=p.blend) continue; h=lerp(h,p.h,1-smooth(e/p.blend)); }
   return [h,rw]; }
 for(let j=0;j<GD;j++) for(let i=0;i<GW;i++){ const [h,rw]=finalH(WX0+i*CELL,WZ0+j*CELL); HG[j*GW+i]=h; ROADW[j*GW+i]=rw; }
@@ -765,28 +896,42 @@ function hAt(x,z){ const fx=clamp((x-WX0)/CELL,0,GW-1.001), fz=clamp((z-WZ0)/CEL
   return u+v<1? a+(b-a)*u+(c-a)*v : d+(c-d)*(1-u)+(b-d)*(1-v); }
 function slopeAt(x,z){ const e=1.5; return Math.hypot(hAt(x+e,z)-hAt(x-e,z),hAt(x,z+e)-hAt(x,z-e))/(2*e); }
 const padH=p=>p.h;
-// ---------- terrain mesh
+// ---------- terrain mesh : one colour per grid vertex, then square chunks (192 m) so the camera only draws what it faces
+const TERRAIN_CH=96;
 const terrain=(()=>{
-  const geo=new THREE.PlaneGeometry(WX1-WX0,WZ1-WZ0,GW-1,GD-1); geo.rotateX(-Math.PI/2); geo.translate((WX0+WX1)/2,0,(WZ0+WZ1)/2);
-  const pos=geo.attributes.position, col=new Float32Array(pos.count*3); const c=new THREE.Color();
-  const G1=new THREE.Color(0x2a3a1a), G2=new THREE.Color(0x3c5022), G3=new THREE.Color(0x1c2a18), WOOD=new THREE.Color(0x1a2620), MOOR1=new THREE.Color(0x3a2e3e), MOOR2=new THREE.Color(0x4a4232),
-        ROCK=new THREE.Color(0x4a4652), HOL1=new THREE.Color(0x2c1642), HOL2=new THREE.Color(0x14324a), HOL3=new THREE.Color(0x4a1c4a), ASH=new THREE.Color(0x2a2224), SAND=new THREE.Color(0x8a7a58), WET=new THREE.Color(0x4a4232), DIRT=new THREE.Color(0x3a2e20), MUD=new THREE.Color(0x2e2418), HMUD=new THREE.Color(0x2a1830);
-  for(let k=0;k<pos.count;k++){ const x=pos.getX(k), z=pos.getZ(k); const i=Math.round((x-WX0)/CELL), j=Math.round((z-WZ0)/CELL); const h=HG[j*GW+i]; pos.setY(k,h);
+  const N=GW*GD, col=new Float32Array(N*3), nor=new Float32Array(N*3); const c=new THREE.Color();
+  const G1=new THREE.Color(0x2a3a1a), G2=new THREE.Color(0x3c5022), G3=new THREE.Color(0x1c2a18), MOOR1=new THREE.Color(0x3a2e3e), MOOR2=new THREE.Color(0x4a4232),
+        ROCK=new THREE.Color(0x4a4652), HOL1=new THREE.Color(0x2c1642), HOL2=new THREE.Color(0x14324a), HOL3=new THREE.Color(0x4a1c4a), ASH=new THREE.Color(0x2a2224), SAND=new THREE.Color(0x8a7a58), WET=new THREE.Color(0x4a4232), DIRT=new THREE.Color(0x3a2e20), MUD=new THREE.Color(0x2e2418), HMUD=new THREE.Color(0x2a1830),
+        GLM1=new THREE.Color(0x261c38), GLM2=new THREE.Color(0x1a2c3a), GLM3=new THREE.Color(0x34203e), BW1=new THREE.Color(0x1a2620), BW2=new THREE.Color(0x221a2c), BROOKC=new THREE.Color(0x0e0c14);
+  for(let j=0;j<GD;j++) for(let i=0;i<GW;i++){ const k=j*GW+i, x=WX0+i*CELL, z=WZ0+j*CELL, h=HG[k];
+    // normal from the height grid (central differences), the same on both sides of a chunk seam
+    const hl=HG[j*GW+Math.max(0,i-1)], hr=HG[j*GW+Math.min(GW-1,i+1)], hd=HG[Math.max(0,j-1)*GW+i], hu=HG[Math.min(GD-1,j+1)*GW+i];
+    { const nx=(hl-hr)/(2*CELL), nz=(hd-hu)/(2*CELL), l=Math.hypot(nx,1,nz); nor[k*3]=nx/l; nor[k*3+1]=1/l; nor[k*3+2]=nz/l; }
     const n=fbm2(x*.05,z*.05), n2=fbm2(x*.18+9,z*.18);
     c.copy(G1).lerp(G2,smooth(n*1.4-.2)).lerp(G3,smooth(n2*1.2-.4)*.6);
-    if(x<-80) c.lerp(WOOD,smooth((-x-80)/30)*.8);
-    if(x>85) c.lerp(n2>.5?MOOR1:MOOR2,smooth((x-85)/30)*.75);
-    if(z>60&&z<118) c.lerp(n>.45?MUD:DIRT,smooth((z-60)/16)*.55*(1-smooth((z-112)/8)));
+    if(x>85&&z>-300) c.lerp(n2>.5?MOOR1:MOOR2,smooth((x-85)/30)*.75*smooth((z+300)/40));
+    { const g=glimK(x,z); if(g>0) c.lerp(n2>.58?GLM2:n>.55?GLM3:GLM1,g*.85); }
+    if(z<-500){ const b=smooth((-z-510)/12); if(b>0) c.lerp(n2>.55?BW2:BW1,b*.85); }
+    if(z>60&&z<118&&x>-90) c.lerp(n>.45?MUD:DIRT,smooth((z-60)/16)*.55*(1-smooth((z-112)/8)));
     { const hk=hollowK(x,z); if(hk>0) c.lerp(n2>.58?HOL2:n>.5?HOL3:HOL1,smooth(hk*1.4)*.92); const ik=1-smooth((Math.hypot(x-IRONROOT.x,z-IRONROOT.z)-24)/22); if(ik>0) c.lerp(ASH,ik*.7); }
-    const sl=slopeAt(x,z); if(sl>.55) c.lerp(ROCK,smooth((sl-.55)/.4));
-    if(h<3.2&&z>96) c.lerp(SAND,smooth((3.2-h)/1.6)); if(h<.6&&z>96) c.lerp(WET,smooth((.6-h)/1));
-    const hm=hollowK(x,z)>.2?HMUD:DIRT; const rw=ROADW[j*GW+i]; if(rw>0) c.lerp(hm,rw*.85);
-    for(const p of PADS){ if(Math.abs(x-p.x)<p.w/2+p.margin+2&&Math.abs(z-p.z)<p.d/2+p.margin+2){ c.lerp(hm,.35); break; } }
+    const sl=Math.hypot(hr-hl,hu-hd)/(2*CELL); if(sl>.55) c.lerp(ROCK,smooth((sl-.55)/.4));
+    const shore=z>coastZ(x)-18||x>205; if(h<3.2&&shore) c.lerp(SAND,smooth((3.2-h)/1.6)); if(h<.6&&shore) c.lerp(WET,smooth((.6-h)/1));
+    const hm=hollowK(x,z)>.2?HMUD:DIRT; const rw=ROADW[k]; if(rw>0){ const nr=roadNear(x,z); c.lerp(nr.r&&nr.r.kind==='brook'?BROOKC:hm,rw*.85); }
+    for(const p of padsAt(x,z)){ if(inPad(p,x,z,p.margin+2)){ c.lerp(hm,.35); break; } }
     c.multiplyScalar(.9+(n2-.5)*.25); col[k*3]=c.r; col[k*3+1]=c.g; col[k*3+2]=c.b; }
-  geo.setAttribute('color',new THREE.BufferAttribute(col,3)); geo.computeVertexNormals();
-  const det=groundDetailTex(); det.map.colorSpace=THREE.NoColorSpace; const t=trep(det,140,140);
-  const m=new THREE.Mesh(geo,SM({vertexColors:true,map:t.map,normalMap:t.normal,normalScale:new THREE.Vector2(.6,.6),roughness:.97}));
-  m.receiveShadow=true; scene.add(m); return m; })();
+  const det=groundDetailTex(); det.map.colorSpace=THREE.NoColorSpace; const t=trep(det,1,1);
+  const mat=SM({vertexColors:true,map:t.map,normalMap:t.normal,normalScale:new THREE.Vector2(.6,.6),roughness:.97});
+  const UX=1/3.14, UZ=1/3.2, group=new THREE.Group(); group.name='terrain';
+  for(let j0=0;j0<GD-1;j0+=TERRAIN_CH) for(let i0=0;i0<GW-1;i0+=TERRAIN_CH){ const i1=Math.min(GW-1,i0+TERRAIN_CH), j1=Math.min(GD-1,j0+TERRAIN_CH), cw=i1-i0+1, cd=j1-j0+1;
+    const P=new Float32Array(cw*cd*3), C=new Float32Array(cw*cd*3), NN=new Float32Array(cw*cd*3), U=new Float32Array(cw*cd*2), idx=[];
+    for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){ const k=j*GW+i, q=(j-j0)*cw+(i-i0), x=WX0+i*CELL, z=WZ0+j*CELL;
+      P[q*3]=x; P[q*3+1]=HG[k]; P[q*3+2]=z; for(let e=0;e<3;e++){ C[q*3+e]=col[k*3+e]; NN[q*3+e]=nor[k*3+e]; } U[q*2]=x*UX; U[q*2+1]=-z*UZ; }
+    // the same triangle split as hAt (and as the old PlaneGeometry)
+    for(let j=0;j<cd-1;j++) for(let i=0;i<cw-1;i++){ const a=j*cw+i, b=(j+1)*cw+i, cc=(j+1)*cw+i+1, d=j*cw+i+1; idx.push(a,b,d,b,cc,d); }
+    const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(P,3)); geo.setAttribute('normal',new THREE.BufferAttribute(NN,3)); geo.setAttribute('color',new THREE.BufferAttribute(C,3)); geo.setAttribute('uv',new THREE.BufferAttribute(U,2));
+    geo.setIndex(cw*cd>65535?new THREE.Uint32BufferAttribute(idx,1):new THREE.Uint16BufferAttribute(idx,1)); geo.computeBoundingSphere();
+    const m=new THREE.Mesh(geo,mat); m.receiveShadow=true; m.matrixAutoUpdate=false; group.add(m); farCull(m); }
+  scene.add(group); return group; })();
 // ---------- road ribbons
 function roadMesh(r){ const pts=r.pts, n=pts.length; const pos=[], uv=[], idx=[]; let along=0;
   for(let i=0;i<n;i++){ const p=pts[i], q=pts[Math.min(i+1,n-1)], o=pts[Math.max(i-1,0)]; const tx=q.x-o.x, tz=q.z-o.z, tl=Math.hypot(tx,tz)||1; const nx=-tz/tl, nz=tx/tl;
@@ -800,7 +945,7 @@ function roadMesh(r){ const pts=r.pts, n=pts.length; const pos=[], uv=[], idx=[]
     const split=pts.findIndex(p=>p.z<70); const g1=geo.clone(), g2=geo.clone(); g1.setIndex(idx.slice(0,split*24)); g2.setIndex(idx.slice(split*24));
     for(const [g,m] of [[g1,cm],[g2,mat]]){ const me=new THREE.Mesh(g,m); me.receiveShadow=true; scene.add(me); } return; }
   const me=new THREE.Mesh(geo,mat); me.receiveShadow=true; scene.add(me); }
-ROADS.forEach(roadMesh);
+ROADS.forEach(r=>{ if(r.kind!=='brook') roadMesh(r); });   // the brook has no ribbon : its water is 04g's
 // ---------- sky : gradient + nebula clouds + stars + moon, two moods (ember dusk / violet night)
 const SKY_P={
   night:{top:0x080414,mid:0x2a1254,hor:0x7a3aa8,cd:0x140a2a,cl:0xa070e0,fog:0x3a2268,hemi:0x9a7af0,gnd:0x3a3058,moon:0xc0b0ff,moonI:3.4,hemiI:3.3,stars:1,tint:0x7a5ae0,aur:1},
@@ -857,6 +1002,16 @@ const water=new THREE.Mesh(new THREE.PlaneGeometry(4000,4000,1,1).rotateX(-Math.
       float dist=length(cameraPosition-vW); float f=1.-exp(-fogD*fogD*dist*dist); c=mix(c,fogC,clamp(f,0.,1.));
       gl_FragColor=vec4(c,1.); }`}));
 water.position.y=0; water.renderOrder=-5; scene.add(water);
+// ---------- far mountains : the Peak (doc north) and the chain round the valley, past the edge of the grid. Flat silhouettes that the fog
+// does not swallow (they are landmarks you see from town) ; each frame they take a dark shade of the fog colour
+const FARMTN=(()=>{ const geos=[], top=new THREE.Color(1,1,1), base=new THREE.Color(.62,.6,.7);
+  const cone=(x,z,r,h,seg=9)=>{ const g=new THREE.ConeGeometry(r,h,seg,6,true); jitter(g,r*.12); g.translate(x,h/2-30,z); const p=g.attributes.position, cl=new Float32Array(p.count*3), cc=new THREE.Color();
+    for(let i=0;i<p.count;i++){ cc.copy(base).lerp(top,clamp((p.getY(i)+30)/h,0,1)); cl[i*3]=cc.r; cl[i*3+1]=cc.g; cl[i*3+2]=cc.b; } g.setAttribute('color',new THREE.BufferAttribute(cl,3)); g.deleteAttribute('uv'); g.deleteAttribute('normal'); geos.push(g.index?g.toNonIndexed():g); };
+  cone(PEAK.x-140,PEAK.z,220,470,11); cone(PEAK.x-60,PEAK.z+150,150,260); cone(PEAK.x-80,PEAK.z-170,160,300);
+  for(let z=-760;z<=300;z+=105){ if(Math.abs(z-PEAK.z)<190) continue; cone(-790+Math.sin(z)*30,z,150,170+((z*7919)%90+90)%90); }
+  for(const [x,z,r,h] of [[-560,-560,150,210],[-420,-680,140,170],[-300,-930,150,130],[-100,-960,170,110],[120,-950,160,120],[330,-900,150,130],[470,-720,140,90]]) cone(x,z,r,h);
+  const mat=new THREE.MeshBasicMaterial({vertexColors:true,fog:false}); const m=new THREE.Mesh(mergeGeometries(geos),mat); m.frustumCulled=false; m.renderOrder=-8;
+  m.onBeforeRender=()=>{ mat.color.copy(scene.fog.color).multiplyScalar(.6); }; scene.add(m); return m; })();
 // ---------- grass : instanced crossed blades with wind
 const GRASS_U={value:0};
 (()=>{ const tex=canvasTex(64,64,(g,W,H)=>{ g.clearRect(0,0,W,H); for(let i=0;i<20;i++){ const x=4+Math.random()*(W-8), h=H*(.45+Math.random()*.55), b=x+(Math.random()-.5)*14; const gr=g.createLinearGradient(0,H,0,H-h); gr.addColorStop(0,'#1a2610'); gr.addColorStop(1,pick(['#5a7a30','#4a6a28','#6a8a3a','#3a5a26'])); g.fillStyle=gr; g.beginPath(); g.moveTo(x-1.6,H); g.quadraticCurveTo(x,H-h*.5,b,H-h); g.lineTo(x+1.6,H); g.fill(); } });
@@ -865,7 +1020,7 @@ const GRASS_U={value:0};
   mat.onBeforeCompile=s=>{ s.uniforms.uT=GRASS_U; s.vertexShader='uniform float uT;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n float ph=instanceMatrix[3].x*.31+instanceMatrix[3].z*.27; transformed.x+=sin(uT*1.9+ph)*.12*position.y; transformed.z+=cos(uT*1.4+ph)*.06*position.y;'); };
   const N=11000, im=new THREE.InstancedMesh(geo,mat,N); const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(), c=new THREE.Color(); let k=0;
   for(let t=0;t<N*4&&k<N;t++){ const x=RS(-175,175), z=RS(-200,112); const h=hAt(x,z); if(h<2.5) continue; const rn=roadNear(x,z); if(rn.r&&rn.d<rn.r.w/2+1) continue; if(slopeAt(x,z)>.6) continue;
-    if(PADS.some(p=>Math.abs(x-p.x)<p.w/2+p.margin&&Math.abs(z-p.z)<p.d/2+p.margin)) continue; if(z>64&&z<112&&Math.abs(x)<75&&rnd()<.65) continue; if(hollowK(x,z)>.25) continue;
+    if(padsAt(x,z).some(p=>inPad(p,x,z,p.margin))) continue; if(z>64&&z<112&&Math.abs(x)<75&&rnd()<.65) continue; if(hollowK(x,z)>.25||glimK(x,z)>.3) continue;
     e.set(0,rnd()*6,0); q.setFromEuler(e); const s=RS(.7,1.5); m4.compose(V3(x,h-.05,z),q,V3(s,s*RS(.7,1.3),s)); im.setMatrixAt(k,m4); c.setHSL(RS(.2,.3),RS(.25,.45),RS(.32,.5)); if(x>85) c.setHSL(RS(.08,.14),.25,.38); im.setColorAt(k,c); k++; }
   im.count=k; im.receiveShadow=true; im.castShadow=false; scene.add(im); })();
 
@@ -883,7 +1038,7 @@ function sPush(geo,mat,m4,shadow=true){
   const key=id+'|'+Math.floor(m4.elements[12]/80)+'|'+Math.floor(m4.elements[14]/80)+'|'+(shadow?1:0);
   let b=SB.get(key); if(!b){ b={mat,geos:[],shadow}; SB.set(key,b); } b.geos.push(g);
 }
-function sFlush(){ let n=0; for(const b of SB.values()){ const g=mergeGeometries(b.geos,false); if(!g){ console.warn('merge failed'); continue; } g.computeBoundingSphere(); const m=new THREE.Mesh(g,b.mat); m.castShadow=b.shadow; m.receiveShadow=true; m.matrixAutoUpdate=false; scene.add(m); n++; } SB.clear(); return n; }
+function sFlush(){ let n=0; for(const b of SB.values()){ const g=mergeGeometries(b.geos,false); if(!g){ console.warn('merge failed'); continue; } g.computeBoundingSphere(); const m=new THREE.Mesh(g,b.mat); m.castShadow=b.shadow; m.receiveShadow=true; m.matrixAutoUpdate=false; scene.add(m); farCull(m); n++; } SB.clear(); return n; }
 // a local frame : position + heading, parts given in local metres
 class Frame{
   constructor(x,y,z,ry=0,parent=null){ this.m=new THREE.Matrix4().compose(_pv.set(x,y,z),_q.setFromEuler(_e.set(0,ry,0)),_sv.set(1,1,1)); if(parent) this.m.premultiply(parent.m); }
@@ -1470,18 +1625,23 @@ function animHuman(g,speed,dt,t){
   if(u.swingT>0&&(u.atkT==null||u.swingT>(u._sw||0)+.001)) humOnce(u,'atk','atkT',(u.swingD||.42)*1.55);
   u._sw=Math.max(0,u.swingT);
   if(u.hurtT>.2&&u.hitT==null) humOnce(u,'hit','hitT',.42);
-  if(u.rollT>0&&u.rT==null) humOnce(u,'roll','rT',.5);
-  if(u.rollT<=0&&u.rT!=null&&u.rT>.5) u.rT=null;
+  if(u.rollT>0&&u.rT==null) humOnce(u,'roll','rT',u.rollD||.5);
+  if(u.rollT<=0&&u.rT!=null&&u.rT>(u.rollD||.5)) u.rT=null;
   let aw=0, hw=0, rw=0;
   if(u.atkT!=null){ u.atkT+=d; aw=humEnv(u.atkT,u.atkTD,.05,.16); if(u.atkT>=u.atkTD) u.atkT=null; }
   if(u.hitT!=null){ u.hitT+=d; hw=.75*humEnv(u.hitT,u.hitTD,.04,.18); if(u.hitT>=u.hitTD) u.hitT=null; }
   if(u.rT!=null){ u.rT+=d; rw=humEnv(u.rT,u.rTD,.04,.1); }
+  // u.charge : the hero holds a charged hit. The punch clip is frozen near its start, the fist pulled back
+  if(u.charge){ if(!u._ch){ u._ch=true; u.chW=0; A.atk.reset(); } A.atk.timeScale=0; A.atk.time=A.atk.getClip().duration*.14; u.chW=Math.min(1,u.chW+d*7); aw=u.chW; u.atkT=null; } else if(u._ch) u._ch=false;
   // locomotion blend + speed-matched playback
-  const s=speed; let w0=0,w1=0,w2=0,w3=0;
+  // u.air : the hero is in a jump. There is no jump clip yet, so the flight part of the sprint stride (both feet off the ground, legs wide apart) is held, almost frozen
+  if(u.air&&!u._air) A.rL.time=A.rU.time=A.rL.getClip().duration*.27; u._air=u.air;
+  const s=u.air?HUM_V.run+1:speed; let w0=0,w1=0,w2=0,w3=0;
   if(s<.15) w0=1; else if(s<.6){ const k=(s-.15)/.45; w0=1-k; w1=k; } else if(s<2.3) w1=1; else if(s<HUM_V.jog){ const k=(s-2.3)/(HUM_V.jog-2.3); w1=1-k; w2=k; } else if(s<HUM_V.run){ const k=(s-HUM_V.jog)/(HUM_V.run-HUM_V.jog); w2=1-k; w3=k; } else w3=1;
-  const lw=u.lw, kk=Math.min(1,d*10); lw[0]+=(w0-lw[0])*kk; lw[1]+=(w1-lw[1])*kk; lw[2]+=(w2-lw[2])*kk; lw[3]+=(w3-lw[3])*kk;
-  const tsW=Math.min(1.7,Math.max(.6,s/HUM_V.walk)), tsJ=Math.min(1.5,Math.max(.75,s/HUM_V.jog)), tsR=Math.min(1.4,Math.max(.8,s/HUM_V.run));
-  A.wL.timeScale=A.wU.timeScale=tsW; A.jL.timeScale=A.jU.timeScale=tsJ; A.rL.timeScale=A.rU.timeScale=tsR;
+  const lw=u.lw, kk=Math.min(1,d*(u.air?18:10)); lw[0]+=(w0-lw[0])*kk; lw[1]+=(w1-lw[1])*kk; lw[2]+=(w2-lw[2])*kk; lw[3]+=(w3-lw[3])*kk;
+  const tsW=Math.min(1.7,Math.max(.6,s/HUM_V.walk)), tsJ=Math.min(1.5,Math.max(.75,s/HUM_V.jog)), tsR=u.air?.22:Math.min(1.4,Math.max(.8,s/HUM_V.run));
+  const dirA=u.back?-1:1; // u.back : the hero backs away from a locked target, the same clips run backwards
+  A.wL.timeScale=A.wU.timeScale=tsW*dirA; A.jL.timeScale=A.jU.timeScale=tsJ*dirA; A.rL.timeScale=A.rU.timeScale=tsR*dirA;
   const base=1-rw, ub=base*(1-aw)*(1-hw), mv=lw[1]+lw[2]+lw[3], hk=u.hold?.4:0;
   const set=(a,w)=>{ a.enabled=w>.002; a.setEffectiveWeight(w); };
   set(A.iL,lw[0]*base); set(A.wL,lw[1]*base); set(A.jL,lw[2]*base); set(A.rL,lw[3]*base);
@@ -1503,18 +1663,20 @@ initMats();
 { const wt=windowTex(true); MAT.winLit=glowMat(0x201008,0xffffff,2.2,{map:wt,emissiveMap:wt}); }
 // ---------- colliders (oriented boxes in a 16 m grid) + things you can use with E
 const SOLIDS=[], SGRID={}, INTERACT=[];
-function addSolid(x,z,w,d,ry=0,top=null){ const s={x,z,hw:w/2,hd:d/2,c:Math.cos(ry),s:Math.sin(ry),r:Math.hypot(w,d)/2,top:top??hAt(x,z)+(Math.hypot(w,d)>3?9:2.5)}; SOLIDS.push(s); const r=s.r+1.2;
+function addSolid(x,z,w,d,ry=0,top=null){ const s={x,z,hw:w/2,hd:d/2,c:Math.cos(ry),s:Math.sin(ry),r:Math.hypot(w,d)/2,top:top??hAt(x,z)+(Math.hypot(w,d)>3?9:2.5),off:false}; SOLIDS.push(s); MAPSTATE.dirty=true; const r=s.r+1.2;
   for(let i=Math.floor((x-r)/16);i<=Math.floor((x+r)/16);i++) for(let j=Math.floor((z-r)/16);j<=Math.floor((z+r)/16);j++) (SGRID[i+','+j]=SGRID[i+','+j]||[]).push(s); return s; }
 function collide(p,rad){ let hit=false; const b=SGRID[Math.floor(p.x/16)+','+Math.floor(p.z/16)]; if(!b) return false;
-  for(const s of b){ const dx=p.x-s.x, dz=p.z-s.z; if(dx*dx+dz*dz>(s.r+rad)**2) continue;
+  for(const s of b){ if(s.off) continue; const dx=p.x-s.x, dz=p.z-s.z; if(dx*dx+dz*dz>(s.r+rad)**2) continue;
     const lx=dx*s.c-dz*s.s, lz=dx*s.s+dz*s.c; const cx=clamp(lx,-s.hw,s.hw), cz=clamp(lz,-s.hd,s.hd); const ox=lx-cx, oz=lz-cz, d=Math.hypot(ox,oz);
     if(d>=rad) continue; let nx,nz,pen;
     if(d>1e-4){ nx=ox/d; nz=oz/d; pen=rad-d; } else { const ex=s.hw-Math.abs(lx), ez=s.hd-Math.abs(lz); if(ex<ez){ nx=Math.sign(lx)||1; nz=0; pen=ex+rad; } else { nx=0; nz=Math.sign(lz)||1; pen=ez+rad; } }
     p.x+=(nx*s.c+nz*s.s)*pen; p.z+=(-nx*s.s+nz*s.c)*pen; hit=true; }
   return hit; }
 // is a point inside a building (used to keep the camera out of walls)
-function insideSolid(x,y,z){ const b=SGRID[Math.floor(x/16)+','+Math.floor(z/16)]; if(!b) return false; for(const s of b){ if(s.r<1.3||y>s.top) continue; const dx=x-s.x, dz=z-s.z, lx=dx*s.c-dz*s.s, lz=dx*s.s+dz*s.c; if(Math.abs(lx)<s.hw+.35&&Math.abs(lz)<s.hd+.35) return true; } return false; }
-function solidAt(x,z,rad=.4){ const p={x,z}; return collide(p,rad); }
+function insideSolid(x,y,z){ const b=SGRID[Math.floor(x/16)+','+Math.floor(z/16)]; if(!b) return false; for(const s of b){ if(s.off||s.r<1.3||y>s.top) continue; const dx=x-s.x, dz=z-s.z, lx=dx*s.c-dz*s.s, lz=dx*s.s+dz*s.c; if(Math.abs(lx)<s.hw+.35&&Math.abs(lz)<s.hd+.35) return true; } return false; }
+function solidAt(x,z,rad=.4){ const p={x,z}; return collide(p,rad); }   // (collide skips switched-off solids, so this does too)
+// the off-switch (step 4) : a gate that opens, a rockfall that is cleared. An off solid stops nothing and leaves the minimap
+function setSolid(s,on){ if(!s||s.off===!on) return s; s.off=!on; MAPSTATE.dirty=true; return s; }
 function addInteract(o){ INTERACT.push(o); return o; }
 function offRoad(x,z,clear){ for(let k=0;k<6;k++){ const n=roadNear(x,z); if(!n.r||n.d>n.r.w/2+clear) break; const dx=x-n.p.x, dz=z-n.p.z, l=Math.hypot(dx,dz)||1; x+=dx/l*(n.r.w/2+clear-n.d+.2); z+=dz/l*(n.r.w/2+clear-n.d+.2); } return [x,z]; }
 // ---------- small reusable props
@@ -1628,7 +1790,7 @@ function buildKitHouse(h){
 // ---------- the shacks of the Low : crooked planks, rusty tin, tarps, cables with bulbs, screens that still flicker
 const SCREENS=[];
 function screenTex(){ return canvasTex(128,96,(g,W,H)=>{ g.fillStyle='#061018'; g.fillRect(0,0,W,H); for(let i=0;i<1600;i++){ g.fillStyle=`rgba(120,200,255,${Math.random()*.35})`; g.fillRect(Math.random()*W,Math.random()*H,2,1); }
-  g.fillStyle='#7ad8ff'; g.font='700 13px "Courier New",monospace'; g.textAlign='center'; g.fillText('THE LORD',W/2,36); g.fillText('PROVIDES',W/2,52); g.fillStyle='#ff4a6a'; g.fillText('▲ OBEY ▲',W/2,74);
+  g.fillStyle='#7ad8ff'; g.font='700 13px "Courier New",monospace'; g.textAlign='center'; g.fillText('THE KING',W/2,36); g.fillText('PROVIDES',W/2,52); g.fillStyle='#ff4a6a'; g.fillText('▲ OBEY ▲',W/2,74);
   for(let y=0;y<H;y+=3){ g.fillStyle='rgba(0,0,0,.35)'; g.fillRect(0,y,W,1); } g.fillStyle='rgba(120,220,255,.25)'; g.fillRect(0,Math.random()*H,W,6); }); }
 const SCREEN_MAT=new THREE.MeshBasicMaterial({map:screenTex(),color:new THREE.Color(1.6,1.8,2)});
 function buildShack(s,i){
@@ -1647,7 +1809,7 @@ function buildShack(s,i){
   else { fr.box(.55,.5,.05,MAT.dark,wx,1.5,d/2+.07,0); for(const r of[-.5,.5]) fr.box(.75,.1,.05,MAT.plankD,wx,1.5,d/2+.11,0,0,0,r); }
   // stuff around
   if(rnd()<.6) crate(fr,-w/2-.45,0,RS(-d/3,d/3),RS(.45,.7),RS(0,1)); if(rnd()<.5) sack(fr,w/2+.4,0,d/2-.3); if(rnd()<.35) barrel(fr,-w/2+.2,0,d/2+.7);
-  if(rnd()<.25){ fr.box(1.0,.7,.06,MAT.iron,RS(-w/4,w/4),1.9,-(d/2+.05),0); const sc=new THREE.Mesh(new THREE.PlaneGeometry(.86,.58),SCREEN_MAT); sc.position.copy(fr.world(sc.position.x,1.9,-(d/2+.1))); sc.rotation.y=s.ry+Math.PI; sc.userData.ph=Math.random()*9; scene.add(sc); SCREENS.push(sc);
+  if(rnd()<.25){ const bx=RS(-w/4,w/4); fr.box(1.0,.7,.06,MAT.iron,bx,1.9,-(d/2+.05),0); const sc=new THREE.Mesh(new THREE.PlaneGeometry(.86,.58),SCREEN_MAT); sc.position.copy(fr.world(bx,1.9,-(d/2+.1))); sc.rotation.y=s.ry+Math.PI; sc.userData.ph=Math.random()*9; scene.add(sc); SCREENS.push(sc);
     const w2=fr.world(0,1.9,-(d/2+.4)); lightSrc(w2.x,w2.y,w2.z,0x4ab8ff,10,3); }
   addSolid(s.x,s.z,w+.25,d+.25,s.ry,y0+H+.4);
   return fr.world(0,H+.2,0);
@@ -1682,30 +1844,14 @@ function buildStall(x,z,ry,i){ [x,z]=offRoad(x,z,2.4); const y=hAt(x,z), fr=new 
   for(let k=0;k<14;k++){ const [c,r]=goods[(i+k)%5]; fr.geo(G('fruit'+r,()=>new THREE.IcosahedronGeometry(r,0)),MC(c),RS(-1.2,1.2),1.06+r*.8,RS(-.3,.6)); }
   crate(fr,-1.8,0,.3,.55); sack(fr,1.8,0,.5); lantern(fr,1.25,2.2,.95);
   addSolid(x,z,3,1.9,ry); }
-// ---------- the Rag Hut : your workshop
-let BENCH=null, MANNEQUIN=null, SDF_WALL=null;
-function buildRagHut(){
-  const r=RAGHUT, y0=hAt(r.x,r.z), fr=new Frame(r.x,y0,r.z,r.ry), w=r.w, d=r.d, H=2.9;
-  fr.box(w+.3,.3,d+.3,MAT.rubble,0,.05,0,1.5);
-  fr.box(w,H,.12,MAT.plankG,0,H/2,-d/2,1.4); for(const sx of[-1,1]) fr.box(.12,H,d,MAT.plankG,sx*w/2,H/2,0,1.4,0,0,sx*.02);
-  fr.box(w*.35,H,.12,MAT.plankG,-w/2+w*.175,H/2,d/2,1.4); fr.box(w*.35,H,.12,MAT.plankG,w/2-w*.175,H/2,d/2,1.4); fr.box(w*.3,.5,.12,MAT.plankG,0,H-.25,d/2,1.4);
-  fr.box(w+.8,.06,d+.8,MAT.metal,0,H+.15,0,1.2,.14,0,0);
-  // tarp awning over the bench
-  fr.box(w*.9,.04,2.8,SM({map:clothTex(0x3a4a6a).map,roughness:1}),0,2.55,d/2+1.4,0,-.18,0,0); for(const sx of[-1,1]) fr.box(.1,2.5,.1,MAT.beam,sx*(w*.42),1.25,d/2+2.7,0);
-  // the bench, fabric rolls, scissors, a lamp
-  const bz=d/2+1.2; fr.box(2.6,.1,1.0,MAT.plank,0,.92,bz,1); for(const sx of[-1,1]) for(const sz of[-1,1]) fr.box(.1,.9,.1,MAT.beam,sx*1.2,.45,bz+sz*.4,0);
-  for(const [x,c,fab] of [[-.8,0x4f5d4a,'fleece'],[-.4,0x7a2a24,'flannel'],[.35,0xcdbf9c,'cotton']]){ fr.geo(G('roll',()=>new THREE.CylinderGeometry(.1,.1,.7,7)),FM('rollm|'+c,fabTex(fab,c,true)),x,1.08,bz,0,0,Math.PI/2); }
-  fr.box(.5,.02,.35,SM({map:fabTex('denim',0x34507a,true),roughness:1}),.8,.98,bz,0);
-  lantern(fr,1.0,2.3,bz-.1);
-  BENCH=fr.world(0,0,bz+1.1);
-  // mannequin with the SDF mark
-  const mq=fr.world(-w/2-1,0,d/2+.9); MANNEQUIN=mq;
-  // SDF painted on the front planks
-  const t=canvasTex(256,128,g=>{ g.clearRect(0,0,256,128); drawSDF(g,128,66,104,'#efe9df',1.5); g.globalCompositeOperation='destination-out'; for(let i=0;i<500;i++){ g.globalAlpha=Math.random()*.6; g.fillRect(Math.random()*256,Math.random()*128,2+Math.random()*4,1+Math.random()*2); } });
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(1.7,.85),new THREE.MeshLambertMaterial({map:t,transparent:true,depthWrite:false})); m.position.copy(fr.world(w/2-w*.175,2.0,d/2+.08)); m.rotation.y=r.ry; scene.add(m); SDF_WALL=m;
-  const s2=sign('RAG HUT',1.4,.38,{bg:'#2a1a10',fg:'#e8d8b0'}); s2.position.copy(fr.world(-w/2+w*.175,2.4,d/2+.09)); s2.rotation.y=r.ry; scene.add(s2);
-  addSolid(r.x,r.z,w+.3,d+.3,r.ry); addSolid(BENCH.x,BENCH.z-1.1,2.8,1.1,r.ry);
-}
+// ---------- your bench is in the cave now (section 20 removes the Rag Hut ; 6.1). It is only furniture : you sew at the machine (04e_cave.js),
+// the workbench comes with the house (6.2). BENCH stays declared here, 04e_cave.js may move it before 08 runs.
+let BENCH=caveAt(2.8,8), MANNEQUIN=null, SDF_WALL=null;
+// a plain work bench so the sewing spot is visible until 04e_cave.js builds the real corner (04e : delete this call and build your own)
+function buildCaveBench(){ const fr=new Frame(BENCH.x,BENCH.y,BENCH.z,CAVE.ry+Math.PI/2);
+  fr.box(2.2,.1,.9,MAT.plank,0,.92,0,1); for(const sx of[-1,1]) for(const sz of[-1,1]) fr.box(.1,.9,.1,MAT.beam,sx*1,.45,sz*.35,0);
+  for(const [x,c,fab] of [[-.6,0xcdbf9c,'cotton'],[-.2,0x7a2a24,'flannel']]) fr.geo(G('roll',()=>new THREE.CylinderGeometry(.1,.1,.7,7)),FM('rollm|'+c,fabTex(fab,c,true)),x,1.08,0,0,0,Math.PI/2);
+  lantern(fr,.8,1.9,-.2,false); addSolid(BENCH.x,BENCH.z,1.2,2.4,CAVE.ry); }
 // ---------- plaza : cobbles, well, banner pole, notice board
 let POLE=null, POLE_FLAG=null, TOWN_SIGN=null, BANNERS=[];
 function buildPlaza(){
@@ -1718,7 +1864,7 @@ function buildPlaza(){
   const pf=new Frame(px,py,pz,0); pf.cyl(.12,.16,9,MAT.beam,0,4.5,0,7); pf.cyl(.5,.7,.6,MAT.stone,0,.3,0,8); addSolid(px,pz,1.2,1.2);
   POLE_FLAG=new THREE.Mesh(new THREE.PlaneGeometry(1.6,2.8,8,1),new THREE.MeshLambertMaterial({map:bannerTex(false).map,side:THREE.DoubleSide,alphaTest:.5})); POLE_FLAG.position.set(px+.82,py+7.4,pz); scene.add(POLE_FLAG); POLE_FLAG.userData.base=POLE_FLAG.geometry.attributes.position.array.slice();
   let [nx,nz]=offRoad(PLAZA.x+10,PLAZA.z+8,2); const nf=new Frame(nx,hAt(nx,nz),nz,-.8); for(const sx of[-1,1]) nf.box(.14,2.3,.14,MAT.beam,sx*.9,1.15,0,0); nf.box(2.1,1.3,.08,MAT.plank,0,1.55,0,1);
-  const note=sign('BY ORDER OF THE LORD : NO GATHERING',1.8,.5,{bg:'#d8ccb0',fg:'#3a2a1a',wood:false}); note.position.copy(nf.world(0,1.6,.06)); note.rotation.y=-.8; scene.add(note);
+  const note=sign('BY ORDER OF THE KING : NO GATHERING',1.8,.5,{bg:'#d8ccb0',fg:'#3a2a1a',wood:false}); note.position.copy(nf.world(0,1.6,.06)); note.rotation.y=-.8; scene.add(note);
   // the town sign at the bottom of the King's Road
   let [sx,sz]=offRoad(12,114,1.2); const sy=hAt(sx,sz), sf=new Frame(sx,sy,sz,-.3); for(const k of[-1,1]) sf.box(.2,2.8,.2,MAT.beam,k*1.5,1.4,0,0);
   TOWN_SIGN=sign(TOWN.toUpperCase(),3.2,.9,{bg:'#2a1a10',fg:'#e8d8b0'}); TOWN_SIGN.position.copy(sf.world(0,2.2,.12)); TOWN_SIGN.rotation.y=-.3; scene.add(TOWN_SIGN); addSolid(sx,sz,3.4,.5,-.3);
@@ -1774,7 +1920,7 @@ SHACKS.forEach(buildShack);
 }
 HOUSES.forEach(h=>h.chapel?buildChapel(h):buildHouse(h));
 STALLS.forEach((s,i)=>buildStall(s.x,s.z,s.ry,i));
-buildRagHut(); buildPlaza(); buildCastle();
+buildCaveBench(); buildPlaza(); buildCastle();
 { // lantern posts along the King's Road (from the market up)
   const M=MAIN.pts; let side=1; for(let i=10;i<M.length-4;i+=11){ const p=M[i], q=M[i+1]; if(p.z>70) continue; const tx=q.x-p.x, tz=q.z-p.z, tl=Math.hypot(tx,tz); const nx=-tz/tl, nz=tx/tl; side=-side;
     const x=p.x+nx*side*(MAIN.w/2+.9), z=p.z+nz*side*(MAIN.w/2+.9); if(solidAt(x,z,.6)) continue; lampPost(x,z,Math.atan2(-nx*side,-nz*side)); } }
@@ -1784,7 +1930,7 @@ fence(FIELD.x0,FIELD.z0,FIELD.x1,FIELD.z0); fence(FIELD.x1,FIELD.z0,FIELD.x1,FIE
 
 // ----- 04b_nature.js
 // ===================== 04b NATURE : Blackwood (purple forest), pines, dead trees, rocks, glowing mushrooms, wheat, mountains, glade, ruins, pier
-const BLACKWOOD={x0:-205,x1:-82,z0:-125,z1:112}, GLADE={x:-150,z:18,r:15};
+// (BLACKWOOD and GLADE moved to 01e_map.js : Blackwood is past Hobb Garrow's barrier now, step 4)
 function jitter(g,a){ const p=g.attributes.position, m=new Map(); for(let i=0;i<p.count;i++){ const k=p.getX(i).toFixed(3)+p.getY(i).toFixed(3)+p.getZ(i).toFixed(3); if(!m.has(k)) m.set(k,[(Math.random()-.5)*a,(Math.random()-.5)*a,(Math.random()-.5)*a]); const j=m.get(k); p.setXYZ(i,p.getX(i)+j[0],p.getY(i)+j[1],p.getZ(i)+j[2]); } g.computeVertexNormals(); return g; }
 // trunk : a stacked cylinder bent by a function of height, tapering
 function trunkGeo(h,r0,r1,bend,seg=6){ const g=new THREE.CylinderGeometry(r1,r0,h,seg,8); g.translate(0,h/2,0); const p=g.attributes.position;
@@ -1811,22 +1957,27 @@ const BARK=wmat(barkTex(),1,2);
 const LEAF={twisted:new THREE.MeshLambertMaterial({map:leafTex('dark').map,flatShading:true}), oak:new THREE.MeshLambertMaterial({map:leafTex('green').map,flatShading:true}), pine:new THREE.MeshLambertMaterial({map:leafTex('green').map,flatShading:true})};
 const TREES=[]; // {x,z,r} for collisions
 function plantForest(type,spots,variants=4,tint){
-  const V=[...Array(variants)].map((_,i)=>treeVariant(type,i)); const per=V.map(()=>[]); spots.forEach((s,i)=>per[i%variants].push(s));
+  // one instanced mesh per variant ; a forest wider than 300 m (Blackwood) is also cut into 192 m cells, so far groves are culled (farCull)
+  const V=[...Array(variants)].map((_,i)=>treeVariant(type,i)); const per=new Map();
+  let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9; for(const s of spots){ x0=Math.min(x0,s.x); x1=Math.max(x1,s.x); z0=Math.min(z0,s.z); z1=Math.max(z1,s.z); } const C=Math.max(x1-x0,z1-z0)>300?192:1e9;
+  spots.forEach((s,i)=>{ const key=(i%variants)+'|'+Math.floor(s.x/C)+'|'+Math.floor(s.z/C); let l=per.get(key); if(!l) per.set(key,l=[]); l.push(s); });
   const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(), c=new THREE.Color();
-  V.forEach((v,k)=>{ const list=per[k]; if(!list.length) return;
+  per.forEach((list,key)=>{ const v=V[+key.split('|')[0]]; if(!list.length) return;
     const it=new THREE.InstancedMesh(v.trunk,BARK,list.length); it.castShadow=true; it.receiveShadow=true;
     const il=v.leaves?new THREE.InstancedMesh(v.leaves,LEAF[type],list.length):null; if(il){ il.castShadow=true; il.receiveShadow=true; }
     list.forEach((s,j)=>{ e.set(0,s.ry,0); q.setFromEuler(e); m4.compose(V3(s.x,hAt(s.x,s.z)-.3,s.z),q,V3(s.s,s.s*RS(.9,1.15),s.s)); it.setMatrixAt(j,m4); if(il){ il.setMatrixAt(j,m4); tint(c); il.setColorAt(j,c); } TREES.push({x:s.x,z:s.z}); addSolid(s.x,s.z,.7*s.s,.7*s.s); });
-    scene.add(it); if(il) scene.add(il); }); }
+    scene.add(it); farCull(it); if(il){ scene.add(il); farCull(il); } }); }
 function freeGround(x,z,clear=1.5,padM=1.5){ if(hAt(x,z)<1.8) return false; const n=roadNear(x,z); if(n.r&&n.d<n.r.w/2+clear) return false;
-  for(const p of PADS) if(Math.abs(x-p.x)<p.w/2+p.margin+padM&&Math.abs(z-p.z)<p.d/2+p.margin+padM) return false; if(solidAt(x,z,clear)) return false; return true; }
+  for(const p of padsAt(x,z)) if(inPad(p,x,z,p.margin+padM)) return false; if(solidAt(x,z,clear)) return false; return true; }
 function scatter(n,box,test,minD=0){ const out=[]; for(let t=0;t<n*8&&out.length<n;t++){ const x=RS(box.x0,box.x1), z=RS(box.z0,box.z1); if(!test(x,z)) continue; if(minD&&out.some(o=>(o.x-x)**2+(o.z-z)**2<minD*minD)) continue; out.push({x,z,ry:RS(0,6.28),s:RS(.8,1.25)}); } return out; }
 // Blackwood : purple and teal canopies
-plantForest('twisted',scatter(560,BLACKWOOD,(x,z)=>freeGround(x,z,2.2)&&hollowK(x,z)<.3&&Math.hypot(x-GLADE.x,z-GLADE.z)>GLADE.r+2&&!(x>-92&&rnd()<.6),3.2),6,c=>c.setHSL(pickS([.72,.76,.8,.52,.55,.68]),RS(.25,.5),RS(.42,.62)));
+// (step 4 : the box is 5x bigger, past the barrier ; a denser band stands along the bank as the "wall of Blackwood", 00.8 item 2)
+const BW_OK=(x,z)=>freeGround(x,z,2.2)&&Math.hypot(x-GLADE.x,z-GLADE.z)>GLADE.r+2&&Math.hypot(x-GCAMP.x,z-GCAMP.z)>18&&Math.hypot(x-THORNHOLLOW.x,z-THORNHOLLOW.z)>14&&Math.hypot(x-WOODHUT.x,z-WOODHUT.z)>11;
+plantForest('twisted',[...scatter(1150,BLACKWOOD,BW_OK,3.6),...scatter(170,{x0:BLACKWOOD.x0,x1:BLACKWOOD.x1,z0:RIDGE_Z-26,z1:RIDGE_Z-5},(x,z)=>BW_OK(x,z)&&Math.abs(x-BARRIER.x-3)>14,2.6)],6,c=>c.setHSL(pickS([.72,.76,.8,.52,.55,.68]),RS(.25,.5),RS(.42,.62)));
 // town trees : a few dark oaks between the houses
 plantForest('oak',scatter(46,{x0:-80,x1:80,z0:-125,z1:72},(x,z)=>freeGround(x,z,2.4,2.5)&&!(x>FIELD.x0-3&&x<FIELD.x1+3&&z>FIELD.z0-3&&z<FIELD.z1+3),9),4,c=>c.setHSL(RS(.22,.32),RS(.25,.4),RS(.4,.55)));
 // pines on the hills + the moor + dead trees
-plantForest('pine',scatter(380,{x0:-200,x1:200,z0:-228,z1:30},(x,z)=>freeGround(x,z,2)&&hollowK(x,z)<.1&&Math.hypot(x-IRONROOT.x,z-IRONROOT.z)>42&&(z<-128||x>92||x<-150)&&Math.hypot(x-CASTLE.x,z-CASTLE.z)>70&&!(x<-82&&z>BLACKWOOD.z0),4),5,c=>c.setHSL(RS(.38,.5),RS(.2,.35),RS(.32,.45)));
+plantForest('pine',scatter(380,{x0:-200,x1:200,z0:-228,z1:30},(x,z)=>freeGround(x,z,2)&&hollowK(x,z)<.1&&Math.hypot(x-IRONROOT.x,z-IRONROOT.z)>42&&(z<-128||x>92||x<-150)&&Math.hypot(x-CASTLE.x,z-CASTLE.z)>70&&glimK(x,z)<.2,4),5,c=>c.setHSL(RS(.38,.5),RS(.2,.35),RS(.32,.45)));
 plantForest('dead',scatter(46,{x0:90,x1:190,z0:-120,z1:10},(x,z)=>freeGround(x,z,2.5),7),4,c=>c);
 // rocks
 { const RG=[0,1,2].map(()=>{ const g=new THREE.DodecahedronGeometry(1,0); jitter(g,.35); return g; }); const rm=new THREE.MeshLambertMaterial({map:mossTex().map,flatShading:true});
@@ -1837,7 +1988,7 @@ const SHROOM_MAT=new THREE.MeshLambertMaterial({color:0x2a1040,emissive:new THRE
 const SHROOM_MAT2=new THREE.MeshLambertMaterial({color:0x0a2a30,emissive:new THREE.Color(0x3ae0ff),emissiveIntensity:2.4});
 { const cap=new THREE.SphereGeometry(.16,7,4,0,Math.PI*2,0,Math.PI/2); cap.scale(1,.7,1); const stem=new THREE.CylinderGeometry(.04,.055,.25,5); stem.translate(0,-.12,0);
   const capG=mergeGeometries([cap.toNonIndexed(),stem.toNonIndexed()]);
-  const spots=scatter(150,BLACKWOOD,(x,z)=>freeGround(x,z,1,0)); const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
+  const spots=scatter(260,BLACKWOOD,(x,z)=>freeGround(x,z,1,0)); const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
   for(const [k,mat] of [[0,SHROOM_MAT],[1,SHROOM_MAT2]]){ const list=[]; spots.forEach((s,i)=>{ if(i%2!==k) return; for(let n=0;n<RS(3,7);n++) list.push({x:s.x+RS(-.8,.8),z:s.z+RS(-.8,.8),s:RS(.6,1.8)}); });
     const im=new THREE.InstancedMesh(capG,mat,list.length); list.forEach((s,j)=>{ e.set(RS(-.2,.2),RS(0,6),RS(-.2,.2)); q.setFromEuler(e); m4.compose(V3(s.x,hAt(s.x,s.z)+.25*s.s,s.z),q,V3(s.s,s.s,s.s)); im.setMatrixAt(j,m4); }); scene.add(im); }
   spots.filter((_,i)=>i%9===0).forEach((s,i)=>lightSrc(s.x,hAt(s.x,s.z)+.8,s.z,i%2?0x3ae0ff:0x9a5aff,10,.4)); }
@@ -1850,9 +2001,9 @@ const SHROOM_MAT2=new THREE.MeshLambertMaterial({color:0x0a2a30,emissive:new THR
   const im=new THREE.InstancedMesh(geo,mat,list.length), m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(), c=new THREE.Color();
   list.forEach(([x,z],j)=>{ e.set(0,RS(0,6),0); q.setFromEuler(e); const s=RS(.85,1.2); m4.compose(V3(x,hAt(x,z)-.05,z),q,V3(s,s,s)); im.setMatrixAt(j,m4); c.setHSL(RS(.1,.13),RS(.5,.7),RS(.45,.6)); im.setColorAt(j,c); });
   im.receiveShadow=true; scene.add(im); }
-// mountains all around (except the sea) + sea stacks
+// sea stacks off the beach (the land mountains are the chain, the Peak and the far silhouettes of 02_terrain.js now)
 { const mm=new THREE.MeshLambertMaterial({color:0x3a3248,flatShading:true}), sm=new THREE.MeshLambertMaterial({color:0x2a2a34,flatShading:true});
-  for(let i=0;i<54;i++){ const a=i/54*Math.PI*2; const dx=Math.sin(a), dz=-Math.cos(a); const sea=dz>.45; const R=sea?RS(330,520):RS(250,340);
+  for(let i=0;i<54;i++){ const a=i/54*Math.PI*2; const dx=Math.sin(a), dz=-Math.cos(a); const sea=dz>.45; const R=sea?RS(330,520):RS(250,340); if(!sea||dx*R<-120) continue;
     const r=sea?RS(14,30):RS(70,130), h=sea?RS(20,55):RS(80,170); const g=new THREE.ConeGeometry(r,h,7,4); jitter(g,r*.18); const m=new THREE.Mesh(g,sea?sm:mm); m.position.set(dx*R,h/2-(sea?8:12),-40+dz*R); m.rotation.y=RS(0,6); scene.add(m); } }
 // ---------- Old Moss's glade : a campfire ring
 { const y=hAt(GLADE.x,GLADE.z), fr=new Frame(GLADE.x,y,GLADE.z,0); for(let k=0;k<10;k++){ const a=k/10*6.28; fr.geo(G('fireStone',()=>jitter(new THREE.DodecahedronGeometry(.32,0),.1)),MAT.stone,Math.sin(a)*1.1,.12,Math.cos(a)*1.1); }
@@ -1916,7 +2067,7 @@ const GIANT=[]; // {x,z,s,ry,v,col}
 function giantAt(x,z,s,v=null,col=null){ GIANT.push({x,z,s,ry:RS(0,6.28),v:v??Math.floor(rnd()*SHROOM_V.length),col}); addSolid(x,z,4.5*.34*s,4.5*.34*s,0,hAt(x,z)+9*s); }
 // the hollow : a forest of them, the biggest in the middle ; a few lean out of Blackwood too
 for(const s of scatter(46,{x0:-188,x1:-68,z0:-228,z1:-112},(x,z)=>inHollow(x,z,.3)&&freeGround(x,z,3,3)&&Math.hypot(x-HEART.x,z-HEART.z)>15&&Math.hypot(x-GCAMP.x,z-GCAMP.z)>17,10.5)) giantAt(s.x,s.z,RS(.55,1.55)*(.7+hollowK(s.x,s.z)*.6));
-for(const s of scatter(14,BLACKWOOD,(x,z)=>freeGround(x,z,3,2)&&z<40,14)) giantAt(s.x,s.z,RS(.4,.8));
+for(const s of scatter(14,{x0:-330,x1:-110,z0:-110,z1:110},(x,z)=>glimK(x,z)>.6&&freeGround(x,z,3,2),14)) giantAt(s.x,s.z,RS(.4,.8));   // a few stand in the Glimmerhollow's north band (step 4)
 for(const [x,z,s] of [[-118,-140,1.25],[-142,-150,1.05],[-96,-172,1.4],[-160,-196,1.3]]) giantAt(x,z,s); // landmarks you see from the path
 { const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(), c=new THREE.Color(); const PAL=[0xa060d8,0x7a48c8,0xc8509a,0x5a80c8,0x6a50b8,0xb070d0,0x8a3a8a];
   SHROOM_V.forEach((v,k)=>{ const list=GIANT.filter(o=>o.v===k); if(!list.length) return;
@@ -2011,7 +2162,8 @@ function makeIsland(x,y,z,R,fall=true){ const g=new THREE.Group(); g.position.se
   for(let i=0;i<4;i++){ const m=new THREE.Mesh(CRY_V[i%3],CRY_M[i%2]); const a=RS(0,6.28); m.position.set(Math.sin(a)*R*.6,-.2,Math.cos(a)*R*.6); m.scale.setScalar(R*RS(.07,.14)); m.rotation.y=RS(0,6); g.add(m); }
   if(fall){ for(const ry of[0,Math.PI/2]){ const f=new THREE.Mesh(new THREE.PlaneGeometry(R*.22,R*5.5),FALL_M); f.position.set(R*.8,-R*2.75,0); f.rotation.y=ry; g.add(f); } }
   scene.add(g); MYTH.islands.push({g,y,ph:RS(0,6.28),sp:RS(.1,.2)}); return g; }
-for(const [x,y,z,R,f] of [[-125,118,-172,22,1],[-58,150,-238,14,1],[72,136,-252,18,1],[-218,104,-62,12,0],[196,140,-214,16,1],[-165,178,-262,10,0],[246,160,-92,11,0],[10,205,-330,28,1],[-260,170,60,15,1]]) makeIsland(x,y,z,R,!!f);
+// no floating islands in the Glimmerhollow (7.3 and section 20 [DÉCIDÉ]) : makeIsland stays for later use, the list is empty
+for(const [x,y,z,R,f] of []) makeIsland(x,y,z,R,!!f);
 // ---------- Ironroot Hold : the dwarf gate cut into the north-east cliff
 const IRON_Y=hAt(IRONROOT.x,IRONROOT.z+4);
 { const fr=new Frame(IRONROOT.x,IRON_Y,IRONROOT.z,0), st=MAT.stone, dark=MAT.dark, ember=glowMat(0x2a0a04,0xff7a2a,2.8), gold=MC(0x8a6a2a);
@@ -2066,6 +2218,1043 @@ if(HUM_OK) for(const s of[-1,1]){ const o=dwarfLook({hat:'dhelm',beard:'long'});
   g.userData.hold=true; animHuman(g,0,0,0); g.traverse(m=>{ if(m.isMesh){ m.material=STATUE_M; m.castShadow=true; m.receiveShadow=true; } });
   const x=IRONROOT.x+s*13.6, z=IRONROOT.z-1.8; g.position.set(x,IRON_Y+1.2,z); g.scale.setScalar(6.4); g.rotation.y=-s*.25; scene.add(g);
   const fr=new Frame(x,IRON_Y,z,0); fr.box(3.4,1.2,3.4,MAT.stone,0,.6,0,2.5); addSolid(x,z,3.4,3.4); }
+
+// ----- 04d_dunmere.js
+// ===================== 04d DUNMERE : the town for the start of the game (step 4, phase 1)
+// The Low market with Thrupp's Machine Stall, the Hoard House (front and back door), Dagny's forge room (10 x 8, open barn door),
+// Lucan's Pawn, the Dunmere Vaults door, the sewer grate, the Land Office counter (High Street), the criers' platform,
+// the shore boardwalk and the old dock, gulls and delivery drones, and the town people of the start (placed and idle).
+// Section 20 : no screens (the shack screens become paper proclamations), no lit windows in the Low, no pawnbroker stick.
+// Phase 3 takes over the people and the places through DUNMERE :
+//   DUNMERE.npcs.<id> = {id, name, g, h0, line, talk, solid, off}   talk = its INTERACT entry (set .act, .label, .when or .off)
+//                                                                    off = true : this file stops turning and animating that person
+//   DUNMERE.spots.<id> = INTERACT entries of places (doors, counters, the dock...)   DUNMERE.pos.<id> = useful points (V3)
+//   DUNMERE.tick(dt,t) runs every frame (hooked on updateEmitters, see the end of the file)
+const DUNMERE={npcs:{},list:[],spots:{},pos:{},drones:[],gulls:[],roofs:[],tick:null};
+{
+// ---------- small tools (own seeded random : the shared rnd() sequence of the later files stays the same)
+let _s=0x5eed04d|0; const dr=()=>{ _s=_s+0x6D2B79F5|0; let t=Math.imul(_s^_s>>>15,1|_s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
+const dR=(a,b)=>a+(b-a)*dr(), dPick=a=>a[Math.floor(dr()*a.length)];
+// a material copy that is not merged with the original (clone() copies userData.sbid)
+const own=(m,col)=>{ const c=m.clone(); delete c.userData.sbid; if(col!=null) c.color=new THREE.Color(col); return c; };
+const _cl={}; const cloth=c=>_cl[c]||(_cl[c]=SM({map:clothTex(c).map,roughness:1}));
+const SOOT=own(MAT.slate,0x4a4246), STONE_D=own(MAT.stone,0x8a8488), RUST=own(MAT.metal,0xa86a48), HULL=own(MAT.plankD,0x9a8a78);
+HULL.side=THREE.DoubleSide;
+const DARKGLASS=MC(0x16161a), BRASS=SM({color:0xa08030,metalness:.5,roughness:.45}), GLASS_C=new THREE.MeshLambertMaterial({color:0xb8d0d8,transparent:true,opacity:.25,depthWrite:false});
+// the way a frame's local direction points in the world (a sign plane faces +z, a person looks down +z)
+const face=(fr,lx,lz)=>{ const a=fr.world(0,0,0), b=fr.world(lx,0,lz); return Math.atan2(b.x-a.x,b.z-a.z); };
+const solidL=(fr,lx,lz,w,d,ry,top=null)=>{ const p=fr.world(lx,0,lz); return addSolid(p.x,p.z,w,d,ry,top); };
+const think=line=>()=>say('',['<i>('+line+')</i>']);
+const spot=(id,p,r,label,act)=>DUNMERE.spots[id]=addInteract({pos:p,r,label:()=>label,act});
+function putSign(fr,text,w,h,lx,ly,lz,dir,o={}){ const m=sign(text,w,h,o); m.position.copy(fr.world(lx,ly,lz)); m.rotation.y=dir; scene.add(m); return m; }
+// a small lantern : iron cage, glass, a bracket going back along local -z (towards the wall)
+function lamp(fr,x,y,z,lit=true,ry=0,arm=.3){ const f=fr.sub(x,y,z,ry);
+  if(arm) f.box(.04,.04,arm,MAT.iron,0,.16,-arm/2);
+  f.box(.24,.04,.24,MAT.iron,0,.13,0); f.box(.22,.04,.22,MAT.iron,0,-.15,0); for(const a of[-1,1]) for(const b of[-1,1]) f.box(.03,.28,.03,MAT.iron,a*.1,0,b*.1);
+  f.cone(.17,.14,MAT.iron,0,.22,0,4); f.box(.16,.24,.16,lit?MAT.lantern:DARKGLASS,0,0,0,0,0,0,0,false);
+  const w=f.world(0,0,0); if(lit) lightSrc(w.x,w.y,w.z,0xff9a3a,22,1); return w; }
+// textures drawn once
+const POSTER=new THREE.MeshLambertMaterial({map:canvasTex(256,320,(g,W,H)=>{ g.fillStyle='#d8ccb0'; g.fillRect(0,0,W,H); speckle(g,W,H,900,.12,false,2);
+  g.fillStyle='#2a1a10'; g.textAlign='center'; g.textBaseline='middle';
+  for(const [t,y,s] of [['BY ORDER',40,34],['OF THE KING',76,28],['CURFEW AT TEN',206,24],['FABRIC SOLD AFTER DARK',236,18],['IS CONTRABAND',262,22]]){ fitFont(g,t,W*.84,s); g.fillText(t,W/2,y); }
+  g.beginPath(); g.moveTo(W/2-38,170); g.lineTo(W/2-38,128); g.lineTo(W/2-19,146); g.lineTo(W/2,118); g.lineTo(W/2+19,146); g.lineTo(W/2+38,128); g.lineTo(W/2+38,170); g.closePath(); g.fill();
+  g.fillStyle='#7a1a14'; g.beginPath(); g.arc(W*.78,H-24,13,0,6.3); g.fill(); g.strokeStyle='rgba(0,0,0,.45)'; g.lineWidth=6; g.strokeRect(3,3,W-6,H-6); })});
+const KINGBAN=new THREE.MeshLambertMaterial({side:THREE.DoubleSide,alphaTest:.5,map:canvasTex(128,320,(g,W,H)=>{ g.clearRect(0,0,W,H);
+  const body=()=>{ g.beginPath(); g.moveTo(0,0); g.lineTo(W,0); g.lineTo(W,H); g.lineTo(W/2,H-34); g.lineTo(0,H); g.closePath(); };
+  body(); g.fillStyle='#6e6e72'; g.fill(); g.save(); body(); g.clip(); for(let y=0;y<H;y+=3){ g.fillStyle='rgba(0,0,0,.08)'; g.fillRect(0,y,W,1); } folds(g,W,H,14,.2); g.restore();
+  g.strokeStyle='#c8c4bc'; g.lineWidth=5; g.beginPath(); g.moveTo(8,8); g.lineTo(W-8,8); g.lineTo(W-8,H-14); g.lineTo(W/2,H-44); g.lineTo(8,H-14); g.closePath(); g.stroke();
+  g.fillStyle='#d8d4cc'; const cx=W/2, cy=H*.4; g.beginPath(); g.moveTo(cx-34,cy+22); g.lineTo(cx-34,cy-16); g.lineTo(cx-17,cy+2); g.lineTo(cx,cy-26); g.lineTo(cx+17,cy+2); g.lineTo(cx+34,cy-16); g.lineTo(cx+34,cy+22); g.closePath(); g.fill();
+  g.fillRect(cx-36,cy+26,72,8); for(const x of[-34,0,34]){ g.beginPath(); g.arc(cx+x,cy+(x?-20:-30),5,0,6.3); g.fill(); } })});
+const NETM=new THREE.MeshLambertMaterial({side:THREE.DoubleSide,alphaTest:.5,map:canvasTex(128,128,(g,W,H)=>{ g.clearRect(0,0,W,H); g.strokeStyle='#8a7a58'; g.lineWidth=2;
+  for(let i=0;i<=W;i+=16){ g.beginPath(); g.moveTo(i,0); g.lineTo(i+8,H); g.stroke(); g.beginPath(); g.moveTo(0,i); g.lineTo(W,i+6); g.stroke(); } g.clearRect(70,40,30,26); },false)});
+const MAPM=new THREE.MeshLambertMaterial({map:canvasTex(256,180,(g,W,H)=>{ g.fillStyle='#cdbd96'; g.fillRect(0,0,W,H); speckle(g,W,H,700,.12,false,2);
+  g.fillStyle='#7a8a90'; g.beginPath(); g.moveTo(0,H); g.lineTo(0,H*.72); g.bezierCurveTo(W*.3,H*.82,W*.6,H*.66,W,H*.8); g.lineTo(W,H); g.fill();
+  g.strokeStyle='#5a3a20'; g.lineWidth=3; g.beginPath(); g.moveTo(W*.52,H*.72); g.bezierCurveTo(W*.46,H*.5,W*.56,H*.3,W*.5,H*.04); g.stroke(); g.lineWidth=2; g.beginPath(); g.moveTo(W*.5,H*.42); g.lineTo(W*.12,H*.3); g.stroke();
+  g.fillStyle='rgba(60,40,20,.55)'; for(let i=0;i<70;i++) g.fillRect(W*.2+Math.random()*W*.6,H*.1+Math.random()*H*.55,6,5);
+  for(const c of['#a01c14','#1c4aa0','#d8c040','#a01c14','#2a7a2a','#a01c14']){ g.fillStyle=c; g.beginPath(); g.arc(W*.15+Math.random()*W*.7,H*.12+Math.random()*H*.55,4,0,6.3); g.fill(); }
+  g.strokeStyle='#3a2414'; g.lineWidth=8; g.strokeRect(0,0,W,H); })});
+const BLOBM=new THREE.MeshBasicMaterial({color:0,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,
+  map:canvasTex(64,64,(g)=>{ const gr=g.createRadialGradient(32,32,0,32,32,32); gr.addColorStop(0,'rgba(0,0,0,.8)'); gr.addColorStop(.5,'rgba(0,0,0,.55)'); gr.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=gr; g.fillRect(0,0,64,64); },false)});
+const BLOBG=new THREE.PlaneGeometry(1.15,1.15).rotateX(-Math.PI/2);
+
+// ---------- people : a body, a round shadow, a solid, one placeholder line (phase 3 replaces talk.act)
+function npc(id,name,look,x,z,h,line,{y=null,solid=true,talkAt=null,r=2.3,label=null}={}){
+  const g=makeFolk(look), gy=y??hAt(x,z); g.position.set(x,gy,z); g.rotation.y=h; compactRig(g); scene.add(g);
+  const blob=new THREE.Mesh(BLOBG,BLOBM); blob.position.y=.04; blob.renderOrder=1; blob.userData.blob=true; g.add(blob);
+  const n={id,name,g,h,h0:h,line,blob,off:false,solid:solid?addSolid(x,z,.8,.8):null};
+  n.talk=addInteract({pos:talkAt||V3(x,gy,z),r,label:()=>label||('Talk to '+name),act:()=>say(name,[n.line])});
+  DUNMERE.npcs[id]=n; DUNMERE.list.push(n); return n; }
+// a thing in the right hand (same socket use as the Ironroot dwarves' hammers)
+function inHand(n,obj){ const u=n.g.userData; if(!u.hands) return; obj.rotation.x=Math.PI/2; obj.position.set(0,-.07,.01); u.hands[1].add(obj); }
+const LOOKS={
+  vendor:{female:true,skin:0xd8a882,hair:0x4a3020,hairStyle:'bun',age:1,top:'dress',topC:0x5a4a3a,fab:'twill',tabard:0x8a7a5a,belt:0x3a2a1a,hat:'coif',hatC:0x7a3a2a,bottom:'hose',botC:0x3a2a20,feet:'boots',dirt:.45},
+  gideon:{skin:0xe0b494,hair:0x8a8680,hairStyle:'messy',age:2,build:'thin',hgt:.93,hunch:.28,top:'tunic',topC:0x2a3a5a,fab:'denim',belt:0x1a1410,bottom:'hose',botC:0x2a3a5a,feet:'boots',dirt:.35},
+  agathe:{female:true,skin:0xe0b494,hair:0x9a968e,hairStyle:'bun',age:2,build:'big',wide:1.18,top:'dress',topC:0x5e5244,fab:'twill',ragged:true,trim:0x7a3a2a,belt:0x2a1a10,bottom:'hose',botC:0x2a2420,feet:'boots'},
+  tobin:{skin:0xd89070,hair:0x8a8680,hairStyle:'bald',beard:'stubble',age:1,build:'big',top:'tunic',topC:0x6e6a66,fab:'twill',ragged:true,belt:0x3a2a1a,bottom:'hose',botC:0x4a4440,feet:'boots'},
+  dagny:{female:true,skin:0xe0b494,hair:0xd8b860,hairStyle:'braid',hgt:.74,wide:1.3,deep:1.16,headS:1.12,build:'big',top:'tunic',topC:0x6a4a34,fab:'leather',tabard:0x4a2e1a,belt:0x1a1410,trim:0xc8a040,bottom:'hose',botC:0x2a2420,feet:'boots',dirt:.55},
+  lucan:{skin:0xe8c4a4,hair:0x161412,hairStyle:'messy',age:1,build:'thin',top:'tunic',topC:0x3a1a3a,fab:'silk',trim:0xc8a040,belt:0x1a1010,bottom:'hose',botC:0x1e1a1a,feet:'boots'},
+  crier:{skin:0xd8a882,hair:0x2a1d14,hairStyle:'short',beard:'full',age:1,top:'tunic',topC:0x6e6e72,fab:'twill',tabard:0x4a4a52,trim:0xc8c4bc,belt:0x1a1410,bottom:'hose',botC:0x3a3a40,feet:'boots',hat:'coif',hatC:0x3a3a40},
+  quill:{skin:0xe0b494,hair:0x9a968e,hairStyle:'bald',beard:'stubble',age:2,build:'thin',hunch:.15,top:'tunic',topC:0x5a3a24,fab:'corduroy',belt:0x2a1a10,trim:0x8a6a3a,bottom:'hose',botC:0x4a3020,feet:'boots'},
+};
+
+// ---------- props
+function stallFrame(f,tarp,w=2.9,d=1.7){ for(const sx of[-1,1]) for(const sz of[-1,1]){ const h=sz<0?2.65:2.35; f.box(.12,h,.12,MAT.beam,sx*(w/2-.05),h/2,sz*(d/2),0,dR(-.04,.04),0,dR(-.04,.04)); }
+  f.box(w,.1,1.0,MAT.plankG,0,.92,d/2-.55,1); f.box(w,.85,.06,MAT.plankD,0,.46,d/2+.02,1);
+  f.box(w+.4,.04,d+.6,cloth(tarp),0,2.52,0,0,-.17,0,dR(-.05,.05)); f.box(dR(.6,1.1),.03,dR(.4,.7),cloth(dPick([0x4a4238,0x3a3a36,0x5a4a3a])),dR(-.8,.8),2.57,dR(-.3,.3),0,-.17,dR(-.4,.4),0); }
+function ragStack(f,x,y,z,n=4){ for(let k=0;k<n;k++) f.box(dR(.36,.46),.07,dR(.26,.32),cloth(dPick([0x6e6a66,0x5a4a3a,0x4a4a52,0x7a6a50,0x3a3430,0x6a4a3a])),x+dR(-.03,.03),y+.035+k*.07,z,0,0,dR(-.2,.2),0); }
+function ragPile(f,x,z,s=1){ for(let k=0;k<5;k++) f.geo(G('dmrag',()=>{ const g=new THREE.SphereGeometry(.5,7,5); g.scale(1,.55,.9); return jitter(g,.12); }),cloth(dPick([0x6e6a66,0x5a4a3a,0x4a4a52,0x7a6a50,0x6a2a24,0x2a3a4a,0x8a7a5a])),x+dR(-.5,.5)*s,dR(.15,.4)*s,z+dR(-.5,.5)*s,0,dR(0,6),0,s*dR(.8,1.2),s*dR(.8,1.2),s*dR(.8,1.2)); }
+function scissors(f,x,y,z){ f.box(.025,.3,.02,MAT.iron,x-.03,y,z,0,0,0,.35); f.box(.025,.3,.02,MAT.iron,x+.03,y,z,0,0,0,-.35); for(const s of[-1,1]) f.geo(G('dmring',()=>new THREE.TorusGeometry(.04,.01,4,8)),MAT.iron,x+s*.09,y-.17,z); }
+// a small sewing machine (in the glass case)
+function machineProp(f,x,y,z,col){ const m=MC(col); f.box(.4,.05,.2,MAT.plankD,x,y+.025,z); f.box(.08,.22,.13,m,x+.14,y+.16,z); f.box(.36,.08,.12,m,x,y+.3,z); f.box(.07,.14,.1,m,x-.15,y+.2,z); f.geo(cylGeo(.06,.06,.03,10),MAT.iron,x+.2,y+.3,z,0,0,Math.PI/2); }
+// the treadle machine : cast iron legs, wooden top, flywheel and pedal
+function treadle(f,x,z,ry){ const t=f.sub(x,0,z,ry);
+  for(const s of[-1,1]){ t.box(.05,.72,.42,MAT.iron,s*.38,.36,0); t.box(.05,.05,.42,MAT.iron,s*.38,.12,0); }
+  t.box(.9,.05,.48,MAT.plankD,0,.75,0); t.box(.8,.04,.04,MAT.iron,0,.12,-.18); t.box(.5,.03,.26,MAT.iron,0,.14,.06,0,-.18,0,0);
+  t.geo(cylGeo(.22,.22,.04,14),MAT.iron,.43,.42,0,0,0,Math.PI/2); t.box(.01,.45,.01,MC(0x3a2a1a),.36,.62,0,0,0,0,.18);
+  const hm=MC(0x161616); t.box(.36,.06,.14,hm,0,.8,0); t.box(.08,.24,.13,hm,.14,.92,0); t.box(.38,.09,.12,hm,0,1.06,0); t.box(.07,.15,.1,hm,-.16,.95,0); t.geo(cylGeo(.07,.07,.03,10),MC(0x8a7a50),.21,1.06,0,0,0,Math.PI/2); }
+
+// ======================================================================= THE LOW MARKET (LOWMKT, the old Rag Hut yard)
+{ const y0=hAt(LOWMKT.x,LOWMKT.z), M=new Frame(LOWMKT.x,y0,LOWMKT.z,LOWMKT.ry);
+  M.geo(new THREE.PlaneGeometry(15.4,12.4).rotateX(-Math.PI/2),wmat(dirtTex(),4,3,{polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),0,.03,0,0,0,0,1,1,1,false);
+  // --- Thrupp's Machine Stall (Gideon Thrupp) : the first task of the game
+  const ms=M.sub(-4.4,0,-4.7,0); DUNMERE.pos.machineStall=ms.world(0,0,1.9);
+  for(const sx of[-1,1]) for(const sz of[-1,1]){ const h=sz<0?2.85:2.6; ms.box(.14,h,.14,MAT.beam,sx*1.72,h/2,sz*1.3,0); }
+  ms.box(3.5,2.5,.08,MAT.plankG,0,1.25,-1.3,1.4); for(const sx of[-1,1]) ms.box(.06,1.1,2.6,MAT.plankG,sx*1.74,.55,0,1.4);
+  ms.box(3.5,.1,.62,MAT.plank,0,.95,.95,1); ms.box(3.5,.88,.06,MAT.plankD,0,.46,1.26,1);
+  ms.box(4.0,.05,3.3,cloth(0x3a4450),0,2.8,0,0,-.12,0,0); ms.box(4.0,.4,.03,cloth(0x3a4450),0,2.58,1.66,0);
+  // the glass case (electric machines, behind glass) and the price tags
+  ms.box(2.4,.3,.6,MAT.plankD,0,.15,-.86,1); ms.box(2.4,1.3,.6,GLASS_C,0,.95,-.86,0,0,0,0,false); ms.box(2.4,.04,.58,MAT.plankD,0,.92,-.86,1);
+  for(const sx of[-1,1]) for(const sz of[-1,1]) ms.box(.04,1.3,.04,MAT.iron,sx*1.18,.95,-.86+sz*.29); ms.box(2.44,.05,.64,MAT.iron,0,1.62,-.86);
+  machineProp(ms,-.65,.3,-.86,0xd8ccb0); machineProp(ms,.65,.3,-.86,0x2a2a2e); machineProp(ms,0,.94,-.86,0x6a1a14);
+  for(const [t,x,y] of [['$600',-.65,.36],['$4000',.65,.36],['$25000',0,1.0]]) putSign(ms,t,.26,.1,x,y,-.55,face(ms,0,1),{bg:'#e8dcc0',fg:'#2a1a10',wood:false});
+  for(let k=0;k<5;k++) scissors(ms,-1.4+k*.32,2.0,-1.24);
+  ms.box(.5,.3,.3,MAT.iron,1.3,1.15,.95); ms.box(.04,.04,.4,MAT.iron,-1.2,1.02,.95);   // a toolbox, a screwdriver
+  treadle(ms,-1.0,1.85,.25); putSign(ms,'$40',.2,.1,-1.0,.8,2.12,face(ms,0,1)+.25,{bg:'#e8dcc0',fg:'#2a1a10',wood:false});
+  putSign(ms,'THRUPP · MACHINES · SCISSORS · REPAIRS',3.4,.4,0,2.36,1.34,face(ms,0,1),{bg:'#2a1c12',fg:'#e8d8b0'});
+  putSign(ms,'MACHINES',1.2,.32,-1.8,1.95,.2,face(ms,-1,0),{bg:'#2a1c12',fg:'#e8d8b0'});
+  lamp(ms,1.72,2.2,1.48,true,0,.18);
+  solidL(ms,0,0,3.7,2.9,LOWMKT.ry); { const p=ms.world(-1.0,0,1.85); addSolid(p.x,p.z,1.0,.6,LOWMKT.ry); DUNMERE.pos.treadle=V3(p.x,y0,p.z); }
+  spot('treadle',ms.world(-1.0,0,2.6).setY(y0),1.6,'Treadle machine, $40',think('A treadle machine. Forty dollars on the tag. Gideon watches your hands.'));
+  { const p=ms.world(.25,0,.15); npc('gideon','Gideon Thrupp',LOOKS.gideon,p.x,p.z,face(ms,0,1),'Eh? A customer. Mind the treadle, she bites.',{solid:false,talkAt:ms.world(.3,0,1.9).setY(y0),r:2.2}); }
+  // --- the vegetable seller's stall (scene 1 starts here)
+  const vs=M.sub(-4.4,0,4.7,Math.PI); stallFrame(vs,0x4a3a2a);
+  for(let k=0;k<3;k++){ const bx=-.95+k*.95; vs.cyl(.26,.22,.2,MAT.plankD,bx,1.07,.4,10,1,true);
+    for(let j=0;j<7;j++){ const x=bx+dR(-.14,.14), z=.4+dR(-.14,.14);
+      if(k===0) vs.geo(coneGeo(.035,.22,5),MC(0xc8602a),x,1.18,z,0,dR(0,6),Math.PI/2); else if(k===1) vs.geo(G('dmcab',()=>jitter(new THREE.IcosahedronGeometry(.11,0),.03)),MC(0x4a6a2a),x,1.19,z); else vs.geo(G('dmpot',()=>jitter(new THREE.DodecahedronGeometry(.06,0),.02)),MC(0x8a6a3a),x,1.16,z); } }
+  sack(vs,1.75,0,.4); sack(vs,-1.7,0,-.2); crate(vs,-1.75,0,.45,.5,.3);
+  lamp(vs,1.4,2.2,.88,true,0,.15); solidL(vs,0,0,3.0,1.9,LOWMKT.ry+Math.PI); DUNMERE.pos.vendorStall=vs.world(0,0,1.5).setY(y0);
+  { const p=vs.world(0,0,-.45); npc('vendor','Vegetable seller',LOOKS.vendor,p.x,p.z,face(vs,0,1),"Carrots don't sell themselves. Neither do rags.",{solid:false,talkAt:DUNMERE.pos.vendorStall,r:2.2}); }
+  // --- three poor stalls : rags, junk, pots and tools (grey and brown tarps)
+  { const a=M.sub(1.3,0,-4.7,0); stallFrame(a,0x5a5652); for(let k=0;k<5;k++) ragStack(a,-1.1+k*.55,.97,.3,2+Math.floor(dr()*3)); ragPile(a,-1.65,1.1,.45); solidL(a,0,0,3.0,1.9,LOWMKT.ry); lamp(a,-1.4,2.2,.88,true,0,.15); }
+  { const b=M.sub(1.3,0,4.7,Math.PI); stallFrame(b,0x4a3a2a); for(let k=0;k<4;k++) b.cyl(.13,.11,.16,MAT.iron,-1+k*.6,1.05,.35,8); b.geo(G('dmcoil',()=>new THREE.TorusGeometry(.18,.05,5,10)),MAT.rope,.9,1.0,.15,Math.PI/2,0,0);
+    for(let k=0;k<3;k++) b.box(.14,.2,.3,MC(0x2a1c12),-1.1+k*.25,1.07,.05); crate(b,1.75,0,0,.55,.2); solidL(b,0,0,3.0,1.9,LOWMKT.ry+Math.PI); }
+  { const c=M.sub(6.7,0,4.7,Math.PI); stallFrame(c,0x6a6258); for(let k=0;k<4;k++){ c.box(.05,.3,.05,MAT.beam,-1+k*.6,1.1,.3,0,0,0,.4); c.box(.12,.08,.05,MAT.iron,-1+k*.6+.06,1.24,.3); }
+    ragStack(c,1.0,.97,.3,3); sack(c,-1.7,0,.3); solidL(c,0,0,3.0,1.9,LOWMKT.ry+Math.PI); }
+  // a second fire barrel (04_town already left one in the aisle), crates, sacks
+  { const p=M.world(-1.0,0,0); barrel(new Frame(p.x,y0,p.z,0),0,0,0,true); addSolid(p.x,p.z,.7,.7); }
+  crate(M,-7.2,0,-1.6,.6,.4); crate(M,-7.2,.6,-1.6,.45,.1); sack(M,-7.0,0,-.7); crate(M,7.4,0,-5.6,.6,.2); sack(M,7.2,0,-4.6);
+  { const p=M.world(-7.2,0,-1.6); addSolid(p.x,p.z,.9,.9); }
+  // the hero's selling spot (a blanket on the ground) : phase 3 puts the selling scene here
+  M.box(1.7,.025,1.15,cloth(0x6a2a24),7.0,.045,-.4,0,0,.25,0,false); M.box(1.5,.03,.08,cloth(0xd8ccb0),7.0,.06,-.4,0,0,.25,0,false);
+  DUNMERE.pos.pitch=M.world(7.0,0,-.4).setY(y0);
+  // the one neon of the market (section 20 : very few neons) : pink, on a post at the road side
+  { const p=M.sub(-7.3,0,-2.4,0); p.cyl(.07,.09,3.4,MAT.beam,0,1.7,0,6); p.box(.08,.5,.08,MAT.iron,0,3.1,0);
+    const o={bg:'#120a10',fg:'#ff4fa0',glow:1.7,wood:false,font:'Tinos,"Times New Roman",serif'};
+    const a=putSign(p,'LOW MARKET',1.9,.42,-.07,2.9,0,face(p,-1,0),o), b=putSign(p,'LOW MARKET',1.9,.42,.07,2.9,0,face(p,1,0),o); b.material=a.material;
+    const w=p.world(0,2.9,0); DUNMERE.neon={mat:a.material,k:1.7,src:lightSrc(w.x,w.y,w.z,0xff4fa0,9,0),off:0}; addSolid(w.x,w.z,.3,.3); }
+  // Tobin waits at the market, by the fire
+  { const p=M.world(3.6,0,.2); npc('tobin','Tobin',LOOKS.tobin,p.x,p.z,face(M,-1,0),'Grey wool my whole life. How much?'); }
+}
+
+// ======================================================================= THE HOARD HOUSE (Mother Agathe) : tiny and crooked outside
+{ const y0=hAt(HOARD.x,HOARD.z), H=new Frame(HOARD.x,y0,HOARD.z,HOARD.ry), B=H.sub(-2.6,0,0,.03), bry=HOARD.ry+.03;
+  const wall=MAT.plankG;
+  // ground floor : 6.8 x 6.0, walls 2.9, patched with tin
+  for(const s of[-1,1]){ B.box(6.8,2.9,.14,wall,0,1.45,s*3,1.4); B.box(.14,2.9,6,wall,s*3.4,1.45,0,1.4); }
+  for(const [x,z] of [[-3.4,-3],[-3.4,3],[3.4,-3],[3.4,3]]) B.box(.2,3.0,.2,MAT.beam,x,1.5,z);
+  for(let k=0;k<7;k++){ const s=dPick([-1,1]); if(dr()<.5) B.box(dR(.5,1.1),dR(.4,.8),.04,dPick([MAT.metal,RUST,MAT.plankD]),dR(-2.6,2.6),dR(.4,2.4),s*3.08,1); else B.box(.04,dR(.4,.8),dR(.5,1.1),dPick([MAT.metal,RUST]),s*3.48,dR(.4,2.4),dR(-2.4,2.4),1); }
+  // the upper floor juts out and leans the other way ; rusty tin roof, a leaning chimney
+  const U=B.sub(.15,2.9,0,-.06); U.box(7.3,.18,6.5,MAT.beam,0,.09,0); U.box(7.2,2.3,6.4,MAT.plasterD,0,1.33,0,1.6);
+  const R=U.sub(0,0,0,.04), rise=Math.tan(.62)*3.2; gableRoof(R,7.2,6.4,2.48,.62,RUST,.4,.12);
+  for(const s of[-1,1]) R.geo(gableGeo(6.4,rise),wall,s*3.6,2.48,0,0,s*Math.PI/2,0);
+  R.box(.7,2.2,.7,STONE_D,-2.2,3.6,1.4,0,0,0,.09); R.box(.8,.12,.8,MAT.stone,-2.1,4.7,1.4,0,0,0,.09); { const w=R.world(-2.05,4.85,1.4); SMOKERS.push({x:w.x,y:w.y,z:w.z,t:0}); }
+  // windows stuffed with cloth (6.6 : windows blocked by linen)
+  const win=(f,x,y,z,ry)=>{ const w=f.sub(x,y,z,ry); w.box(.95,.85,.08,MAT.plankD,0,0,0); w.box(.75,.66,.1,MAT.dark,0,0,.01);
+    for(let k=0;k<3;k++) w.box(dR(.3,.5),dR(.25,.45),.12,cloth(dPick([0x6a2a24,0x8a7a5a,0x2a3a4a,0x6e6a66,0x5a3a5a])),dR(-.18,.18),dR(-.15,.15),.03+k*.01,0,dR(-.1,.1),0,dR(-.4,.4));
+    if(dr()<.5) w.box(.16,dR(.5,.9),.03,cloth(dPick([0x8a7a5a,0x6a2a24])),dR(-.2,.2),-.55,.08,0,0,0,dR(-.1,.1)); };
+  win(U,3.66,1.3,1.6,Math.PI/2); win(U,3.66,1.3,-.2,Math.PI/2); win(U,-3.66,1.3,0,-Math.PI/2); win(U,.8,1.3,3.26,0); win(U,-1.6,1.3,-3.26,Math.PI);
+  win(B,3.48,1.35,1.9,Math.PI/2); win(B,-.6,1.3,3.08,0); win(B,1.2,1.3,-3.08,Math.PI);
+  // the outside staircase along the front, the low front door under it, a lit lantern hanging under the landing
+  const sx=4.45, z0=3.6, z1=-1.8, top=2.9, n=9;
+  for(let i=0;i<n;i++) B.box(1.0,.06,.56,MAT.plank,sx,(i+1)*top/n,z0-(i+.5)*(z0-z1)/n,1);
+  const L=Math.hypot(z0-z1,top), an=Math.atan2(top,z0-z1);
+  for(const s of[-.5,.5]) B.box(.08,.24,L,MAT.beam,sx+s,top/2-.1,(z0+z1)/2,0,an,0,0);
+  B.box(.06,.06,L,MAT.beam,sx+.52,top/2+.85,(z0+z1)/2,0,an,0,0); for(let i=1;i<n;i+=3) B.box(.06,.9,.06,MAT.beam,sx+.52,(i+1)*top/n+.45,z0-(i+.5)*(z0-z1)/n);
+  B.box(1.0,.1,1.3,MAT.plank,sx,top,-2.45,1); for(const z of[-1.85,-3.05]) B.box(.14,top,.14,MAT.beam,sx+.45,top/2,z);
+  B.geo(archGeo(.95,1.55),MAT.dark,3.49,0,-.7,0,Math.PI/2,0); B.box(.08,1.62,1.12,MAT.plankD,3.45,.81,-.7,0);
+  U.geo(archGeo(.9,1.8),MAT.dark,3.67,.05,-2.45,0,Math.PI/2,0);
+  B.box(.02,.3,.02,MAT.iron,3.95,2.45,-1.55); lamp(B,3.95,2.15,-1.55,true,0,0); DUNMERE.pos.hoardDoor=B.world(4.35,0,-.7).setY(y0);
+  // the back door (open at night, 6.7) : an unlit lantern
+  B.geo(archGeo(.95,1.7),MAT.dark,-3.49,0,1.3,0,-Math.PI/2,0); B.box(.08,1.78,1.1,MAT.plankD,-3.45,.89,1.3,0);
+  lamp(B,-3.72,2.15,1.3,false,-Math.PI/2,.25); DUNMERE.pos.hoardBack=B.world(-4.2,0,1.3).setY(y0);
+  // the yard : rag piles, bins, a hand cart, the painted sign at the gate
+  ragPile(H,6.4,-3.9,1.1); ragPile(H,5.0,-4.9,.9); ragPile(H,6.1,3.2,1.0);
+  for(const [x,z] of [[2.2,-4.6],[3.0,-4.9]]){ H.cyl(.36,.32,.95,MAT.metal,x,.48,z,10,1); H.cyl(.38,.38,.05,MAT.iron,x,.95,z,10); }
+  { const c=H.sub(6.5,0,.9,.4); c.box(1.2,.3,.8,MAT.plankD,0,.55,0,1); for(const s of[-1,1]) c.geo(cylGeo(.32,.32,.06,10),MAT.plankD,0,.32,s*.45,Math.PI/2,0,0); c.box(.06,.06,1.2,MAT.beam,-.8,.62,0,0,0,Math.PI/2,0); ragPile(c,0,0,.45); }
+  for(const z of[1.5,4.5]) H.box(.18,2.7,.18,MAT.beam,7.3,1.35,z); H.box(.1,.1,3.2,MAT.beam,7.3,2.6,3.0);
+  putSign(H,'THE HOARD HOUSE · MOTHER AGATHE',3.0,.55,7.42,2.2,3.0,face(H,1,0),{bg:'#3a1a14',fg:'#e8d8b0'}); putSign(H,'THE HOARD HOUSE · MOTHER AGATHE',3.0,.55,7.18,2.2,3.0,face(H,-1,0),{bg:'#3a1a14',fg:'#e8d8b0'});
+  { const a=H.sub(4.9,0,1.4,Math.PI/2); a.box(.6,.8,.04,MAT.dark,0,.55,.12,0,.18,0,0); a.box(.6,.8,.04,MAT.dark,0,.55,-.12,0,-.18,0,0); putSign(a,'BINS INSIDE',.5,.3,0,.62,.155,face(a,0,1)-.18,{bg:'#141414',fg:'#d8d0c0',wood:false}); }
+  // solids
+  solidL(B,0,0,7.5,6.9,bry,y0+8); solidL(B,sx,2.4,1.1,2.4,bry); solidL(B,sx+.45,-2.45,.3,1.4,bry);
+  for(const [x,z,w] of [[6.4,-3.9,1.6],[5.0,-4.9,1.3],[6.1,3.2,1.5],[2.6,-4.75,1.5],[6.5,.9,1.4]]) solidL(H,x,z,w,w,HOARD.ry);
+  for(const z of[1.5,4.5]) solidL(H,7.3,z,.3,.3,HOARD.ry); solidL(H,4.9,1.4,.5,.7,HOARD.ry);
+  spot('hoardDoor',DUNMERE.pos.hoardDoor,1.7,'The Hoard House',think('The low door is shut. Mother Agathe is out in the yard.'));
+  spot('hoardBack',DUNMERE.pos.hoardBack,1.7,'Back door',think('Locked. Something shifts behind it, soft, like a pile of coats. Not now.'));
+  { const p=H.world(4.3,0,-1.9); const a=npc('agathe','Mother Agathe',LOOKS.agathe,p.x,p.z,face(H,1,0),"BINS! Three a dig! Nobody cries at Agathe's!");
+    const u=a.g.userData; if(u.head){ const c=part(G('dmcig',()=>new THREE.CylinderGeometry(.006,.006,.07,4)),MC(0xe8e0d0),.03,-.075,.1,u.head,false); c.rotation.set(Math.PI/2-.2,0,.3); } }
+}
+
+// ======================================================================= DAGNY'S ROLLING FORGE : a 10 x 8 stone room, open on the street
+{ const y0=hAt(FORGE.x,FORGE.z), F=new Frame(FORGE.x,y0,FORGE.z,FORGE.ry), ry=FORGE.ry;
+  // walls (the barn door is in the -x wall, facing the King's Road)
+  F.box(.6,4,8,STONE_D,4.7,2,0,1.6); for(const s of[-1,1]) F.box(10,4,.6,STONE_D,0,2,s*3.7,1.6);
+  for(const s of[-1,1]) F.box(.6,4,1.5,STONE_D,-4.7,2,s*2.95,1.6); F.box(.6,.6,4.4,STONE_D,-4.7,3.7,0,1.6); F.box(.24,.3,4.9,MAT.beam,-5.05,3.32,0);
+  for(const s of[-1,1]) F.geo(gableGeo(8.0,Math.tan(.55)*4),STONE_D,s*4.7,4,0,0,s*Math.PI/2,0);
+  F.box(9.2,.06,6.8,MAT.rubble,0,.03,0,1.5);
+  // the barn door leaves, swung open against the wall
+  for(const s of[-1,1]){ F.box(.1,3.3,2.2,MAT.plankD,-5.1,1.65,s*3.3,1.4); F.box(.06,.16,2.5,MAT.beam,-5.18,1.65,s*3.3,0,s*.9,0,0); for(const y of[.5,2.8]) F.box(.06,.14,2.2,MAT.beam,-5.18,y,s*3.3); }
+  // the roof (sooty slate) is a real mesh : it hides while you stand inside (in-place cutaway)
+  { const roof=new THREE.Group(), d=8, half=d/2+.45, pitch=.55, rise=Math.tan(pitch)*(d/2), slope=half/Math.cos(pitch);
+    const add=(geo,mat,x,y,z,rx)=>{ const m=new THREE.Mesh(geo,mat); m.matrixAutoUpdate=false; m.matrix.copy(F.local(x,y,z,rx,0,0)); m.castShadow=true; m.receiveShadow=true; roof.add(m); };
+    for(const s of[-1,1]) add(boxGeo(10.9,.16,slope,1.6),SOOT,0,4+rise-Math.tan(pitch)*half/2+.05,s*half/2,s*pitch);
+    add(boxGeo(11,.22,.3,0),MAT.beam,0,4+rise+.12,0,0); scene.add(roof);
+    DUNMERE.roofs.push({g:roof,fr:F,ry,hw:5.2,hd:4.2}); }
+  // the rolling forge : an iron cart under a hood, its fire, the flue through the roof
+  { const c=F.sub(2.4,0,-1.7,0); c.box(2.0,.7,1.2,MAT.iron,0,.85,0); for(const sx of[-1,1]) for(const sz of[-1,1]) c.geo(cylGeo(.38,.38,.12,12),MAT.plankD,sx*.7,.38,sz*.66,Math.PI/2,0,0);
+    c.box(1.4,.15,.9,MAT.iron,0,1.28,0); c.box(1.2,.08,.7,MAT.ember,0,1.37,0,0,0,0,0,false);
+    for(let k=0;k<8;k++) c.geo(G('dmcoal',()=>jitter(new THREE.IcosahedronGeometry(.07,0),.03)),MC(0x141214),dR(-.5,.5),1.43,dR(-.28,.28));
+    for(const s of[-1,1]) c.box(1.0,.06,.06,MAT.beam,-1.4,.9,s*.4); c.box(.06,.06,.86,MAT.beam,-1.9,.9,0);
+    c.box(.5,.16,.2,MAT.iron,.75,1.5,.45); c.geo(coneGeo(1.15,1.0,4,0),MAT.iron,0,2.9,0,0,Math.PI/4,0); c.cyl(.18,.18,4.6,MAT.iron,0,5.6,0,8); c.cone(.32,.3,MAT.iron,0,8.05,0,8);
+    for(let k=0;k<3;k++) c.box(.03,.5,.03,MAT.iron,-.9+k*.12,1.0,.62,0,0,0,dR(-.2,.2));
+    const e=c.world(0,1.45,0); FIRES.push({x:e.x,y:e.y,z:e.z,s:.75}); DUNMERE.forgeFire=lightSrc(e.x,e.y+.5,e.z,0xff3a1a,70,2);
+    const t=c.world(0,8.1,0); SMOKERS.push({x:t.x,y:t.y,z:t.z,t:0}); DUNMERE.pos.forgeChimney=t; DUNMERE.pos.forgeFire=e; }
+  // anvil on its stump, the quench tub (it smokes), weapons on the wall, nails in heaps, coal, a bench
+  F.cyl(.32,.36,.55,MAT.plankD,.3,.275,-.2,9,1); F.box(.44,.1,.3,MAT.iron,.3,.6,-.2); F.box(.26,.14,.18,MAT.iron,.3,.72,-.2); F.box(.7,.16,.26,MAT.iron,.3,.87,-.2);
+  F.geo(coneGeo(.09,.32,6),MAT.iron,.81,.87,-.2,0,0,-Math.PI/2); DUNMERE.pos.anvil=F.world(.3,0,-.2).setY(y0);
+  F.cyl(.5,.46,.7,MAT.plankD,1.6,.35,2.2,12,1,true); for(const y of[.12,.58]) F.cyl(.51,.51,.05,MAT.iron,1.6,y,2.2,12); F.cyl(.47,.47,.02,MC(0x0a141a),1.6,.6,2.2,12);
+  { const w=F.world(1.6,.8,2.2); SMOKERS.push({x:w.x,y:w.y,z:w.z,t:.5}); }
+  F.box(.1,.1,5.6,MAT.beam,4.32,2.3,0);
+  for(const [k,z] of [['club',-2.5],['axe',-1.7],['knife',-1.0],['spear',-.3],['hammer',.5],['club',1.2],['knife',1.8],['axe',2.5]]){ const x=4.3, y=1.75;
+    if(k==='club'){ F.geo(cylGeo(.06,.03,.8,6),MAT.plankD,x,y,z); for(let i=0;i<4;i++) F.box(.012,.012,.08,MAT.iron,x-.06,y+.1+i*.07,z+dR(-.04,.04),0,0,Math.PI/2,0); }
+    else if(k==='axe'){ F.geo(cylGeo(.025,.025,.85,5),MAT.beam,x,y,z); F.box(.04,.2,.22,MAT.iron,x-.02,y+.32,z+.1); }
+    else if(k==='knife'){ F.box(.03,.42,.07,MAT.iron,x,y+.15,z); F.box(.04,.16,.06,MC(0x3a2414),x,y-.12,z); }
+    else if(k==='spear'){ F.geo(cylGeo(.018,.02,1.9,5),MAT.beam,x,y+.2,z); F.geo(coneGeo(.05,.22,4),MAT.iron,x,y+1.26,z); }
+    else { F.geo(cylGeo(.022,.026,.7,5),MAT.beam,x,y,z); F.box(.1,.12,.24,MAT.iron,x,y+.35,z); } }
+  for(let i=0;i<4;i++) F.geo(G('dmshoe',()=>new THREE.TorusGeometry(.09,.018,4,8,Math.PI*1.4)),MAT.iron,-1.8+i*.5,2.3,3.37,0,0,Math.PI*.8);
+  F.box(2.2,.08,.7,MAT.plank,-1.5,.9,2.95,1); for(const s of[-1,1]) F.box(.08,.9,.6,MAT.plankD,-1.5+s*1.0,.45,2.95); F.box(.2,.2,.3,MAT.iron,-2.3,1.04,2.9); F.box(.4,.06,.12,MAT.iron,-1.2,.97,2.8);
+  for(const [x,z,r] of [[-.6,-2.6,.38],[.4,-2.95,.3]]) F.geo(coneGeo(r,r*.7,7),MAT.iron,x,r*.35,z); F.cyl(.28,.26,.7,MAT.plankD,-1.6,.35,-2.85,9,1); F.cyl(.26,.26,.04,MAT.iron,-1.6,.71,-2.85,9);
+  F.geo(coneGeo(.7,.45,7),MC(0x141214),3.7,.22,1.7); F.box(.5,.26,.9,MC(0x4a2e1a),3.7,.75,-.5,0,0,0,.25);
+  // the sign over the barn door, a lit lantern beside it
+  putSign(F,'DAGNY · FORGE',2.6,.48,-5.2,3.85,0,face(F,-1,0),{bg:'#2a1210',fg:'#f0c8a0'});
+  lamp(F,-5.2,2.7,-2.7,true,-Math.PI/2,.15); DUNMERE.pos.forgeDoor=F.world(-5.6,0,0).setY(y0);
+  // solids : walls (the door stays open), the cart, the anvil, the tub, the bench, the heaps
+  solidL(F,4.7,0,.6,8,ry,y0+6.5); for(const s of[-1,1]){ solidL(F,0,s*3.7,10,.6,ry,y0+6.5); solidL(F,-4.7,s*2.95,.6,1.5,ry,y0+6.5); solidL(F,-5.1,s*3.3,.2,2.2,ry); }
+  solidL(F,2.1,-1.7,2.8,1.5,ry); solidL(F,.4,-.2,.9,.5,ry); solidL(F,1.6,2.2,1.05,1.05,ry); solidL(F,-1.5,2.95,2.3,.75,ry); solidL(F,-.6,-2.75,3.0,.8,ry); solidL(F,3.7,1.2,1.3,2.0,ry);
+  { const p=F.world(-.9,0,.7); const d=npc('dagny','Dagny',LOOKS.dagny,p.x,p.z,face(F,-1,0),"A weapon? You've got the arms for it, I suppose. Dwarves forge, everyone else pays. It's always been that way.");
+    inHand(d,makeHammer()); d.g.userData.hold=true; }
+}
+
+// ======================================================================= LUCAN'S PAWN : a narrow front, a barred window, a counter
+{ const y0=hAt(PAWN.x,PAWN.z), P=new Frame(PAWN.x,y0,PAWN.z,PAWN.ry), ry=PAWN.ry;
+  P.box(5.2,3.4,.2,MAT.plankG,0,1.7,-1.9,1.4); for(const s of[-1,1]) P.box(.2,3.4,4,MAT.plankG,s*2.5,1.7,0,1.4);
+  P.box(2.6,3.4,.2,MAT.plankG,-1.3,1.7,2.0,1.4); P.box(.8,3.4,.2,MAT.plankG,2.2,1.7,2.0,1.4); P.box(1.8,1.0,.2,MAT.plankG,.9,.5,2.0,1.4); P.box(1.8,1.3,.2,MAT.plankG,.9,2.75,2.0,1.4);
+  P.box(5,.06,3.8,MAT.plank,0,.03,0,1); P.box(5,.1,3.8,MAT.plankD,0,3.3,0,1);
+  // what is behind the bars : shelves of pawned things
+  for(const y of[.9,1.5,2.1]){ P.box(4.4,.05,.4,MAT.plankD,0,y,-1.6);
+    for(let k=0;k<7;k++){ const x=-2+k*.6+dR(-.1,.1), r=dr();
+      if(r<.3) P.geo(cylGeo(.11,.11,.05,12),BRASS,x,y+.15,-1.6,Math.PI/2,0,0); else if(r<.6) P.box(dR(.15,.3),dR(.1,.25),.22,MC(dPick([0x3a2414,0x5a3a20,0x2a2a30])),x,y+.1,-1.6); else P.cyl(.04,.06,dR(.15,.3),BRASS,x,y+.12,-1.6,8); } }
+  P.geo(G('dmlute',()=>{ const g=new THREE.SphereGeometry(.2,8,6,0,Math.PI*2,0,Math.PI/2); g.scale(1,1,.45); return g; }),MC(0x8a5a2a),-1.9,2.6,-1.6,-Math.PI/2,0,0);
+  // the door (shut : you deal at the window), the barred window and its ledge, the three brass balls
+  P.box(1.0,2.05,.06,MAT.dark,-1.65,1.02,2.12); P.box(1.2,.1,.1,MAT.beam,-1.65,2.1,2.14); for(let k=0;k<6;k++) P.box(.04,.04,.03,MAT.iron,-1.95+(k%2)*.6,.5+Math.floor(k/2)*.55,2.16);
+  for(let i=0;i<7;i++) P.box(.035,1.12,.035,MAT.iron,.08+i*.27,1.56,2.12); for(const y of[1.28,1.86]) P.box(1.86,.04,.04,MAT.iron,.9,y,2.12);
+  P.box(1.95,.08,.38,MAT.plank,.9,1.0,2.26,1); for(const x of[.2,1.6]) P.box(.06,.25,.3,MAT.beam,x,.86,2.2);
+  P.box(.06,.06,.8,MAT.beam,2.6,3.05,2.45); for(let k=0;k<3;k++){ P.box(.01,.3,.01,MAT.iron,2.6,2.85,2.15+k*.24); P.geo(G('dmball',()=>new THREE.SphereGeometry(.1,8,6)),BRASS,2.6,2.65,2.15+k*.24); }
+  // a crooked upper floor, a shingle roof
+  const U=P.sub(.1,3.4,0,.04); U.box(5.4,2.4,4.4,MAT.plasterD,0,1.2,0,1.6); for(const x of[-1.4,1.2]){ U.box(.7,.8,.06,MAT.winDark,x,1.3,2.21); U.box(.9,.08,.12,MAT.beam,x,.86,2.24); }
+  gableRoof(U,5.4,4.4,2.4,.7,MAT.shingle,.35); for(const s of[-1,1]) U.geo(gableGeo(4.4,Math.tan(.7)*2.2),MAT.plasterD,s*2.7,2.4,0,0,s*Math.PI/2,0);
+  putSign(P,"LUCAN'S PAWN",2.3,.45,-.2,3.12,2.14,face(P,0,1),{bg:'#1a2418',fg:'#d8c890'});
+  lamp(P,.9,2.42,2.42,true,0,.32); DUNMERE.pos.pawnWindow=P.world(.9,0,2.9).setY(y0);
+  solidL(P,0,.1,5.4,4.5,ry,y0+7);
+  { const p=P.world(.9,0,1.15); npc('lucan','Lucan Pell',LOOKS.lucan,p.x,p.z,face(P,0,1),"I buy. I don't admire.",{solid:false,talkAt:DUNMERE.pos.pawnWindow,r:2.1}); }
+}
+
+// ======================================================================= THE DUNMERE VAULTS : an iron door half sunk under an old stone house
+{ const y0=hAt(VAULTS.x,VAULTS.z), V=new Frame(VAULTS.x,y0,VAULTS.z,VAULTS.ry), ry=VAULTS.ry;
+  V.box(6.8,3.4,3.8,STONE_D,0,1.7,-1.1,1.6); const Rf=V.sub(0,-.08,-1.1,.02); gableRoof(Rf,6.8,3.8,3.4,.6,MAT.slate,.3);
+  for(const s of[-1,1]) Rf.geo(gableGeo(3.8,Math.tan(.6)*1.9),STONE_D,s*3.4,3.4,0,0,s*Math.PI/2,0);
+  for(let k=0;k<4;k++){ const s=dPick([-1,1]), z=dR(.3,1.5); Rf.box(dR(.6,1.2),.05,dR(.4,.8),MAT.moss,dR(-2.6,2.6),3.4+Math.tan(.6)*(1.9-z)+.12,s*z,0,s*.6,0,0); }
+  for(const x of[-2.2,2.3]){ V.box(.8,.7,.06,MAT.dark,x,2.1,.82); for(const r of[-.4,.4]) V.box(.95,.1,.05,MAT.plankD,x,2.1,.86,0,0,0,r); }
+  V.geo(archGeo(1.8,2.25),MAT.stone,0,-.4,.83); V.geo(archGeo(1.3,1.95),MAT.iron,0,-.4,.86); for(let k=0;k<8;k++) V.box(.05,.05,.03,MAT.iron,-.45+(k%4)*.3,.2+Math.floor(k/4)*.7,.88);
+  V.box(.06,.6,.06,MAT.iron,.42,.6,.9);
+  // the stairwell : two low cheek walls, a step up from the street, three steps down to the door
+  for(const s of[-1,1]) V.box(.3,.9,2.2,MAT.stone,s*1.05,.45,1.9,1.6);
+  V.box(1.8,.3,.3,MAT.stone,0,.15,3.05,1); for(const [h,z] of [[.6,2.6],[.4,2.05],[.2,1.5]]) V.box(1.8,h,.55,MAT.stone,0,h/2,z,1);
+  lamp(V,1.25,2.2,.98,true,0,.15);
+  putSign(V,'THE DUNMERE VAULTS',1.7,.28,0,2.42,.85,face(V,0,1),{bg:'#3a3a3a',fg:'#c8c0b0',wood:false});
+  ragPile(V,3.3,1.4,.5);
+  solidL(V,0,-1.1,7.0,4.0,ry,y0+5); solidL(V,0,1.95,2.5,2.3,ry,y0+1);
+  DUNMERE.pos.vaults=V.world(0,0,3.6).setY(y0);
+  spot('vaults',DUNMERE.pos.vaults,2.0,'The Dunmere Vaults',think('An iron door, half sunk under the old house. Bolted from the inside. Something hums down there.'));
+}
+
+// ======================================================================= THE SEWER GRATE (6.7)
+{ const y0=hAt(SEWER.x,SEWER.z), S=new Frame(SEWER.x,y0,SEWER.z,.3);
+  S.box(1.5,.02,1.5,MAT.dark,0,.012,0,0,0,0,0,false);
+  for(const s of[-1,1]){ S.box(1.56,.08,.1,MAT.iron,0,.04,s*.73); S.box(.1,.08,1.56,MAT.iron,s*.73,.04,0); }
+  for(let i=-3;i<=3;i++) S.box(.05,.06,1.4,MAT.iron,i*.18,.04,0); S.box(1.4,.06,.05,MAT.iron,0,.045,0);
+  SMOKERS.push({x:SEWER.x,y:y0+.2,z:SEWER.z,t:.2}); DUNMERE.pos.sewer=V3(SEWER.x,y0,SEWER.z);
+  spot('sewer',DUNMERE.pos.sewer,1.8,'The sewer grate',think('Locked from below. For now.'));
+}
+
+// ======================================================================= THE LAND OFFICE (Master Quill, High Street) : a counter window, no inside
+{ const y0=hAt(LANDOFFICE.x,LANDOFFICE.z), L=new Frame(LANDOFFICE.x,y0,LANDOFFICE.z,LANDOFFICE.ry), ry=LANDOFFICE.ry;
+  const B=L.sub(-1,0,0,0);   // 7 deep (x) by 5 wide (z), the narrow gable on the street (+x)
+  B.box(3.75,3.6,5,MAT.plaster,-1.625,1.8,0,1.6);   // the closed back part
+  B.box(.25,3.6,.7,MAT.plaster,3.5,1.8,-2.15,1.6); B.box(.25,3.6,1.9,MAT.plaster,3.5,1.8,1.55,1.6); B.box(.25,.95,2.4,MAT.plaster,3.5,.475,-.6,1.6); B.box(.25,1.2,2.4,MAT.plaster,3.5,3.0,-.6,1.6);
+  for(const s of[-1,1]) B.box(3.6,3.6,.2,MAT.plaster,1.85,1.8,s*2.4,1.6);
+  for(const [z,w] of [[-2.45,.2],[-1.8,.15],[.6,.15],[2.45,.2]]) B.box(.3,3.7,w,MAT.beam,3.66,1.85,z); B.box(.3,.2,5.1,MAT.beam,3.66,3.6,0); B.box(.3,.16,5.1,MAT.beam,3.66,.95,0);
+  // inside the counter window : registers up to the ceiling, the green lamp, the bell, the ledger, the city map with pins
+  B.box(3.4,.06,4.6,MAT.plank,1.9,.03,0,1); B.box(3.4,.1,4.6,MAT.plankD,1.9,3.5,0,1);
+  for(let r=0;r<6;r++){ const y=.3+r*.55; B.box(.4,.04,4.4,MAT.plankD,.45,y,0);
+    for(let z=-2.1;z<2.1;){ const w=dR(.07,.13); B.box(.28,dR(.3,.44),w,MC(dPick([0x3a2414,0x5a1a14,0x2a3a24,0x1a1a1e,0x6a4a24,0x4a3a2a])),.45,y+.2,z+w/2); z+=w+.012; } }
+  B.box(.7,.1,2.4,MAT.plank,3.1,.95,-.6,1); B.box(.06,.85,2.4,MAT.plankD,3.4,.47,-.6);
+  B.cyl(.07,.09,.05,BRASS,3.0,1.03,-1.5,8); B.box(.02,.3,.02,BRASS,3.0,1.2,-1.5); B.box(.16,.1,.3,glowMat(0x0a3a1a,0x3aff7a,1.6),3.0,1.38,-1.5,0,0,0,0,false);
+  { const w=B.world(3.1,1.3,-1.5); lightSrc(w.x,w.y,w.z,0x4aff8a,9,0); }
+  B.geo(coneGeo(.06,.07,8),BRASS,3.15,1.04,.15); B.box(.4,.03,.3,MC(0xe8e0d0),3.0,1.015,-.5); B.box(.01,.01,.22,MC(0x1a1a1a),3.05,1.04,-.4,0,0,0,.6);
+  B.geo(new THREE.PlaneGeometry(1.6,1.1),MAPM,1.9,2.3,-2.28,0,0,0,1,1,1,false);
+  // upper floor (High Street windows may be lit : only the Low stays dark), slate roof, the sign
+  const U=B.sub(.15,3.6,0,0); U.box(7.0,2.8,5.4,MAT.plaster,0,1.4,0,1.6); for(const z of[-1.4,1.4]){ U.box(.06,1.0,.7,MAT.winLit,3.51,1.5,z,0,0,0,0,false); U.box(.14,.08,.9,MAT.beam,3.52,.96,z); }
+  for(const z of[-2.6,0,2.6]) U.box(.12,2.8,.16,MAT.beam,3.52,1.4,z); gableRoof(U,7.0,5.4,2.8,.78,MAT.slate,.4); for(const s of[-1,1]) U.geo(gableGeo(5.4,Math.tan(.78)*2.7),MAT.plaster,s*3.5,2.8,0,0,s*Math.PI/2,0);
+  putSign(B,'LAND OFFICE · MASTER QUILL',3.6,.45,3.84,3.95,0,face(B,1,0),{bg:'#1e2a22',fg:'#e8d8b0'});
+  lamp(B,3.82,2.6,2.25,true,Math.PI/2,.2);
+  B.box(.06,2.05,.95,MAT.dark,3.64,1.03,1.55); B.box(.08,.08,.08,BRASS,3.7,1.0,1.2);
+  solidL(B,.3,0,7.5,5.3,ry,y0+9); DUNMERE.pos.landCounter=B.world(4.5,0,-.6).setY(y0);
+  { const p=B.world(2.35,0,-.6); npc('quill','Master Quill',LOOKS.quill,p.x,p.z,face(B,1,0),'Land, lots, roofs. Everything in Dunmere has a page in my books. Yours is still blank.',{solid:false,talkAt:DUNMERE.pos.landCounter,r:2.2}); }
+}
+
+// ======================================================================= THE CRIERS' PLATFORM (Market Square)
+{ const y0=hAt(PLAZA.x,PLAZA.z), C=new Frame(PLAZA.x,y0,PLAZA.z,0);
+  C.box(5,.15,4,MAT.plank,0,1.03,0,1); for(const s of[-1,1]){ C.box(5,1.0,.06,MAT.plankD,0,.5,s*2,1); C.box(.06,1.0,4,MAT.plankD,s*2.5,.5,0,1); }
+  for(const sx of[-1,1]) for(const sz of[-1,1]) C.box(.2,1.1,.2,MAT.beam,sx*2.45,.55,sz*1.95);
+  C.box(1.6,.37,.42,MAT.plank,0,.185,2.62,1); C.box(1.6,.74,.42,MAT.plank,0,.37,2.2,1);
+  for(const [x,z] of [[-2.4,-1.9],[2.4,-1.9],[-2.4,1.9],[2.4,1.9],[-.9,1.9],[.9,1.9],[0,-1.9],[-2.4,0],[2.4,0]]) C.box(.08,.95,.08,MAT.beam,x,1.58,z);
+  C.box(4.9,.07,.07,MAT.beam,0,2.05,-1.9); for(const s of[-1,1]){ C.box(.07,.07,3.9,MAT.beam,s*2.4,2.05,0); C.box(1.5,.07,.07,MAT.beam,s*1.65,2.05,1.9); }
+  // two grey banners of the King on poles (not the old lord's red)
+  for(const s of[-1,1]){ C.cyl(.07,.09,6,MAT.beam,s*2.65,3,-2.3,6); C.box(1.3,.05,.05,MAT.iron,s*2.65,5.65,-2.25); C.cone(.09,.2,BRASS,s*2.65,6.1,-2.3,6);
+    C.geo(new THREE.PlaneGeometry(1.2,2.6),KINGBAN,s*2.65,4.3,-2.22,0,0,0,1,1,1,false); }
+  // proclamations pinned on the front
+  for(const x of[-1.7,1.7]){ const m=new THREE.Mesh(new THREE.PlaneGeometry(.42,.52),POSTER); m.position.copy(C.world(x,.55,2.04)); m.rotation.y=dR(-.05,.05); scene.add(m); }
+  addSolid(PLAZA.x,PLAZA.z+.42,5.3,4.95,0,y0+1.1); for(const s of[-1,1]) addSolid(PLAZA.x+s*2.65,PLAZA.z-2.3,.3,.3);
+  DUNMERE.pos.platform=C.world(0,1.1,0);
+  { const p=C.world(0,0,.9); const c=npc('crier',"King's crier",LOOKS.crier,p.x,p.z,0,'By order of the King: curfew at ten. Fabric sold after dark is contraband.',{y:y0+1.1,solid:false,talkAt:C.world(0,0,3.3).setY(y0),r:3.0});
+    const sc=new THREE.Group(), roll=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.32,6),MC(0xd8ccb0)); roll.rotation.z=Math.PI/2; sc.add(roll); inHand(c,sc); }
+}
+
+// ======================================================================= THE LOW AT NIGHT (section 20) : no yellow windows, no screens
+{ // every candle-lit window of the Low (z > 66) becomes a dark one
+  let moved=0; const box=new THREE.Box3(), c=new THREE.Vector3();
+  for(const b of [...SB.values()]){ if(b.mat!==MAT.winLit) continue; const keep=[];
+    for(const g of b.geos){ box.setFromBufferAttribute(g.attributes.position); box.getCenter(c);
+      if(c.z>66&&c.x<=88&&c.x>-130){ const g2=g.clone(); g2.translate(-c.x,-c.y,-c.z); sPush(g2,MAT.winDark,new THREE.Matrix4().makeTranslation(c.x,c.y,c.z),b.shadow); moved++; } else keep.push(g); }
+    b.geos=keep; }
+  for(const [k,b] of [...SB.entries()]) if(!b.geos.length) SB.delete(k);
+  DUNMERE.lowWindows=moved;
+  // the little screens on the shacks become paper proclamations, and their blue lights go
+  for(const sc of SCREENS){ scene.remove(sc); const m=new THREE.Mesh(new THREE.PlaneGeometry(.5,.62),POSTER); m.position.copy(sc.position); m.rotation.y=sc.rotation.y+dR(-.06,.06); scene.add(m); }
+  DUNMERE.posters=SCREENS.length; SCREENS.length=0;
+  for(let i=LIGHT_SRC.length-1;i>=0;i--){ const s=LIGHT_SRC[i]; if(s.power===10&&s.flicker===3&&s.color.getHex()===0x4ab8ff) LIGHT_SRC.splice(i,1); }
+}
+
+// ======================================================================= BLACKSTRAND BEACH : the boardwalk, the old dock, boats, nets ; street signs
+{ // boardwalk along the shore path, from (-60,118) to (30,116) : rotten slats, posts, about one segment in ten missing
+  const pts=[[-60,118],[-30,114],[-3,110],[30,116]]; let post=0;
+  for(let i=0;i<pts.length-1;i++){ const [ax,az]=pts[i], [bx,bz]=pts[i+1], len=Math.hypot(bx-ax,bz-az), n=Math.floor(len/2), ry=Math.atan2(bx-ax,bz-az);
+    for(let k=0;k<n;k++){ const t=(k+.5)/n, x=ax+(bx-ax)*t, z=az+(bz-az)*t; post++; if(dr()<.1) continue; const y=hAt(x,z), f=new Frame(x,y,z,ry);
+      for(const s of[-.7,.7]){ const w=f.world(s,0,0); f.box(.1,.08,2.0,MAT.beam,s,hAt(w.x,w.z)-y+.02,0); }
+      for(let j=0;j<5;j++){ if(dr()<.08) continue; const lz=-.8+j*.4, w=f.world(0,0,lz); f.box(1.7,.05,.3,dr()<.3?MAT.plankD:MAT.plankG,0,hAt(w.x,w.z)-y+.08,lz,1,0,0,dR(-.04,.04)); }
+      if(post%2===0){ const s=post%4?1:-1, w=f.world(s*1.0,0,0); f.cyl(.07,.08,.75,MAT.beam,s*1.0,hAt(w.x,w.z)-y+.3,0,6); } } }
+  // the old dock : piles, a rotten deck with holes and one broken span, two lanterns and a rope coil at the head
+  const D=new Frame(-24,0,126,0), dy=1.55, z1=26;
+  for(let z=-.4;z<z1;z+=.36){ if(z>13.4&&z<15.2) continue; if(dr()<.13) continue; D.box(3.0,.06,.28,dr()<.35?MAT.plankD:MAT.plankG,dR(-.06,.06),dy+dR(-.03,.02),z,1,dR(-.03,.03),0,dR(-.05,.05)); }
+  for(const x of[-1.2,0,1.2]){ D.box(.14,.18,13.6,MAT.beam,x,dy-.12,6.4); D.box(.14,.18,10.6,MAT.beam,x,dy-.12,20.6); }
+  D.box(.14,.18,2.4,MAT.beam,1.2,dy-.55,14.3,0,.35,0,0);
+  for(let z=0;z<=z1;z+=3) for(const x of[-1.45,1.45]){ const g=hAt(-24+x,126+z), h=dy+.25-g; if(h<.2) continue; D.cyl(.16,.19,h,MAT.beam,x,g+h/2,z,7); }
+  for(const x of[-1.3,1.3]){ D.cyl(.06,.07,1.6,MAT.beam,x,dy+.8,25.6,6); lamp(D,x,dy+1.55,25.6,true,x<0?-Math.PI/2:Math.PI/2,.2); }
+  for(const y of[.07,.17]) D.geo(G('dmcoil2',()=>new THREE.TorusGeometry(.28,.06,5,12)),MAT.rope,.6,dy+y,24.6,Math.PI/2,0,0);
+  for(const x of[-1.2,1.2]) D.cyl(.12,.14,.4,MAT.iron,x,dy+.2,22,8);
+  addSolid(-24,125.4,3.4,1.0,0,dy); DUNMERE.pos.dockRoot=V3(-24,hAt(-24,124.4),124.4);
+  spot('dock',DUNMERE.pos.dockRoot,2.2,'The old dock',think('Rotten. Not today.'));
+  // three rotten boats : two half sunk, one on the sand
+  const hull=G('dmhull',()=>{ const g=new THREE.CylinderGeometry(.75,.75,4.2,10,1,true,Math.PI/2,Math.PI); g.rotateX(-Math.PI/2); g.scale(1,.7,1); return g; });
+  const boat=(x,y,z,ry,rx,rz,beached)=>{ const f=new Frame(x,y,z,ry); f.geo(hull,HULL,0,0,0,rx,0,rz);
+    for(let k=-1;k<=1;k++) f.box(1.3,.06,.18,MAT.plankD,0,-.12,k*1.2,0,rx,0,rz); for(const s of[-1,1]) f.box(.05,.06,4.1,MAT.beam,s*.72,0,0,0,rx,0,rz);
+    if(beached){ f.box(.08,1.4,.08,MAT.beam,0,.5,-.4,0,rx,0,rz+.2); addSolid(x,z,1.6,4.3,ry); } };
+  boat(-41,-.05,145,.6,-.12,.35,false); boat(-12,-.1,146,-.4,.1,-.3,false); boat(-42,hAt(-42,126)+.32,126,1.2,.05,.42,true);
+  // nets drying on posts
+  const np=[[-58,121],[-61,122.5],[-64,124]];
+  for(const [x,z] of np){ new Frame(x,hAt(x,z),z,0).cyl(.07,.08,2.2,MAT.beam,0,1.1,0,6); addSolid(x,z,.3,.3); }
+  for(let i=0;i<np.length-1;i++){ const [ax,az]=np[i], [bx,bz]=np[i+1], mx=(ax+bx)/2, mz=(az+bz)/2, l=Math.hypot(bx-ax,bz-az), f=new Frame(mx,hAt(mx,mz),mz,Math.atan2(-(bz-az),bx-ax));
+    f.geo(new THREE.PlaneGeometry(l,1.5),NETM,0,1.15,0,0,0,0,1,1,1,false); for(let k=0;k<3;k++) f.geo(G('dmfloat',()=>new THREE.SphereGeometry(.07,6,4)),MC(0xc8a060),-l/2+(k+.5)*l/3,1.92,.03); }
+  // street names (5.6 names) on posts, the board across the nearest road
+  const street=(text,x,z)=>{ for(let k=0;k<8;k++){ [x,z]=offRoad(x,z,1.0); if(!solidAt(x,z,.6)) break; x+=Math.cos(k*2.1)*1.5; z+=Math.sin(k*2.1)*1.5; }
+    const y=hAt(x,z), n=roadNear(x,z), dir=n.p?Math.atan2(n.p.x-x,n.p.z-z):0, f=new Frame(x,y,z,dir);
+    f.cyl(.07,.08,2.6,MAT.beam,0,1.3,0,6); f.box(1.6,.34,.06,MAT.plankD,0,2.3,0); putSign(f,text,1.5,.3,0,2.3,.035,dir,{bg:'#2a1c12',fg:'#e8d8b0'}); putSign(f,text,1.5,.3,0,2.3,-.035,dir+Math.PI,{bg:'#2a1c12',fg:'#e8d8b0'}); addSolid(x,z,.3,.3); };
+  for(const [t,x,z] of [['MUDLARK LANE',-10,92],["TANNERS' ROW",24,90],['ASHPIT ALLEY',-30,98],['BELLFOUNDER STREET',12,30],["WEAVERS' CLOSE",-14,52],['CROWN TERRACE',10,-70]]) street(t,x,z);
+}
+
+// ======================================================================= THINGS THAT MOVE : gulls over the dock, delivery drones over the square
+{ const gm=new THREE.MeshLambertMaterial({color:0xd8d4cc,side:THREE.DoubleSide});
+  const wg=new THREE.PlaneGeometry(.55,.16).rotateX(-Math.PI/2); wg.translate(.27,0,0);
+  for(let i=0;i<4;i++){ const g=new THREE.Group(), l=new THREE.Mesh(wg,gm), r=new THREE.Mesh(wg,gm); r.scale.x=-1; g.add(l,r,new THREE.Mesh(new THREE.BoxGeometry(.08,.07,.3),gm)); scene.add(g);
+    DUNMERE.gulls.push({g,l,r,rad:dR(15,25),y:dR(12,18),w:dR(.22,.38)*(i%2?1:-1),a:dR(0,6.3),ph:dR(0,6)}); }
+  const body=MC(0x2a2a2e), rot=MC(0x111114), red=new THREE.MeshBasicMaterial({color:new THREE.Color(0xff2a1a).multiplyScalar(3)}), grn=new THREE.MeshBasicMaterial({color:new THREE.Color(0x2aff5a).multiplyScalar(3)});
+  for(let i=0;i<2;i++){ const g=new THREE.Group(); const add=(geo,m,x,y,z,ry=0)=>{ const o=new THREE.Mesh(geo,m); o.position.set(x,y,z); o.rotation.y=ry; g.add(o); return o; };
+    add(new THREE.BoxGeometry(.45,.1,.45),body,0,0,0); for(const a of[Math.PI/4,-Math.PI/4]) add(new THREE.BoxGeometry(1.0,.04,.06),body,0,.02,0,a);
+    const props=[]; for(const [x,z] of [[.35,.35],[-.35,.35],[.35,-.35],[-.35,-.35]]) props.push(add(new THREE.BoxGeometry(.34,.01,.04),rot,x,.07,z));
+    add(new THREE.BoxGeometry(.01,.3,.01),rot,0,-.2,0); add(new THREE.BoxGeometry(.3,.24,.3),cloth(0x6a5a3a),0,-.45,0);
+    const lr=add(new THREE.BoxGeometry(.06,.05,.06),red,-.25,-.04,0), lg=add(new THREE.BoxGeometry(.06,.05,.06),grn,.25,-.04,0); scene.add(g);
+    DUNMERE.drones.push({g,props,lr,lg,ph:i*Math.PI+dR(0,.4),y:15+i*2}); }
+}
+
+// ======================================================================= EVERY FRAME (people idle and turn to you, roof cutaway, sparks, neon, gulls, drones)
+let lookWas=null, sparkT=1; const plazaY=hAt(PLAZA.x,PLAZA.z);
+DUNMERE.tick=(dt,t)=>{ if(!dt) return; const cp=camera.position, pp=player.pos;
+  const lk=!!LOOK.on;   // the PS2 look : round shadows under people, no shadow map for them
+  if(lk!==lookWas){ lookWas=lk; for(const n of DUNMERE.list){ n.g.traverse(o=>{ if(o.isMesh&&!o.userData.blob) o.castShadow=!lk; }); n.blob.visible=false; } }   // (the round shadow is drawn by 12_look.js lookActors now)
+  for(const n of DUNMERE.list){ if(n.off) continue; const g=n.g, d=dxz(g.position,cp); g.visible=d<90; if(!g.visible) continue;
+    const talking=!!(UI.dlg&&UI.dlg.who===n.name), near=dxz(g.position,pp)<3.4;
+    const want=talking||near?Math.atan2(pp.x-g.position.x,pp.z-g.position.z):n.h0; n.h+=angDiff(want,n.h)*Math.min(1,dt*4); g.rotation.y=n.h;
+    g.userData.talk=talking; if(g.userData.hum) setLOD(g,d>24&&!cam.cine); animFolk(g,0,dt,t); }
+  for(const r of DUNMERE.roofs){ const dx=pp.x-r.fr.m.elements[12], dz=pp.z-r.fr.m.elements[14], c=Math.cos(r.ry), s=Math.sin(r.ry);
+    r.g.visible=!(Math.abs(dx*c-dz*s)<r.hw&&Math.abs(dx*s+dz*c)<r.hd); }
+  const ch=DUNMERE.pos.forgeChimney; if(dxz(ch,cp)<80&&(sparkT-=dt)<=0){ sparkT=dR(1,2); sparks(ch,10,0xff8a3a,3); if(dr()<.5) sparks(DUNMERE.pos.forgeFire,6,0xffa040,2); }
+  const ne=DUNMERE.neon; if(ne.off>0) ne.off-=dt; else if(dr()<dt*.25) ne.off=dR(.05,.25); { const on=ne.off>0?.15:1; ne.mat.emissiveIntensity=ne.k*on; ne.src.power=9*on; }
+  if(Math.hypot(cp.x+20,cp.z-135)<260) for(const q of DUNMERE.gulls){ q.a+=q.w*dt; const x=-20+Math.cos(q.a)*q.rad, z=135+Math.sin(q.a)*q.rad;
+    q.g.position.set(x,q.y+Math.sin(t*.6+q.ph)*.8,z); q.g.rotation.y=Math.atan2(-Math.sin(q.a)*q.w,Math.cos(q.a)*q.w);
+    const f=Math.sin(t*.9+q.ph)>.3?.15:.25+.35*Math.sin(t*8+q.ph); q.l.rotation.z=f; q.r.rotation.z=-f; }
+  if(dxz(PLAZA,cp)<220) for(const q of DUNMERE.drones){ const a=t*.16+q.ph, x=PLAZA.x+Math.sin(a)*18, z=PLAZA.z+Math.sin(2*a)*8;
+    q.g.position.set(x,plazaY+q.y+Math.sin(t*.7+q.ph)*.8,z); q.g.rotation.y=Math.atan2(Math.cos(a)*18,Math.cos(2*a)*16); q.g.rotation.z=Math.sin(t*1.3+q.ph)*.05;
+    for(const p of q.props) p.rotation.y+=dt*40; const bl=Math.sin(t*6+q.ph)>.6; q.lr.visible=bl; q.lg.visible=!bl; } };
+// hooked on a function the loop calls once a frame (09_main.js : updateEmitters(raw,focus)) : no edit to the shared files
+{ const _ue=updateEmitters; updateEmitters=function(dt,focus){ DUNMERE.tick(dt,GAME.t); return _ue(dt,focus); }; }
+
+}
+
+// ----- 04e_cave.js
+// ===================== 04e CAVE : your cave at the foot of the Peak (6.1, 6.6 #6), the first room and its Ember Crystals (7.14),
+// the old mine tunnel and its rockslide (6.7 #3-#4), the Underfall pool, the lantern posts of the safe path (6.7 #2).
+// Everything is built in place around CAVE (01e) : depth = metres into the rock (doc north), across = metres to the side.
+// Tuning numbers come from data/balance.json "cave" (read at runtime, defaults here).
+const CAVE_B=()=>(DATA.balance&&DATA.balance.cave)||{};
+const caveD=p=>CAVE.x-p.x, caveA=p=>CAVE.z-p.z;                       // world point -> depth, across
+const caveDir=(na,nd)=>V3(-nd,0,-na).normalize();                      // a direction given in (across, depth) -> world
+const CF=new Frame(CAVE.x,CAVE.y,CAVE.z,CAVE.ry+Math.PI);              // local x = -across, local y = up from the cave floor, local z = depth
+const cgeo=(geo,m,a,y,d,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1,sh=true)=>CF.geo(geo,m,-a,y,d,rx,ry,rz,sx,sy,sz,sh);
+const cbox=(w,h,dd,m,a,y,d,ry=0,sh=true,tile=0)=>CF.box(w,h,dd,m,-a,y,d,tile,0,ry,0,sh);
+// rooms along the depth axis : half width and roof height above CAVE.y (y0 : the lowest floor, for the wall blocks)
+const CAVE_ROOMS=[
+  {id:'mouth',d0:.3,d1:2.7,hw:2.6,roof:3.15,nowall:true},
+  {id:'entrance',d0:2.7,d1:7.5,hw:5,roof:3.9},           // the entrance, 10 x 6 m with the mouth (6.6 #6)
+  {id:'corner',d0:7.5,d1:13,hw:6.2,roof:4.4},            // your corner
+  {id:'passage',d0:13,d1:16,hw:1.25,roof:2.15},          // the low passage, you stoop (6.7 #3)
+  {id:'first',d0:16,d1:30,hw:6,roof:2.9,dark:true,y0:-.5},// the first room, low (7.14)
+  {id:'mine',d0:30,d1:32,hw:2.1,roof:2.55,dark:true,y0:-1.6},   // the old mine goes down (6.7 #4)
+  {id:'mine',d0:32,d1:44,hw:2.1,roof:1.45,dark:true,y0:-1.6}];
+function caveRoom(d){ for(const r of CAVE_ROOMS) if(d>=r.d0&&d<r.d1) return r; return null; }
+function caveFloor(a,d){ const p=caveAt(a,d); return hAt(p.x,p.z)-CAVE.y; }
+// ---------- materials : wet grey rock, the darker rock of the first room (#2E2620), the floor
+function caveRockTex(tone,key){ return wtex('caverock|'+tone+key,256,256,(g,W,H)=>{ g.fillStyle=hx(tone); g.fillRect(0,0,W,H);
+  for(let i=0;i<700;i++){ const r=3+Math.random()*16, x=Math.random()*W, y=Math.random()*H, e=.35+Math.random()*.7, ro=Math.random()*3; g.fillStyle=cs(tone,.62+Math.random()*.7); g.globalAlpha=.32;
+    wrapDraw(W,H,x-r,y-r,r*2,r*2,(X,Y)=>{ g.beginPath(); g.ellipse(X+r,Y+r,r,r*e,ro,0,6.28); g.fill(); }); }
+  g.globalAlpha=1; for(let i=0;i<22;i++){ let x=Math.random()*W, y=Math.random()*H; g.strokeStyle='rgba(0,0,0,.45)'; g.lineWidth=1+Math.random(); g.beginPath(); g.moveTo(x,y); for(let k=0;k<6;k++) g.lineTo(x+=(Math.random()-.5)*22,y+=(Math.random()-.5)*22); g.stroke(); }
+  if(key!=='f') for(let i=0;i<14;i++){ const x=Math.random()*W; g.fillStyle='rgba(180,190,200,.07)'; g.fillRect(x,0,2+Math.random()*5,H); }   // wet streaks
+  speckle(g,W,H,3500,.16,false,1.5); speckle(g,W,H,1500,.08,true,1.5); },2.2); }
+const CAVE_M={ rock:wmat(caveRockTex(0x55525a,'g'),1,1,{roughness:.55,flatShading:true}), dark:wmat(caveRockTex(0x2e2620,'d'),1,1,{roughness:.6,flatShading:true}),
+  floor:wmat(caveRockTex(0x3a3634,'f'),1,1,{roughness:.45}), black:MC(0x030303), root:MC(0x0c0a0a), fir:MC(0x1c3422),
+  ember:()=>new THREE.MeshLambertMaterial({color:0x3a0e06,emissive:new THREE.Color(0xc2471e),emissiveIntensity:1.5,flatShading:true}) };
+const CV_BLK=[0,1,2,3].map(i=>G('cvBlk'+i,()=>jitter(new THREE.BoxGeometry(1,1,1,3,3,3),.3)));
+const CV_BLD=[0,1,2].map(i=>G('cvBld'+i,()=>jitter(new THREE.DodecahedronGeometry(1,1),.36)));
+const CV_MOSS=[0,1].map(i=>G('cvMoss'+i,()=>{ const g=new THREE.IcosahedronGeometry(1,1); jitter(g,.3); g.scale(1,.3,1); return g; }));
+const rk=(m,a,y,d,w,h,dd,ry=0,sh=true)=>cgeo(CV_BLK[Math.random()*4|0],m,a,y,d,0,ry,0,w,h,dd,sh);
+const bld=(m,a,y,d,sx,sy,sz,sh=true)=>cgeo(CV_BLD[Math.random()*3|0],m,a,y,d,RS(-.3,.3),RS(0,6),RS(-.3,.3),sx,sy,sz,sh);
+const moss=(a,y,d,s)=>cgeo(CV_MOSS[Math.random()*2|0],ISLE_TOP,a,y,d,RS(-.15,.15),RS(0,6),RS(-.15,.15),s,s,s,false);
+function hangRoot(a,y,d,len){ const ph=RS(0,6), amp=RS(.08,.25); cgeo(trunkGeo(len,RS(.035,.06),.012,t=>[Math.sin(t*4+ph)*amp*t,Math.cos(t*3+ph)*amp*t],4),CAVE_M.root,a,y,d,Math.PI,RS(0,6),0,1,1,1,false); }
+// a wall of rock blocks between across a0..a1 and depth d0..d1, from y0 (under the floor) up to h ; with its collider
+function caveWall(m,a0,a1,d0,d1,y0,h,solid=true){ const wa=a1-a0, wd=d1-d0, along=wd>=wa, L=along?wd:wa, n=Math.max(1,Math.round(L/1.9)), st=L/n;
+  for(let i=0;i<n;i++){ const t=(i+.5)*st, a=along?(a0+a1)/2:a0+t, d=along?d0+t:(d0+d1)/2; rk(m,a,(y0+h)/2-.4,d,(along?wa:st)*1.15,h-y0+1,(along?st:wd)*1.15,RS(-.05,.05)); }
+  if(!solid) return null; const c=caveAt((a0+a1)/2,(d0+d1)/2); return addSolid(c.x,c.z,wd,wa,0,CAVE.y+h+8); }
+const CAVE_SOL=[];
+// ---------- the rooms : walls, roof, the rock that fills the cut above the roof
+(function buildCaveShell(){ const T=1.7, R=CAVE_ROOMS;
+  R.forEach((r,i)=>{ if(r.nowall) return; const m=r.dark?CAVE_M.dark:CAVE_M.rock, pv=R[i-1], nx=R[i+1], outer=Math.max(r.hw,pv&&!pv.nowall?pv.hw:0,nx?nx.hw:0)+T, y0=r.y0??0;
+    for(const s of[-1,1]) CAVE_SOL.push(caveWall(m,s<0?-outer:r.hw,s<0?-r.hw:outer,r.d0,r.d1,y0,r.roof+.3));
+    // the roof : jittered slabs, their underside at the roof height
+    const n=Math.max(1,Math.round((r.d1-r.d0)/2.2)), st=(r.d1-r.d0)/n;
+    for(let k=0;k<n;k++){ const d=r.d0+(k+.5)*st; rk(m,0,r.roof+.62,d,(outer+.4)*2,1.15,st*1.18,RS(-.04,.04)); }
+    // fill the cut in the cliff above the roof, up to the rock on both sides
+    for(let k=0;k<n;k++){ const d=r.d0+(k+.5)*st, top=Math.max(caveFloor(-outer-.3,d),caveFloor(outer+.3,d),r.roof+3)+1.2, y1=r.roof+1.1;
+      cbox((outer+.6)*2,top-y1,st+.05,m,0,(top+y1)/2,d,0,false,3); }
+  });
+  // the end of the old mine : black, then rock
+  CAVE_SOL.push(caveWall(CAVE_M.dark,-2.1-T,2.1+T,44,45.6,-1.6,1.45+3));
+  cbox(4.3,3.4,.2,CAVE_M.black,0,-.2,43.9,0,false);
+})();
+// ---------- the mouth : a low opening in the cliff, black roots hanging, violet moss (6.1)
+(function buildCaveMouth(){ const m=CAVE_M.rock;
+  rk(m,0,3.62,1.5,5.6,.95,2.6);                                   // the lintel, its underside at about 3.15
+  for(const s of[-1,1]){
+    bld(m,s*4.1,1.1,1.6,1.3,2.1,1.3); bld(m,s*3.9,3.5,1.7,1.4,1.3,1.4); bld(m,s*7.1,1.4,1.9,2.2,2.7,1.7); bld(m,s*10.7,1.3,2.4,2.4,2.4,2.1);
+    bld(m,s*6,5.4,3.1,2.8,2.3,2.4); bld(m,s*10.2,4.8,4,2.6,2.5,2.6); bld(m,s*5.2,8.3,5.4,3.4,2.3,3); bld(m,s*12.6,3.2,4.4,2,3,2.4);
+    const c=caveAt(s*7.55,1.5); CAVE_SOL.push(addSolid(c.x,c.z,2.4,9.9,0,CAVE.y+12)); }
+  bld(m,0,6,2.7,3.4,2.2,2.3); bld(m,0,8.7,4.6,5,2.5,3);
+  for(let i=0;i<11;i++) hangRoot(RS(-2.3,2.3),3.25,RS(.6,1.4),RS(.6,1.7));   // over the opening : short, you pass under them
+  for(let i=0;i<14;i++){ const s=Math.random()<.5?-1:1; hangRoot(s*RS(3,9),RS(4.5,7.5),RS(.2,.9),RS(1.4,3.6)); }
+  for(let i=0;i<4;i++) hangRoot(RS(-3,3),3.85,RS(3.2,6.5),RS(.5,1.1));   // a few inside the entrance
+  for(const [a,y,d,s] of [[-4.4,4.3,1.2,.8],[4.6,4.2,1.1,.7],[-7.2,4,1.3,1],[7.4,4.1,1.5,.9],[0,4.3,.9,1.1],[-1.8,4.1,.95,.6],[2,4.15,1,.65],[-10.5,3.6,1.6,1],[10.8,3.5,1.9,.9],[-5.8,7.6,2.6,1.2],[6.2,7.4,2.9,1.1],[0,9.9,3.4,1.4],[-3.5,.2,.4,.8],[3.6,.2,.3,.7],[-6.4,.25,.6,.9],[6.8,.25,.5,1]]) moss(a,y,d,s);
+  // the two lantern posts at the mouth, the end of the safe path ; their arms lean over the way in
+  for(const s of[-1,1]){ const p=caveAt(s*4.2,-2.4); lampPost(p.x,p.z,s>0?0:Math.PI); }
+})();
+// ---------- the floor : one skin of wet rock that follows the ground (the ramp down into the mine included)
+(function buildCaveFloor(){ const NA=14, pos=[], uv=[], idx=[]; let rows=0;
+  for(let d=.5;d<=44.01;d+=.5){ const r=caveRoom(d), hw=(r?r.hw:2.6)+.5, cf=caveFloor(0,d);
+    for(let i=0;i<=NA;i++){ const a=-hw+2*hw*i/NA, p=caveAt(a,d), y=Math.min(hAt(p.x,p.z),CAVE.y+cf+.5)+.04; pos.push(p.x,y,p.z); uv.push(p.x/3,p.z/3); } rows++; }
+  for(let j=0;j<rows-1;j++) for(let i=0;i<NA;i++){ const k=j*(NA+1)+i; idx.push(k,k+NA+1,k+1,k+1,k+NA+1,k+NA+2); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
+  const n=g.attributes.normal; let up=0; for(let i=0;i<n.count;i++) up+=n.getY(i); if(up<0){ idx.reverse(); g.setIndex(idx); g.computeVertexNormals(); }
+  new Frame(0,0,0,0).geo(g,CAVE_M.floor,0,0,0,0,0,0,1,1,1,false); })();
+// ---------- your corner (6.1) : the fire, the bench (04_town), the mannequin, the SDF wall, the machine spot, the Rag Stash, your sleeping corner, water on the rock
+const CAVE_FIRE=caveAt(-1.6,10.4,.35);
+(function buildCaveCorner(){ const fa=-1.6, fd=10.4, logG=G('cvLog',()=>new THREE.CylinderGeometry(.08,.1,1.1,6));
+  for(let i=0;i<10;i++){ const t=i/10*6.28; bld(CAVE_M.rock,fa+Math.cos(t)*.78,.08,fd+Math.sin(t)*.78,.2,.16,.2); }
+  for(let i=0;i<4;i++){ const t=i/4*6.28+.4; cgeo(logG,MAT.beam,fa+Math.cos(t)*.25,.2,fd+Math.sin(t)*.25,Math.PI/2-.35,-t,0); }
+  cgeo(G('cvEmb',()=>new THREE.CylinderGeometry(.42,.48,.06,9)),MAT.ember,fa,.05,fd,0,0,0,1,1,1,false);
+  FIRES.push({x:CAVE_FIRE.x,y:CAVE_FIRE.y,z:CAVE_FIRE.z,s:.9}); lightSrc(CAVE_FIRE.x,CAVE_FIRE.y+.9,CAVE_FIRE.z,0xff7a2a,45,2.5).cave=true;
+  { const c=caveAt(fa,fd); addSolid(c.x,c.z,1.5,1.5,0,CAVE.y+.7); }
+  for(let i=0;i<6;i++) cgeo(logG,MAT.plankD,-2.6+(i%3)*.2,.1+(i>2?.17:0),12.35,0,0,Math.PI/2);   // firewood
+  // the bench is 04_town's buildCaveBench (at BENCH) ; a stool, scraps and a basket around it
+  cgeo(G('cvStool',()=>new THREE.CylinderGeometry(.22,.2,.48,8)),MAT.plankD,1.7,.24,8.7);
+  for(const [a,d,c] of [[1.9,7.2,0x7a2a24],[2.2,9.6,0xcdbf9c],[3.9,8.6,0x4f5d4a]]) cbox(.32,.015,.24,MC(c),a,.012,d,RS(0,3),false);
+  cgeo(G('cvBasket',()=>new THREE.CylinderGeometry(.3,.24,.32,9,1,true)),FM('cvBask',burlapTex(0x7a6440,false,'b'),{side:THREE.DoubleSide}),3.8,.16,7.3);
+  // the mannequin : a dress form on a tripod
+  { const a=4.4, d=10.6, mf=FM('cvMq',burlapTex(0xb8a888,false,'m')); MANNEQUIN=caveAt(a,d,0);
+    for(let i=0;i<3;i++){ const t=i/3*6.28; cgeo(G('cvLeg',()=>new THREE.CylinderGeometry(.025,.03,.75,5)),MAT.beam,a+Math.cos(t)*.2,.33,d+Math.sin(t)*.2,Math.sin(t)*.45,0,-Math.cos(t)*.45); }
+    cgeo(G('cvPole',()=>new THREE.CylinderGeometry(.025,.025,.6,5)),MAT.beam,a,.9,d);
+    cgeo(G('cvTorso',()=>{ const g=new THREE.CylinderGeometry(.2,.17,.62,10); g.scale(1,1,.7); return g; }),mf,a,1.45,d);
+    cgeo(G('cvHip',()=>{ const g=new THREE.SphereGeometry(.19,10,6,0,6.28,Math.PI/2,Math.PI/2); g.scale(1,.5,.72); return g; }),mf,a,1.14,d);
+    cgeo(G('cvNeck',()=>new THREE.CylinderGeometry(.05,.09,.14,8)),mf,a,1.82,d);
+    cbox(.46,.5,.05,MC(0x5a2a24),a,1.42,d-.14,0,false); }      // a scrap of flannel pinned on it
+  // the SDF wall : the mark painted in chalk on a flat face of the rock
+  { const a=5.95, d=11.1; cbox(.4,1.7,2.8,CAVE_M.rock,a+.15,2.05,d,0,true);
+    const t=canvasTex(256,128,g=>{ g.clearRect(0,0,256,128); drawSDF(g,128,66,104,'#efe9df',1.5); g.globalCompositeOperation='destination-out'; for(let i=0;i<600;i++){ g.globalAlpha=Math.random()*.7; g.fillRect(Math.random()*256,Math.random()*128,2+Math.random()*4,1+Math.random()*2); } });
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(2.2,1.1),new THREE.MeshLambertMaterial({map:t,transparent:true,depthWrite:false})); m.position.copy(caveAt(a-.07,d,2.1)); m.rotation.y=-Math.PI/2; scene.add(m); SDF_WALL=m; }
+  // the Rag Stash (6.4.1, level 1) : rag bundles tied with rope on a pallet
+  { const a=-5, d=8.4; cbox(1.4,.12,.95,MAT.plankD,a,.06,d,0,true,.8);
+    for(const [x,z,c,s,y] of [[-.35,-.2,0x6a5a48,.36,0],[.3,-.15,0x7a2a24,.32,0],[0,.22,0x4f5d4a,.34,0],[.05,-.05,0xcdbf9c,.28,.3]])
+      cgeo(G('cvBundle',()=>{ const g=new THREE.SphereGeometry(1,8,6); jitter(g,.18); g.scale(1,.7,.85); return g; }),FM('cvRag|'+c,clothTex(c).map),a+x,.12+s*.6+y,d+z,0,RS(0,6),0,s,s,s);
+    cgeo(G('cvRope',()=>new THREE.TorusGeometry(.34,.025,4,12)),MAT.rope,a,.36,d,Math.PI/2,0,0);
+    crate(CF,5.4,0,9.7,.55,.3); sack(CF,5.7,0,9.0);
+    const c=caveAt(a,d); addSolid(c.x,c.z,1,1.45,0,CAVE.y+1.1); }
+  // your sleeping corner : an old blanket on fir branches, your bag for a pillow (decor only : nobody sleeps, 6.1)
+  { const a=-4.6, d=11.7;
+    for(let i=0;i<9;i++) cgeo(G('cvFir',()=>{ const g=new THREE.ConeGeometry(.28,1.3,5); g.scale(1,1,.35); return g; }),CAVE_M.fir,a+RS(-.4,.4),.08,d+RS(-.9,.9),Math.PI/2,RS(-.4,.4),0,1,1,1,false);
+    cbox(1.05,.05,1.75,FM('cvBlanket',fabTex('flannel',0x6a5848,false)),a+.05,.2,d+.1,.08,false); sack(CF,-a-.05,.05,d+1.05); }
+  // water running on the rock, and its puddle
+  { const a=-4.62, d=4.6, f=new THREE.Mesh(new THREE.PlaneGeometry(.9,3.3),FALL_M); f.position.copy(caveAt(a,d,1.65)); f.rotation.y=-Math.PI/2; scene.add(f);
+    const p=new THREE.Mesh(new THREE.CircleGeometry(.85,14),SM({color:0x0c141c,roughness:.08,metalness:.35})); p.rotation.x=-Math.PI/2; p.position.copy(caveAt(-4.1,4.7,.07)); p.scale.set(1,1.4,1); scene.add(p); }
+  for(const [a,d,s] of [[-4.6,7.9,.7],[5.6,12.5,.8],[-5.6,12.8,.6],[0,13,.7],[4.4,3,.5]]) bld(CAVE_M.rock,a,.1,d,s,s*.6,s);
+})();
+// ---------- the machine spot : a flat rock with a chalk outline, empty until you set the machine up (S.st.machine)
+const CAVE_MACHINE=(()=>{ const a=3.3, d=12.15, spot=caveAt(a,d,0);
+  cbox(1.35,.28,.8,CAVE_M.rock,a,.14,d,0,true); for(const [w,dd,x,z] of [[1.15,.03,0,-.3],[1.15,.03,0,.3],[.03,.63,-.56,0],[.03,.63,.56,0]]) cbox(w,.01,dd,MC(0xd8d2c4),a+x,.285,d+z,0,false);
+  const g=new THREE.Group(); g.position.set(spot.x,spot.y+.28,spot.z); g.rotation.y=CAVE.ry+Math.PI; g.visible=false; scene.add(g);
+  const add=(geo,m,x,y,z,rx=0,rz=0)=>{ const me=new THREE.Mesh(geo,m); me.position.set(x,y,z); me.rotation.set(rx,0,rz); me.castShadow=true; g.add(me); return me; };
+  for(const s of[-1,1]){ add(boxGeo(.06,.7,.5),MAT.iron,s*.45,.35,0); add(boxGeo(.06,.05,.62),MAT.iron,s*.45,.03,0); }
+  add(boxGeo(1.05,.05,.55),MAT.plank,0,.73,0); add(boxGeo(.9,.04,.3),MAT.iron,0,.12,.05,.25,0);
+  add(new THREE.TorusGeometry(.2,.025,5,14),MAT.iron,-.38,.38,-.05,0,Math.PI/2);
+  add(boxGeo(.44,.12,.16),MAT.iron,0,.82,0); add(boxGeo(.08,.24,.14),MAT.iron,-.2,.94,0); add(boxGeo(.4,.08,.13),MAT.iron,-.02,1.08,0); add(boxGeo(.07,.2,.1),MAT.iron,.16,.99,0);
+  add(new THREE.CylinderGeometry(.06,.06,.04,10),MAT.metal,.24,.98,0,0,Math.PI/2);
+  const sol=setSolid(addSolid(spot.x,spot.z,.8,1.2,0,CAVE.y+1.2),false);
+  return {spot,g,sol,on:false}; })();
+function caveSetMachine(on){ const M=CAVE_MACHINE; M.on=!!on; M.g.visible=M.on; setSolid(M.sol,M.on); }
+addInteract({pos:CAVE_MACHINE.spot,r:1.9,label:()=>{ const m=S.st.machine; return m==='placed'?'Sew at your machine':m==='bag'?'Set up your sewing machine':'The flat rock'; },
+  act:()=>{ const m=S.st.machine;
+    if(m==='placed'){ openSew(); return; }
+    if(m==='bag'){ S.st.machine='placed'; S.st.base='cave'; caveSetMachine(true); SFX.sew(); msg('(The Treadle Machine sits on the flat rock. It fits.)',3); renderGoals(); return; }
+    say('',['(A flat rock with a chalk outline. The right size for a sewing machine. You do not have one yet.)']); }});
+const CAVE_STASH=addInteract({pos:caveAt(-5,8.4,0),r:1.9,label:()=>'The Rag Stash',act:()=>say('',['(The Rag Stash. Your rags, tied with rope. Room for 60 things.)'])});   // the chest step (6.4.1) replaces act
+addInteract({pos:caveAt(-4.6,11.7,0),r:1.8,label:()=>'Your sleeping corner',act:()=>say('',['(An old blanket on fir branches, your bag for a pillow. It smells of wet dog.)','(Nobody sleeps. Not here, not anywhere.)'])});
+// ---------- the first room (7.14) : low, darker rock, three Ember Crystals (#C2471E) that you strike loose
+const CAVE_VEINS=[];
+(function buildFirstRoom(){ const m=CAVE_M.dark;
+  for(const [a,d,s] of [[-5,17.3,.55],[5.2,18.2,.6],[4.9,28.4,.5],[-5.3,26.3,.65],[5.3,20.8,.45],[-2.2,16.6,.4]]) cgeo(G('cvMite',()=>jitter(new THREE.ConeGeometry(.5,1.6,6,3),.12)),m,a,s*.75,d,0,RS(0,6),0,s,s*RS(.8,1.3),s);
+  for(const [a,d] of [[-3,19],[2.5,22],[-1,25.5],[3.4,26.5],[-4,22.8],[1,18.4],[4.2,16.8]]){ const s=RS(.35,.7); cgeo(G('cvTite',()=>{ const g=jitter(new THREE.ConeGeometry(.3,1,5,2),.08); g.rotateX(Math.PI); return g; }),m,a,2.9-s*.5,d,0,RS(0,6),0,s,s,s,false); }
+  for(let i=0;i<9;i++) hangRoot(RS(-5,5),2.85,RS(17,29),RS(.4,1.2));
+  for(let i=0;i<16;i++){ const s=Math.random()<.5?-1:1; bld(m,s*RS(4.4,5.6),.05,RS(16.5,29.5),RS(.18,.4),RS(.12,.25),RS(.18,.4)); }
+  for(const [a,d,r] of [[1.5,20,.7],[-2.4,23.4,.5]]){ const p=new THREE.Mesh(new THREE.CircleGeometry(r,12),SM({color:0x0c0e12,roughness:.06,metalness:.4})); p.rotation.x=-Math.PI/2; p.position.copy(caveAt(a,d,caveFloor(a,d)+.07)); scene.add(p); }
+  for(const [x,z] of [[-1,0],[1.2,.4]]) cgeo(G('cvBone',()=>new THREE.CylinderGeometry(.03,.025,.5,5)),MC(0xcfc6b0),3+x*.4,.04,19.5+z,Math.PI/2,RS(0,3),0);
+  // the three veins : on the left wall, the right wall, and the back wall beside the mine
+  for(const [a,d,y,na,nd] of [[-6,19.6,.9,1,0],[6,24.1,1.25,-1,0],[-4.3,30,1.05,0,-1]]){
+    const n=caveDir(na,nd), base=caveAt(a,d,y), mat=CAVE_M.ember(), g=new THREE.Group(); g.position.copy(base); scene.add(g);
+    const lump=new THREE.Mesh(CV_BLD[0],m); lump.scale.set(.55,.5,.55); lump.position.copy(n).multiplyScalar(-.2); g.add(lump);
+    const up=V3(0,1,0); for(let i=0;i<5;i++){ const c=new THREE.Mesh(CRY_V[i%3],mat), dir=n.clone().multiplyScalar(.85).add(V3(RS(-.45,.45),RS(.2,.8),RS(-.45,.45))).normalize();
+      c.quaternion.setFromUnitVectors(up,dir); c.scale.setScalar(i?RS(.16,.24):.3); c.position.copy(n).multiplyScalar(.1).add(V3(RS(-.15,.15),RS(-.15,.15),RS(-.15,.15))); c.castShadow=true; g.add(c); }
+    const lp=base.clone().addScaledVector(n,.7), light=lightSrc(lp.x,lp.y+.3,lp.z,0xd2501e,14,0); light.cave=true;
+    const hit=caveAt(a+na,d+nd,0), drop=caveAt(a+na*1.7,d+nd*1.7,0);
+    const v={g,mat,base,n,light,pow:14,hit,drop,hits:0,gone:false,t:0,shake:0,flash:0,ph:RS(0,6)}; CAVE_VEINS.push(v);
+    addInteract({pos:hit,r:1.9,label:()=>'Strike the Ember Crystal loose',act:()=>caveVeinHit(v),when:()=>!v.gone}); }
+})();
+function caveVeinHit(v){ if(v.gone) return; const B=CAVE_B(); v.hits++; v.shake=1; v.flash=1; SFX.hit(); const tip=v.base.clone().addScaledVector(v.n,.4); sparks(tip,22,0xff7a3a,6);
+  if(v.hits<(B.ember_hits??3)) return;
+  v.gone=true; v.g.visible=false; v.light.power=0; v.t=B.ember_respawn_s??600; SFX.forge(); burst(tip,0xc2471e,60,7,1.1); dropLoot(v.drop.clone(),'ember'); }
+// a punch that lands on a vein counts as a hit (one per swing)
+{ const _strike=strike; strike=function(sw){ const r=_strike(sw);
+  if(sw&&!sw.cave){ const fx=Math.sin(player.h), fz=Math.cos(player.h);
+    for(const v of CAVE_VEINS){ if(v.gone) continue; const dx=v.hit.x-player.pos.x, dz=v.hit.z-player.pos.z, d=Math.hypot(dx,dz); if(d>1.6) continue;
+      const tx=v.base.x-player.pos.x, tz=v.base.z-player.pos.z; if((tx*fx+tz*fz)/(Math.hypot(tx,tz)||1)<.35) continue; sw.cave=true; caveVeinHit(v); break; } }
+  return r; }; }
+// what the beasts of the first room need (they are built in 06c_valley_creatures.js) : the room box and their spots
+const CAVE_FIRST={d0:16.5,d1:29.5,hw:5.3,y:CAVE.y,center:caveAt(0,23,0),
+  spots:[caveAt(-2.5,19.5,0),caveAt(2.8,21.5,0),caveAt(-1.5,26,0),caveAt(3,27.2,0)],
+  inside:(x,z,pad=0)=>{ const d=CAVE.x-x, a=CAVE.z-z; return d>16.5-pad&&d<29.5+pad&&Math.abs(a)<5.3+pad; }};
+// ---------- the old mine (6.7 #4) : timber props, rusty rails, a stolen lantern, and the rockslide
+(function buildMine(){
+  for(let d=30.8;d<43.6;d+=1.5){ const r=caveRoom(d), f=caveFloor(0,d), h=r.roof-f;
+    for(const s of[-1,1]) cgeo(G('cvProp',()=>new THREE.CylinderGeometry(.09,.11,1,6)),MAT.beam,s*1.85,f+h/2,d,0,0,s*.04,1,h,1);
+    cbox(4,.18,.2,MAT.beam,0,r.roof-.12,d,0,false); }
+  for(let d=30.2;d<43.6;d+=.7){ const f=caveFloor(0,d); cbox(1.5,.07,.2,MAT.plankD,0,f+.04,d,RS(-.06,.06),false); }
+  for(let d=30;d<43.5;d+=1){ const f0=caveFloor(0,d), f1=caveFloor(0,d+1), tilt=-Math.atan2(f1-f0,1);
+    for(const s of[-1,1]) CF.box(.07,.08,1.02,MAT.iron,-s*.55,(f0+f1)/2+.11,d+.5,0,tilt,0,0,false); }
+  { const r=caveRoom(33.5); lantern(CF,-1.55,r.roof-.45,33.5,true); const L=LIGHT_SRC[LIGHT_SRC.length-1]; L.cave=true; L.power=14; }   // a lantern the miner rats left
+  { const f=caveFloor(1.2,33); cbox(.85,.55,1.2,MAT.plankD,1.15,f+.42,33.2,.12); for(const [x,z] of [[-.33,-.4],[.33,-.4],[-.33,.4],[.33,.4]]) cgeo(G('cvWheel',()=>new THREE.CylinderGeometry(.13,.13,.06,10)),MAT.iron,1.15+x,f+.13,33.2+z,0,0,Math.PI/2); }
+})();
+const CAVE_SLIDE=(()=>{ const g=new THREE.Group(); scene.add(g); const c0=caveAt(0,36.2,caveFloor(0,36.2)); g.position.copy(c0);
+  for(let i=0;i<14;i++){ const m=new THREE.Mesh(CV_BLD[i%3],CAVE_M.dark), s=i<6?RS(.8,1.1):RS(.35,.7), p=caveAt(RS(-1.7,1.7),36.2+RS(-.9,.9),0).sub(caveAt(0,36.2,0));
+    m.position.set(p.x,(i<6?.6:RS(1.2,2)),p.z); m.scale.set(s,s*RS(.7,1),s); m.rotation.set(RS(0,3),RS(0,3),0); m.castShadow=true; m.receiveShadow=true; g.add(m); }
+  const sol=addSolid(c0.x,c0.z,2.6,4.6,0,CAVE.y+3); return {g,sol,open:false,t:0}; })();
+function caveClearRockslide(){ const R=CAVE_SLIDE; if(R.open) return; R.open=true; R.t=1; setSolid(R.sol,false); }   // the miner rats clear it once Hobb has his coat (6.7 #4)
+addInteract({pos:caveAt(0,34.4,0),r:2.4,label:()=>'The rockslide',when:()=>!CAVE_SLIDE.open,act:()=>say('',['(Rock, floor to roof. The old mine goes on behind it, down into the dark.)'])});
+addInteract({pos:caveAt(0,42.6,0),r:2.2,label:()=>'The way down',when:()=>CAVE_SLIDE.open,act:()=>say('',['(The rails go on down into the black. The Underground. Not today.)'])});
+// ---------- the Underfall : a waterfall down the cliff into a pool, a little doc west of the cave
+(function buildUnderfall(){ const U=UNDERFALL, y0=hAt(U.x,U.z), px=U.x-2.5, x0=U.x-6.6, x1=U.x-25, N=26, pos=[], uv=[], idx=[];
+  for(let i=0;i<=N;i++){ const t=i/N, x=lerp(x0,x1,t), w=lerp(3.2,2,t); for(const s of[-1,1]){ const z=U.z+s*w/2; pos.push(x,Math.max(hAt(x,z),hAt(x,U.z))+.45,z); uv.push(s<0?0:1,lerp(.62,1,t)); } }
+  for(let i=0;i<N;i++){ const k=i*2; idx.push(k,k+1,k+2,k+1,k+3,k+2); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx);
+  const fall=new THREE.Mesh(g,FALL_M); fall.frustumCulled=false; scene.add(fall);
+  const pool=new THREE.Mesh(new THREE.CircleGeometry(4.3,30),SM({color:0x0a1a28,roughness:.08,metalness:.45,transparent:true,opacity:.93})); pool.rotation.x=-Math.PI/2; pool.position.set(px,y0+.12,U.z); scene.add(pool);
+  const fr=new Frame(px,y0,U.z,0); for(let i=0;i<13;i++){ const t=i/13*6.28+RS(-.1,.1), s=RS(.5,1.1); fr.geo(CV_BLD[i%3],CAVE_M.rock,Math.cos(t)*4.6,s*.3,Math.sin(t)*4.6,RS(0,3),RS(0,3),0,s*1.2,s*.7,s); }
+  for(let i=0;i<6;i++){ const t=RS(0,6.28); fr.geo(CV_MOSS[i%2],ISLE_TOP,Math.cos(t)*5.2,.3,Math.sin(t)*5.2,0,RS(0,6),0,.9,.9,.9,false); }
+  lightSrc(px,y0+2.2,U.z,0x6a8cff,16,0); })();
+// ---------- the lantern posts of the safe path (6.7 #2), every ~28 m, on alternate sides
+(function caveLampPosts(){ const P=CAVEPATH.pts, half=CAVEPATH.w/2+.9, SP=CAVE_B().lamp_spacing_m??28, mouth=caveAt(0,-2); let acc=0, side=1;
+  const ok=(x,z,h)=>{ if(hAt(x,z)<1||Math.abs(hAt(x,z)-h)>1.6||solidAt(x,z,.9)) return false; const n=roadNear(x,z); if(n.r&&n.r!==CAVEPATH&&n.d<n.r.w/2+.6) return false;
+    for(const p of padsAt(x,z)) if(inPad(p,x,z,.4)) return false; return true; };
+  for(let i=1;i<P.length-1;i++){ acc+=Math.hypot(P[i].x-P[i-1].x,P[i].z-P[i-1].z); if(acc<SP) continue;
+    if(Math.hypot(P[i].x+4,P[i].z-40)<30||Math.hypot(P[i].x-mouth.x,P[i].z-mouth.z)<18) continue;
+    const dx=P[i+1].x-P[i-1].x, dz=P[i+1].z-P[i-1].z, L=Math.hypot(dx,dz)||1, nx=-dz/L, nz=dx/L;
+    for(const sd of[side,-side]){ const x=P[i].x+nx*half*sd, z=P[i].z+nz*half*sd; if(!ok(x,z,P[i].h)) continue; lampPost(x,z,Math.atan2(-nx*sd,-nz*sd)); acc=0; side=-side; break; } } })();
+// ---------- inside : the cave is dark at any hour, its own lights burn at full power ; the camera stays under the roof
+const CAVE_FOG=new THREE.Color(0x14100d);
+CAVE.k=0;
+let caveSeen1=false;
+function caveTick(dt){ if(GAME.state==='title') return; const p=player.pos, d=caveD(p), a=caveA(p), t=GAME.t;
+  const inside=d>2.4&&d<45&&Math.abs(a)<7.5; CAVE.k=lerp(CAVE.k,inside?smooth(clamp((d-2.2)/3.2,0,1)):0,Math.min(1,dt*3)); const k=CAVE.k;
+  if(k>.002){ scene.fog.color.lerp(CAVE_FOG,k*.9); scene.fog.density=lerp(scene.fog.density,.016,k); hemi.intensity*=1-.62*k; moon.intensity*=1-.9*k; }
+  const nk=.35+.65*smooth(S.nightK); LPOOL.forEach((l,i)=>{ const s=near8[i]; if(s&&s.cave) l.intensity/=nk; });
+  for(const v of CAVE_VEINS){
+    if(v.gone){ v.t-=dt; if(v.t<=0&&dxz(p,v.drop)>14){ v.gone=false; v.hits=0; v.g.visible=true; v.light.power=v.pow; } continue; }
+    v.flash=Math.max(0,v.flash-dt*5); v.shake=Math.max(0,v.shake-dt*4); v.mat.emissiveIntensity=1.35+.28*Math.sin(t*1.6+v.ph)+v.flash*3;
+    v.g.position.copy(v.base); if(v.shake>0) v.g.position.add(V3(RS(-1,1),RS(-1,1),RS(-1,1)).multiplyScalar(.05*v.shake)); }
+  const R=CAVE_SLIDE; if(!R.open&&S.st&&(S.st.hobb>=2||S.st.gateOpen)) caveClearRockslide();
+  if(R.open&&R.t>0){ R.t=Math.max(0,R.t-dt*.6); R.g.position.y-=dt*1.2; if(R.t<=0) R.g.visible=false; }
+  if(S.st&&S.st.machine==='placed'&&!CAVE_MACHINE.on) caveSetMachine(true);
+  if(GAME.state!=='play'||player.dead) return;
+  // your cave heals you : full Life in 3 seconds (10.6)
+  if(d>2.7&&d<13&&Math.abs(a)<6.5&&!S.heal&&STATS_READY&&S.hp<heroMaxHp()&&!(player.fightT>0)){ const s=CAVE_B().heal_s??3; S.heal={t:s,per:(heroMaxHp()-S.hp)/s}; }
+  if(!caveSeen1&&d>16.5&&d<30&&Math.abs(a)<6){ caveSeen1=true; msg('(A low room. Red light in the rock : Ember Crystals, warm to the touch.)',3.6); } }
+{ const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); caveTick(dt); }; }
+{ const _uc=updateCamera; updateCamera=function(dt){ _uc(dt); if(cam.cine||GAME.state!=='play') return;
+  const hd=caveD(player.pos), ha=caveA(player.pos); if(hd<.8||hd>45||Math.abs(ha)>7.5) return;
+  const c=camera.position; let d=caveD(c), a=caveA(c);
+  if(d<.3){ if(hd<4) return; d=2.9; } d=Math.min(d,43.4); const r=caveRoom(d); if(!r) return;
+  a=clamp(a,-(r.hw-.3),r.hw-.3); const w=caveAt(a,d), fl=hAt(w.x,w.z), y=clamp(c.y,fl+.5,Math.max(fl+.6,CAVE.y+r.roof-.3));
+  if(Math.abs(w.x-c.x)+Math.abs(w.z-c.z)+Math.abs(y-c.y)<1e-4) return;
+  c.set(w.x,y,w.z); cam.pos.copy(c); camera.lookAt(cam.look); camera.updateMatrixWorld(); }; }
+{ const _zn=zoneName; zoneName=function(p){ if(inCave(p.x,p.z)){ const d=caveD(p); if(d>30.5) return 'THE OLD MINE'; if(d>13.5) return 'THE FIRST ROOM'; }
+  if(Math.hypot(p.x-UNDERFALL.x,p.z-UNDERFALL.z)<16) return 'THE UNDERFALL'; return _zn(p); }; }
+
+// ----- 04f_exit.js
+// ===================== 04f EXIT : the old road out of the valley (00.8 item 2), Hobb Garrow's barrier (8.2, 6.7 #10), the bank that closes the valley
+// Step 4, phase 1. Built here :
+//  - along EXITROAD : lantern posts (the safe path, 7.3), a fingerpost where it leaves the King's Road, old boulders on its sides ;
+//  - the barrier of wood and iron : a faded-red gate that lifts (a real Mesh, so it can move) and its solid, switched off when S.st.gateOpen ;
+//    palisade wings from its posts to the bank, a rotten sentry box, a small brazier the rain keeps putting out, a local drizzle ;
+//  - Hobb Garrow's body at his brazier (his talk is a placeholder : the quest lives in 14_valley_flow.js) ;
+//  - blockers along the whole Blackwood bank (solids, boulders, brambles), so the barrier is the only way out.
+// For later files : set S.st.gateOpen=true and the gate lifts by itself, Hobb puts the coat on (hobbWarm). EXIT.gate is the solid,
+// EXIT.open says if it is up, HOBB.g / HOBB.pos / HOBB.talk (the placeholder interaction : replace its label/act, or set off=true).
+// Own seeded random (the global RS stream stays as it was for the files after this one)
+const EXIT=(()=>{ let s=40518; const r=()=>{ s=s+0x6D2B79F5|0; let t=Math.imul(s^s>>>15,1|s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
+  return {R:(a,b)=>a+r()*(b-a), gate:null, open:false, k:0, pivot:null, posts:[], wings:[], bank:[], lamps:[], fire:null, rain:null}; })();
+let HOBB=null;
+{ const XR=EXIT.R, B=BARRIER, yB=hAt(B.x,B.z), fr=new Frame(B.x,yB,B.z,B.ry);
+  // a point is free for decor : not on a road, not in a pad, not in a solid, above the sea
+  const freeAt=(x,z,clear=1)=>{ if(hAt(x,z)<1.8||solidAt(x,z,clear)) return false; const n=roadNear(x,z); if(n.r&&n.d<n.r.w/2+clear) return false;
+    for(const p of padsAt(x,z)) if(inPad(p,x,z,p.margin+.5)) return false; return true; };
+  const rockGeo=k=>G('exRock'+k,()=>{ const g=new THREE.DodecahedronGeometry(1,0); jitter(g,.38); return g; });
+
+  // ---------- the old road : distance along it, the barrier's sample
+  const P=EXITROAD.pts, dist=[0]; for(let i=1;i<P.length;i++) dist.push(dist[i-1]+Math.hypot(P[i].x-P[i-1].x,P[i].z-P[i-1].z));
+  let iB=0; P.forEach((p,i)=>{ if(Math.hypot(p.x-B.x,p.z-B.z)<Math.hypot(P[iB].x-B.x,P[iB].z-B.z)) iB=i; });
+  const at=d=>{ let i=1; while(i<P.length-1&&dist[i]<d) i++; const a=P[i-1], b=P[i], k=clamp((d-dist[i-1])/Math.max(1e-6,dist[i]-dist[i-1]),0,1), tl=Math.hypot(b.x-a.x,b.z-a.z)||1;
+    return {x:lerp(a.x,b.x,k), z:lerp(a.z,b.z,k), tx:(b.x-a.x)/tl, tz:(b.z-a.z)/tl}; };
+  // lantern posts every 24 m, sides alternating, from the High Street to 14 m before the barrier (the brazier and the sentry lantern light the rest)
+  { let side=1; for(let d=22;d<dist[iB]-14;d+=24){ const p=at(d);
+      for(const s of [side,-side]){ const nx=-p.tz*s, nz=p.tx*s, x=p.x+nx*3.5, z=p.z+nz*3.5; if(!freeAt(x,z,.9)) continue;
+        lampPost(x,z,Math.atan2(-nx,-nz)); EXIT.lamps.push({x,z}); break; }
+      side=-side; } }
+  // the fingerpost where the old road leaves the King's Road
+  { for(const d of [11,14,17,8]){ const p=at(d); let done=false;
+      for(const s of [1,-1]){ const nx=-p.tz*s, nz=p.tx*s, x=p.x+nx*3.6, z=p.z+nz*3.6; if(!freeAt(x,z,.8)) continue;
+        const y=hAt(x,z), ry=Math.atan2(-p.tx,-p.tz), f=new Frame(x,y,z,ry); f.cyl(.07,.09,2.5,MAT.beam,0,1.25,0,6); f.cone(.1,.14,MAT.beam,0,2.56,0,6);
+        const b=sign('THE OLD ROAD',1.5,.34,{bg:'#3a2616',fg:'#d8c8a0'}); b.position.copy(f.world(s*.62,2.15,.1)); b.rotation.set(0,ry,s*.04); scene.add(b);
+        f.box(1.56,.38,.06,MAT.plankD,s*.62,2.15,.06,0,0,0,s*.04); addSolid(x,z,.3,.3); done=true; break; }
+      if(done) break; } }
+  // old boulders along the sides (moss on the big ones), from the High Street to the barrier
+  for(let d=30;d<dist[iB]-10;d+=XR(7,12)){ const p=at(d); if(XR(0,1)<.35) continue; const s=XR(0,1)<.5?1:-1, off=XR(4.2,9);
+    const x=p.x-p.tz*s*off, z=p.z+p.tx*s*off; if(!freeAt(x,z,1.4)) continue; const y=hAt(x,z), f=new Frame(x,y,z,XR(0,6.28));
+    for(let k=0,n=XR(0,1)<.4?2:1;k<n;k++){ const sc=k?XR(.35,.6):XR(.5,1.4), ox=k?XR(-1.2,1.2):0, oz=k?XR(-1.2,1.2):0;
+      f.geo(rockGeo(k%3),MAT.stone,ox,-sc*.25,oz,XR(0,3),XR(0,6),XR(0,3),sc,sc*XR(.6,.9),sc*XR(.8,1.2));
+      if(sc>.9) f.geo(rockGeo(2),MAT.moss,ox,sc*.42,oz,0,XR(0,6),0,sc*.7,sc*.18,sc*.7,false); }
+    if(XR(0,1)<.5) f.geo(rockGeo(1),MAT.stone,0,-.1,0,0,0,0,.2,.12,.2,false);
+    addSolid(x,z,1.6,1.6); }
+
+  // ---------- the barrier (Frame fr : local z runs along the road, +z toward Blackwood ; local x across it)
+  const redTex=canvasTex(256,32,(g,W,H)=>{ g.fillStyle='#7a4038'; g.fillRect(0,0,W,H);
+    for(let i=0;i<260;i++){ g.fillStyle=`rgba(${Math.random()<.5?'40,20,14':'150,110,90'},${Math.random()*.25})`; g.fillRect(Math.random()*W,Math.random()*H,4+Math.random()*24,1+Math.random()*2); }
+    for(let x=10;x<W;x+=64){ g.fillStyle='rgba(200,190,170,.3)'; g.beginPath(); g.moveTo(x,0); g.lineTo(x+18,0); g.lineTo(x+30,H); g.lineTo(x+12,H); g.fill(); }   // flaking white stripes
+    for(let i=0;i<90;i++){ g.fillStyle='rgba(90,64,44,.8)'; g.fillRect(Math.random()*W,Math.random()*H,2+Math.random()*5,1+Math.random()*2); } });   // bare wood where the paint fell
+  const RED=new THREE.MeshLambertMaterial({map:redTex,flatShading:true});
+  // the posts : beams with iron caps and bands ; the far one carries the iron fork the gate rests in
+  for(const sx of [-3.6,3.6]){ fr.box(.36,1.9,.36,MAT.beam,sx,.95,0,0); fr.box(.42,.12,.42,MAT.iron,sx,1.93,0,0); for(const h of [.35,1.45]) fr.box(.4,.07,.4,MAT.iron,sx,h,0,0);
+    const w=fr.world(sx,0,0); EXIT.posts.push(addSolid(w.x,w.z,.5,.5,B.ry,yB+2.4)); }
+  fr.box(.1,.32,.08,MAT.iron,-3.6,1.13,.12,0); fr.box(.1,.32,.08,MAT.iron,-3.6,1.13,-.12,0);
+  // the gate : a lifting leaf hinged on the near post (a separate Mesh group, it moves). Two red rails, slats, braces, iron bands, a stone counterweight
+  { const piv=new THREE.Group(), hw=fr.world(3.6,1.08,0); piv.position.copy(hw); piv.rotation.y=B.ry; scene.add(piv); EXIT.pivot=piv;
+    const m=(geo,mat,x,y,z,rz=0)=>{ const o=new THREE.Mesh(geo,mat); o.position.set(x,y,z); o.rotation.z=rz; o.castShadow=true; o.receiveShadow=true; piv.add(o); return o; };
+    m(boxGeo(7.3,.2,.16,0),RED,-3.75,0,0); m(boxGeo(7.0,.16,.13,0),RED,-3.6,-.55,0);
+    for(let x=-1.0;x>-7.2;x-=1.2) m(boxGeo(.1,.55,.09,0),MAT.plankD,x,-.27,0);
+    for(const [x0,x1] of [[-.3,-3.6],[-3.9,-7.1]]){ const dx=x1-x0, l=Math.hypot(dx,.5); m(boxGeo(l,.09,.07,0),MAT.plankD,(x0+x1)/2,-.27,-.02,Math.atan2(.5,dx)); }
+    for(const x of [-.4,-2.6,-4.8,-6.9]) m(boxGeo(.08,.24,.2,0),MAT.iron,x,0,0);
+    m(boxGeo(.9,.5,.5,1),MAT.stone,.72,-.02,0); m(boxGeo(.94,.08,.54,0),MAT.iron,.72,.12,0); m(boxGeo(.22,.26,.26,0),MAT.iron,0,0,0);
+    const gw=fr.world(0,0,0); EXIT.gate=addSolid(gw.x,gw.z,7.6,.8,B.ry,yB+1.8); }
+  // the palisade wings : from each post to the bank, sharpened stakes and two rails. With the bank they close the gap the old road goes through
+  const stakes=(x0,z0,x1,z1)=>{ const len=Math.hypot(x1-x0,z1-z0), ry=Math.atan2(x1-x0,z1-z0), n=Math.ceil(len/.42);
+    for(let i=0;i<=n;i++){ const x=lerp(x0,x1,i/n), z=lerp(z0,z1,i/n), y=hAt(x,z), h=XR(1.8,2.3), f=new Frame(x,y,z,ry);
+      f.cyl(.1,.12,h,MAT.plankD,0,h/2-.2,0,6); f.cone(.11,.32,MAT.plankD,0,h-.04,0,6); }
+    for(const hh of [.55,1.35]){ const m=Math.ceil(len/2.5); for(let i=0;i<m;i++){ const xa=lerp(x0,x1,i/m), za=lerp(z0,z1,i/m), xb=lerp(x0,x1,(i+1)/m), zb=lerp(z0,z1,(i+1)/m), ya=hAt(xa,za), yb=hAt(xb,zb), l=Math.hypot(xb-xa,zb-za);
+      new Frame((xa+xb)/2,(ya+yb)/2,(za+zb)/2,ry).box(.07,.12,l+.1,MAT.beam,0,hh,-.13,1.5,-Math.atan2(yb-ya,l),0,0); } }
+    const m=Math.ceil(len/2.6); for(let i=0;i<m;i++){ const x=lerp(x0,x1,(i+.5)/m), z=lerp(z0,z1,(i+.5)/m); EXIT.wings.push(addSolid(x,z,.7,len/m+.5,ry,hAt(x,z)+2.6)); } };
+  const wl=fr.world(3.85,0,0), wr=fr.world(-3.85,0,0);
+  stakes(wl.x,wl.z,153,RIDGE_Z-1.5); stakes(wr.x,wr.z,191,RIDGE_Z-1.5);
+  // the sentry box : rotten grey planks, one skewed, one missing, a lean-to roof, a lantern over the door, the King's notice on the side
+  { const sb=fr.sub(6.4,0,-1.6,-Math.PI/2);
+    sb.box(1.7,.1,1.7,MAT.plankD,0,.05,0,1); sb.box(1.7,2.3,.08,MAT.plankG,0,1.15,-.82,1.2);
+    for(const s of[-1,1]){ sb.box(.08,2.25,.7,MAT.plankG,s*.82,1.12,-.45,1.2); sb.box(.08,1.0,.7,MAT.plankG,s*.82,1.75,.45,1.2); }
+    sb.box(.08,1.15,.7,MAT.plankG,-.82,.62,.42,1.2,0,0,.15);           // the skewed plank ; the other side has a hole where one fell off
+    for(const s of[-1,1]) sb.box(.3,2.3,.08,MAT.plankG,s*.66,1.15,.82,1.2);
+    sb.box(1.7,.3,.08,MAT.plankG,0,2.15,.82,1.2); for(const s of[-1,1]) for(const z of[-.84,.84]) sb.box(.1,2.4,.1,MAT.beam,s*.84,1.2,z,0);
+    sb.box(2.1,.08,2.2,MAT.shingle,0,2.48,0,1,-.2,0,0); lantern(sb,.62,2.08,1.0);
+    const nt=canvasTex(256,192,(g,W,H)=>{ g.fillStyle='#cfc2a4'; g.fillRect(0,0,W,H); for(let i=0;i<40;i++){ g.fillStyle=`rgba(60,50,40,${Math.random()*.12})`; g.fillRect(0,Math.random()*H,W,1+Math.random()*3); }   // a wet, streaked notice
+      g.fillStyle='#3a2a1a'; g.textAlign='center'; g.font='700 22px Cinzel,Georgia,serif'; g.fillText('BY ORDER OF THE KING',W/2,48); g.font='700 34px Cinzel,Georgia,serif'; g.fillText('NO ONE',W/2,104); g.fillText('LEAVES DUNMERE',W/2,146);
+      g.fillStyle='#7a2a20'; g.beginPath(); g.arc(W/2,174,9,0,7); g.fill(); g.strokeStyle='rgba(0,0,0,.4)'; g.lineWidth=6; g.strokeRect(3,3,W-6,H-6); });
+    const n=new THREE.Mesh(new THREE.PlaneGeometry(.72,.54),new THREE.MeshLambertMaterial({map:nt})); n.position.copy(sb.world(-.87,1.5,.1)); n.rotation.set(0,B.ry+Math.PI,-.04); scene.add(n);
+    const w=sb.world(0,0,0); addSolid(w.x,w.z,1.9,1.9,B.ry); }
+  // the brazier : small, on an iron tripod, at Hobb's feet. Its embers are their own Mesh so the rain can put them out
+  { const bx=3.7, bz=-3.1, H0=.95;
+    for(let k=0;k<3;k++){ const a=k*2.1; fr.geo(G('exTripod',()=>new THREE.CylinderGeometry(.035,.035,1.05,4)),MAT.iron,bx+Math.sin(a)*.22,H0/2,bz+Math.cos(a)*.22,Math.cos(a)*.24,0,-Math.sin(a)*.24); }
+    fr.geo(G('exBowl',()=>new THREE.SphereGeometry(.38,8,4,0,Math.PI*2,Math.PI*.5,Math.PI*.5)),MAT.iron,bx,H0+.06,bz);
+    const em=glowMat(0x3a1404,0xff6a1a,4), coals=new THREE.Mesh(G('exCoals',()=>new THREE.CylinderGeometry(.3,.26,.12,7)),em); coals.position.copy(fr.world(bx,H0+.02,bz)); scene.add(coals);
+    const p=fr.world(bx,H0+.12,bz), F={x:p.x,y:p.y,z:p.z,s:.55}; FIRES.push(F); const L=lightSrc(p.x,p.y+.8,p.z,0xff8a3a,30,2);
+    EXIT.fire={F,L,em,p,power:30,on:true,t:XR(5,9)}; addSolid(p.x,p.z,.9,.9,B.ry); }
+
+  // ---------- Hobb Garrow (8.2) : fifty, big, drooping grey moustache, red nose, a well-kept steel cuirass (#6E737A), halberd, sword at his side,
+  // the grey tabard of the Guard, a soaked wool cloak (#3E3A36). Hunched under the rain, his shoulders shake
+  { const g=makeFolk({skin:0xd6a888,hair:0x8a8680,hairStyle:'short',age:2,build:'big',wide:1.08,top:'armor',topC:0x6e737a,tabard:0x5e5e62,bottom:'armor',feet:'armor',
+      cloak:0x3e3a36,cloakTorn:false,hunch:.2,hgt:1.0});
+    const u=g.userData, hb=makeHalberd(); hb.position.set(0,-.05,0); for(const c of [...hb.children]) if(c.material&&c.material.isMeshBasicMaterial) hb.remove(c);   // an old halberd : no blue coil u.hands[1].add(hb); u.hold=true; if(u.arms[1].userData.elbow) u.arms[1].userData.elbow.rotation.x=-1.4;
+    if(u.hum){ hb.rotation.x=Math.PI/2; hb.position.set(0,-.07,-.5); u.hold=false; u.guard=true; }
+    // an open kettle-hat (the castle helm's face plate would hide the moustache) : steel dome and a wide brim the rain runs off
+    { const hm=FM('mlimb|'+0x6e737a,metalLimbTex(0x6e737a)), d=part(G('helm',()=>new THREE.SphereGeometry(.125,10,8,0,Math.PI*2,0,Math.PI*.62)),hm,0,.02,0,u.hat); d.scale.set(1,1.05,1.1);
+      const br=part(G('hobbBrim',()=>new THREE.CylinderGeometry(.17,.18,.012,12)),hm,0,.0,-.01,u.hat); br.rotation.x=-.12; }
+    // the face : a red nose, a grey moustache that hangs down past the mouth
+    part(G('hobbNose',()=>new THREE.SphereGeometry(.024,6,5)),MC(0xb8483e),0,-.012,.098,u.head,false);
+    for(const s of[-1,1]){ const mu=part(G('hobbMou',()=>{ const c=new THREE.ConeGeometry(.02,.1,5); c.translate(0,-.04,0); return c; }),MC(0xa8a39b),s*.024,-.038,.1,u.head,false); mu.rotation.set(-.2,0,s*.38); }
+    // the sword on the left hip : scabbard, cross-guard, grip
+    { const hip=u.pelv||u.pelvis||u.body, sw=new THREE.Group(); hip.add(sw); sw.position.set(.19,-.02,.02); sw.rotation.set(-.35,0,.12);
+      part(G('hobbScab',()=>new THREE.BoxGeometry(.045,.72,.07)),MC(0x2a1c14),0,-.38,0,sw); part(G('hobbXg',()=>new THREE.BoxGeometry(.05,.03,.2)),MAT.iron,0,.01,0,sw);
+      part(G('hobbGrip',()=>new THREE.CylinderGeometry(.016,.016,.14,5)),MC(0x3a2618),0,.09,0,sw); part(G('hobbPom',()=>new THREE.SphereGeometry(.026,5,4)),MAT.iron,0,.17,0,sw); }
+    const w=fr.world(2.6,0,-2.2); g.position.set(w.x,hAt(w.x,w.z),w.z); g.rotation.y=B.ry+Math.PI; compactRig(g); scene.add(g); g.traverse(m=>{ if(m.isMesh) m.castShadow=true; });
+    HOBB={g,pos:V3(w.x,hAt(w.x,w.z)+1,w.z),home:B.ry+Math.PI,warm:false,chat:0,talk:null,solid:addSolid(w.x,w.z,.9,.9,B.ry)};
+    // placeholder talk (the real lines and the Ember Coat quest : 14_valley_flow.js, doc 15.5)
+    HOBB.talk=addInteract({pos:HOBB.pos,r:2.8,label:()=>S.st&&S.st.gateOpen?'Talk to Hobb Garrow':'Talk to the guard',
+      act:()=>say(S.st&&S.st.gateOpen?'Hobb Garrow':'The guard',S.st&&S.st.gateOpen?['Still warm.']:['Halt. King\'s orders : nobody from Dunmere goes past the barrier. Nobody.','<i>(his teeth chatter)</i> … Three weeks it\'s been raining inside my armour.'])}); }
+
+  // ---------- the drizzle round the barrier (he "freezes in the rain for weeks", 8.2) : thin falling streaks, only drawn when you are near
+  { const N=420, R=24, c=fr.world(0,0,-3), pos=new Float32Array(N*6), base=new Float32Array(N*3);
+    for(let i=0;i<N;i++){ const a=XR(0,6.28), r=R*Math.sqrt(XR(0,1)), x=c.x+Math.sin(a)*r, z=c.z+Math.cos(a)*r; base[i*3]=x; base[i*3+1]=hAt(x,z); base[i*3+2]=z; pos[i*6+1]=base[i*3+1]+XR(0,16); }
+    const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3)); geo.boundingSphere=new THREE.Sphere(V3(c.x,yB+8,c.z),R+10);
+    const L=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0x9aa2bc,transparent:true,opacity:.34,depthWrite:false,fog:true})); L.frustumCulled=true; L.visible=false; scene.add(L);
+    EXIT.rain={L,pos,base,N}; }
+
+  // ---------- the bank between the valley and Blackwood (RIDGE_Z) : already too steep to climb (00.12) ; solids, boulders and brambles
+  // make it a wall you can see and that nothing slips through. Open only between the palisade wings
+  { const BR=MC(0x1e1626), BRT=MC(0x2c2034), bush=k=>G('exBramble'+k,()=>{ const g=new THREE.IcosahedronGeometry(1,0); jitter(g,.45); return g; });
+    const seg=(x0,x1)=>{ for(let x=x0;x<x1;x+=6){ const xc=Math.min(x+3,x1-1), w=Math.min(6.4,x1-x+.4); EXIT.bank.push(addSolid(xc,RIDGE_Z,w,2.6,0,hAt(xc,RIDGE_Z)+4)); }
+      for(let x=x0;x<x1;x+=XR(1.6,2.6)){ const z=RIDGE_Z+XR(-2.4,2.6), y=hAt(x,z), s=XR(.7,1.4), f=new Frame(x,y,z,XR(0,6.28));
+        f.geo(bush(0),XR(0,1)<.5?BR:BRT,0,s*.35,0,0,0,0,s*1.1,s*.75,s); f.geo(bush(1),BR,XR(-.6,.6),s*.2,XR(-.6,.6),0,0,0,s*.7,s*.55,s*.7,false);
+        if(XR(0,1)<.28){ const r=XR(.9,1.9); f.geo(rockGeo(Math.floor(XR(0,3))),MAT.stone,XR(-1,1),-r*.2,XR(-1,1),XR(0,3),XR(0,6),XR(0,3),r,r*XR(.6,.9),r); }
+        if(XR(0,1)<.22) for(let k=0;k<3;k++) f.geo(G('exThorn',()=>new THREE.ConeGeometry(.05,.9,4)),BRT,XR(-.6,.6),s*.6,XR(-.6,.6),XR(-.5,.5),0,XR(-.5,.5),1,XR(.8,1.4),1,false); } };
+    seg(BLACKWOOD.x0-4,154); seg(190,BLACKWOOD.x1-6); }
+}
+
+// ---------- the living parts : the gate lifting, Hobb shivering and watching you, the brazier the rain puts out, the drizzle
+function openGate(snap){ if(EXIT.open) return; EXIT.open=true; setSolid(EXIT.gate,false); if(snap) EXIT.k=1;
+  else { noiseBurst(.5,.05,600); beep(180,.6,'sawtooth',.02,0,.7); beep(120,.35,'triangle',.03,.55); } }
+// the Ember Coat on his shoulders (8.2 : "il porte ton manteau") : brown fur with ember-red crystals that glow, and a little warm light
+function hobbWarm(){ if(!HOBB||HOBB.warm) return; HOBB.warm=true; const g=HOBB.g;
+  const mk=(em)=>canvasTex(128,128,(c,W,H)=>{ c.fillStyle=em?'#000':'#5a4636'; c.fillRect(0,0,W,H);
+    if(!em) for(let i=0;i<900;i++){ c.strokeStyle=`rgba(${Math.random()<.5?'40,28,20':'150,120,92'},${.2+Math.random()*.3})`; c.lineWidth=1; const x=Math.random()*W, y=Math.random()*H; c.beginPath(); c.moveTo(x,y); c.lineTo(x+Math.random()*3-1.5,y+4+Math.random()*5); c.stroke(); }
+    for(let i=0;i<26;i++){ const x=(i*37)%W+Math.random()*8, y=(i*53)%H+Math.random()*8; c.fillStyle=em?'#ff7a2a':'#c2471e'; c.beginPath(); c.moveTo(x,y-4); c.lineTo(x+3,y); c.lineTo(x,y+4); c.lineTo(x-3,y); c.fill(); } });
+  const piv=addCloak(g,0x5a4636,false), mesh=piv.children[0];
+  if(mesh){ mesh.material=new THREE.MeshLambertMaterial({map:mk(false),emissive:new THREE.Color(0xffffff),emissiveMap:mk(true),emissiveIntensity:1.6,side:THREE.DoubleSide}); mesh.scale.multiplyScalar(1.06); mesh.castShadow=true; }
+  g.rotation.z=0; HOBB.light=lightSrc(HOBB.pos.x,HOBB.pos.y+.4,HOBB.pos.z,0xff6a2a,8,.6); }
+function exitTick(dt,focus){ if(!HOBB) return; const st=typeof S!=='undefined'&&S.st;
+  const d=dxz(focus,BARRIER), play=GAME.state==='play';
+  if(st&&st.gateOpen&&!EXIT.open){ openGate(!play||d>70); }
+  if(st&&st.gateOpen&&!HOBB.warm) hobbWarm();
+  if(EXIT.open&&EXIT.k<1){ EXIT.k=Math.min(1,EXIT.k+dt/1.6); }
+  if(EXIT.pivot) EXIT.pivot.rotation.z=-1.32*smooth(EXIT.k)+(EXIT.open&&EXIT.k<1?Math.sin(EXIT.k*30)*.01:0);
+  const R=EXIT.rain; R.L.visible=d<110; if(d>140) return;
+  // Hobb : the idle clip, a shiver while he is cold, he turns to look at you when you come close, his teeth chatter
+  const g=HOBB.g, u=g.userData; u.lod=d>30&&!cam.cine; animFolk(g,0,dt,GAME.t);
+  const pd=play?dxz(player.pos,HOBB.pos):99, want=pd<6?Math.atan2(player.pos.x-HOBB.pos.x,player.pos.z-HOBB.pos.z):HOBB.home;
+  let da=want-g.rotation.y; da=Math.atan2(Math.sin(da),Math.cos(da)); g.rotation.y+=da*Math.min(1,dt*2.5);
+  if(!HOBB.warm){ g.rotation.z=Math.sin(GAME.t*41)*.007*(.6+.4*Math.sin(GAME.t*1.3)); if(pd<7&&(HOBB.chat-=dt)<=0){ HOBB.chat=R0(1.6,3.4); for(let k=0;k<4;k++) beep(1700+k*60,.016,'square',.006,k*.05); } }
+  // the brazier : the rain puts it out, it sputters back
+  const f=EXIT.fire; f.t-=dt;
+  if(f.t<=0){ if(f.on){ f.on=false; f.t=R0(2.2,3.8); const i=FIRES.indexOf(f.F); if(i>=0) FIRES.splice(i,1); f.L.power=0; f.em.userData.k=.25;
+      for(let k=0;k<6;k++) SMOKEP.spawn(f.p.x+R0(-.15,.15),f.p.y+.1,f.p.z+R0(-.15,.15),R0(-.2,.2),R0(.6,1.1),R0(-.2,.2),R0(1.5,2.6),.6,COL(0x7a7480),.32,-.02,1.1,.99);
+      if(pd<14) noiseBurst(.35,.03,2600); }
+    else { f.on=true; f.t=R0(6,12); FIRES.push(f.F); f.L.power=f.power; f.em.userData.k=4; } }
+  else if(!f.on&&f.L.power<f.power*.3&&f.t<.6){ f.L.power=f.power*(.6-f.t)*.5; }
+  // the drizzle : streaks fall at 11 m/s, slanted by the wind, and start again at the top
+  if(R.L.visible){ const P=R.pos, Bs=R.base, fall=11*dt;
+    for(let i=0;i<R.N;i++){ let y=P[i*6+1]-fall; if(y<Bs[i*3+1]) y=Bs[i*3+1]+R0(12,16); const x=Bs[i*3]+(y-Bs[i*3+1])*.12, z=Bs[i*3+2];
+      P[i*6]=x; P[i*6+1]=y; P[i*6+2]=z; P[i*6+3]=x+.06; P[i*6+4]=y-.55; P[i*6+5]=z; }
+    R.L.geometry.attributes.position.needsUpdate=true; } }
+const R0=(a,b)=>a+Math.random()*(b-a);   // runtime randomness (the brazier, the rain) : not the seeded build stream
+// hooked on the per-frame emitters (05_fx.js), with a fresh call so a later wrapper still runs
+{ const _ue=updateEmitters; updateEmitters=function(dt,focus){ _ue(dt,focus); exitTick(dt,focus); }; }
+// Hobb gets a round shadow like the other people (12_look.js)
+{ const _la=lookActors; lookActors=function(all){ const a=_la(all); if(HOBB) a.push(HOBB.g); return a; }; }
+
+// ----- 04g_blackwood_places.js
+// ===================== 04g BLACKWOOD PLACES (step 4, design document 7.1, 6.2, 6.4 item 2, the Places section) : past Hobb Garrow's barrier.
+// The black brook (its water ; the groove and its black bed are in 02_terrain.js), The Woodcutter's Hut (Bram Ashfell's cabin, his notebook),
+// Thornhollow Cottage (outside only, hidden in a corner : walking near it finds it), the goblin camp's stake fence and its smoke.
+// Anchors (WOODHUT, THORNHOLLOW, GCAMP, BROOK_PTS) are in 01e_map.js ; their pads are reserved in 02_terrain.js.
+// Static parts go through Frame (merged at the end) ; the hut's roof is a real mesh, hidden while you stand inside (the cutaway).
+// a small private random stream, so this file does not shift the shared RS / rnd stream the other files use
+let _bwpS=0x2b1d9;
+function bwpR(a=0,b=1){ _bwpS=(_bwpS+0x6D2B79F5)|0; let t=Math.imul(_bwpS^_bwpS>>>15,1|_bwpS); t=t+Math.imul(t^t>>>7,61|t)^t; return a+(b-a)*(((t^t>>>14)>>>0)/4294967296); }
+const bwpQ=v=>Math.round(v*10)/10;   // lengths rounded, so the geometry cache stays small
+// a Frame whose parts become real meshes in one Group (it can be hidden), instead of being merged into the static cells
+class BwpDyn extends Frame{
+  constructor(x,y,z,ry=0,bag=null){ super(x,y,z,ry); this.bk=bag||new Map(); }   // frames that share a bag end up in the same few meshes
+  geo(geo,mat,x=0,y=0,z=0,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1){ const m=typeof mat==='number'?MC(mat):mat, g=geo.index?geo.toNonIndexed():geo.clone(); g.applyMatrix4(this.local(x,y,z,rx,ry,rz,sx,sy,sz));
+    for(const k of Object.keys(g.attributes)) if(!KEEP.includes(k)) g.deleteAttribute(k);
+    if(!g.attributes.uv) g.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count*2),2)); g.morphAttributes={};
+    let b=this.bk.get(m); if(!b) this.bk.set(m,b=[]); b.push(g); return this; }
+  build(cull=false){ return bwpBuild(this.bk,cull); } }
+function bwpBuild(bag,cull){ const grp=new THREE.Group(); for(const [m,list] of bag){ const g=mergeGeometries(list,false); g.computeBoundingSphere(); const me=new THREE.Mesh(g,m); me.castShadow=me.receiveShadow=true; me.matrixAutoUpdate=false; grp.add(me); if(cull) farCull(me); } scene.add(grp); return grp; }
+// ---------- materials
+const BWP={water:[],hutRoof:null,hutIn:false};
+const BWP_LOG=new THREE.MeshLambertMaterial({map:barkTex().map,color:0x5a4a62});            // black logs (#1A1420 once the bark is under it)
+const BWP_PLOG=new THREE.MeshLambertMaterial({map:barkTex().map,color:0xb07ad0});           // purple logs (the Places section : "piles de bûches violettes")
+const BWP_CUT=MC(0x7a5a40), BWP_HAFT=MC(0x3a2618), BWP_STAKE=MC(0x2e2018);
+const BWP_STONE=new THREE.MeshLambertMaterial({map:mossTex().map,color:0x9a84c0,flatShading:true});   // stones with violet moss (#4B3A63, 7.1)
+const BWP_BONE=new THREE.MeshLambertMaterial({map:boneTex().map,flatShading:true});
+const BWP_LEAF=new THREE.MeshLambertMaterial({map:LEAF.twisted.map,color:0x8a5cc0,flatShading:true});  // the Blackwood canopy colour, for trees built by hand here
+const BWP_CLAW=new THREE.MeshLambertMaterial({map:canvasTex(64,128,(g,W,H)=>{ g.fillStyle='#1e1612'; g.fillRect(0,0,W,H);
+  for(let x=0;x<W;x+=16){ g.fillStyle=`rgb(${46+Math.random()*14},${34+Math.random()*10},${26+Math.random()*8})`; g.fillRect(x+1,0,14,H); }
+  g.strokeStyle='rgba(200,184,150,.85)'; g.lineCap='round'; for(let k=0;k<4;k++){ g.lineWidth=2.4; g.beginPath(); g.moveTo(12+k*10,40+k*3); g.lineTo(24+k*10,96+k*2); g.stroke(); }   // four claw gouges
+  speckle(g,W,H,500,.2,false,1.5); })});
+const BWP_WIN=(()=>{ const t=canvasTex(64,64,(g,W,H)=>{ const gr=g.createRadialGradient(W/2,H*.55,3,W/2,H*.55,W*.8); gr.addColorStop(0,'#fff6c0'); gr.addColorStop(.5,'#ffd060'); gr.addColorStop(1,'#8a5a10'); g.fillStyle=gr; g.fillRect(0,0,W,H);
+  g.strokeStyle='#1a1008'; g.lineWidth=5; g.strokeRect(2,2,W-4,H-4); g.lineWidth=3; g.beginPath(); g.moveTo(W/2,0); g.lineTo(W/2,H); g.moveTo(0,H/2); g.lineTo(W,H/2); g.stroke(); });
+  return glowMat(0x302008,0xffd060,1.6,{map:t,emissiveMap:t}); })();                     // Thornhollow's one yellow window (6.4 item 2 : strong colour, yellow)
+// ---------- the black brook (7.1) : black water with slow violet streaks, draped in its groove ; mossy stones on the banks, beast bones, two fords
+{ const P=BROOK.pts; let i0=0, i1=P.length-1;
+  while(i0<i1&&(P[i0].x<BLACKWOOD.x0+16||slopeAt(P[i0].x,P[i0].z)>.2)) i0++;                // the ends climb into Blackwood's rims : the water starts and stops before that
+  while(i1>i0&&(P[i1].x>BLACKWOOD.x1-30||slopeAt(P[i1].x,P[i1].z)>.2)) i1--;
+  const streak=(glow)=>{ const t=canvasTex(64,256,(g,W,H)=>{ g.fillStyle=glow?'#262626':'#2a2236'; g.fillRect(0,0,W,H);
+      for(let i=0;i<46;i++){ const x=Math.random()*W, y=Math.random()*H, l=10+Math.random()*40; g.strokeStyle=glow?`rgba(255,255,255,${.25+Math.random()*.5})`:`rgba(120,100,170,${.2+Math.random()*.4})`; g.lineWidth=1+Math.random()*1.5;
+        g.beginPath(); g.moveTo(x,y); g.bezierCurveTo(x+3,y+l*.3,x-3,y+l*.6,x+(Math.random()-.5)*4,y+l); g.stroke(); } });
+    t.wrapS=t.wrapT=THREE.RepeatWrapping; return t; };
+  const map=streak(false), em=streak(true); BWP.water.push(map,em);
+  const mat=glowMat(0x4a4058,0x6a44c8,1.1,{map,emissiveMap:em,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+  const pos=[], uv=[], idx=[], W=2.8, SEG=4; let along=0;
+  for(let i=i0;i<=i1;i++){ const p=P[i], q=P[Math.min(i+1,P.length-1)], o=P[Math.max(i-1,0)], tx=q.x-o.x, tz=q.z-o.z, tl=Math.hypot(tx,tz)||1, nx=-tz/tl, nz=tx/tl;
+    if(i>i0) along+=Math.hypot(p.x-P[i-1].x,p.z-P[i-1].z);
+    const w=W*Math.min(1,.4+.6*smooth((i-i0)/6))*Math.min(1,.4+.6*smooth((i1-i)/6));   // narrow at the spring and at the sink
+    for(let s=0;s<=SEG;s++){ const k=s/SEG-.5, x=p.x+nx*k*w, z=p.z+nz*k*w; pos.push(x,hAt(x,z)+.08,z); uv.push(s/SEG,along/5); } }
+  for(let i=0;i<i1-i0;i++) for(let s=0;s<SEG;s++){ const a=i*(SEG+1)+s, b=a+1, c=a+SEG+1, d=c+1; idx.push(a,b,c,b,d,c); }
+  const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); geo.setIndex(idx); geo.computeVertexNormals();
+  const m=new THREE.Mesh(geo,mat); m.receiveShadow=true; m.matrixAutoUpdate=false; scene.add(m); farCull(m);
+  // stones on both banks, beast bones here and there (7.1 "des os de bêtes") : all in one bag, a few long meshes instead of a dozen static cells
+  const BAG=new Map(), at=(x,y,z,ry)=>new BwpDyn(x,y,z,ry,BAG);
+  const RG=[0,1,2].map(k=>G('bwpStone'+k,()=>jitter(new THREE.DodecahedronGeometry(1,0),.35)));
+  for(let i=i0+1;i<i1;i+=2){ const p=P[i], q=P[i+1], tx=q.x-p.x, tz=q.z-p.z, tl=Math.hypot(tx,tz)||1, nx=-tz/tl, nz=tx/tl;
+    for(const side of[-1,1]){ if(bwpR()<.35) continue; const d=bwpR(1.5,2.4)*side, x=p.x+nx*d+bwpR(-.4,.4), z=p.z+nz*d+bwpR(-.4,.4), r=bwpR(.22,.6);
+      at(x,hAt(x,z)-r*.35,z,bwpR(0,6.28)).geo(RG[i%3],BWP_STONE,0,0,0,bwpR(0,3),0,bwpR(0,3),r,r*bwpR(.55,.9),r*bwpR(.8,1.2)); } }
+  const bone=(x,z)=>{ const f=at(x,hAt(x,z),z,bwpR(0,6.28)); for(let k=0;k<3;k++) f.geo(G('bwpBone',()=>new THREE.CylinderGeometry(.04,.05,.7,5)),BWP_BONE,bwpR(-.3,.3),.05,bwpR(-.3,.3),Math.PI/2,bwpR(0,3),0);
+    if(bwpR()<.6) f.geo(G('bwpSkull',()=>{ const s=new THREE.SphereGeometry(.2,7,5); s.scale(1,.85,1.3); return s; }),BWP_BONE,bwpR(-.4,.4),.12,bwpR(-.4,.4),bwpR(-.4,.4),0,bwpR(-.5,.5)); };
+  for(let n=0;n<14;n++){ const i=Math.floor(bwpR(i0+4,i1-4)), p=P[i], q=P[i+1], tx=q.x-p.x, tz=q.z-p.z, tl=Math.hypot(tx,tz)||1, d=bwpR(2.6,5)*(bwpR()<.5?-1:1); bone(p.x-tz/tl*d,p.z+tx/tl*d); }
+  // two fords of flat stones (one below the hut, one on the way to the far corner) : the brook is shallow, the stones only show where to cross
+  for(const fx of[WOODHUT.x-18,THORNHOLLOW.x-22]){ let i=i0, bd=1e9; for(let j=i0;j<=i1;j++){ const d=Math.abs(P[j].x-fx); if(d<bd){ bd=d; i=j; } }
+    const p=P[i], q=P[i+1], tx=q.x-p.x, tz=q.z-p.z, tl=Math.hypot(tx,tz)||1, nx=-tz/tl, nz=tx/tl;
+    for(let k=-2;k<=2;k++){ const x=p.x+nx*k*1.15+tx/tl*bwpR(-.3,.3), z=p.z+nz*k*1.15+tz/tl*bwpR(-.3,.3); at(x,hAt(x,z),z,bwpR(0,6)).geo(G('bwpStep',()=>jitter(new THREE.CylinderGeometry(.5,.56,.3,7),.08)),BWP_STONE,0,.06,0); } }
+  // the spring (doc south end, under the rim) and the sink (doc north end, where the water goes into the rocks)
+  for(const [i,dir] of [[i1,1],[i0,-1]]){ const p=P[i], q=P[i-dir], tx=p.x-q.x, tz=p.z-q.z, tl=Math.hypot(tx,tz)||1, ux=tx/tl, uz=tz/tl;
+    for(let k=0;k<9;k++){ const a=(k/8-.5)*2.6, r=bwpR(1.6,2.6), x=p.x+(ux*Math.cos(a)-uz*Math.sin(a))*r, z=p.z+(uz*Math.cos(a)+ux*Math.sin(a))*r, s=bwpR(.5,1.1);
+      at(x,hAt(x,z)-s*.3,z,bwpR(0,6)).geo(RG[k%3],BWP_STONE,0,0,0,bwpR(0,3),0,bwpR(0,3),s,s*bwpR(.7,1),s); if(s>.8) addSolid(x,z,s*1.3,s*1.3); }
+    if(dir<0){ const h=new THREE.Mesh(new THREE.CircleGeometry(1.3,10).rotateX(-Math.PI/2),MAT.dark); h.position.set(p.x+ux*.8,hAt(p.x+ux*.8,p.z+uz*.8)+.1,p.z+uz*.8); scene.add(h); } }
+  bwpBuild(BAG,true); }
+// ---------- The Woodcutter's Hut (the Places section, 7.1, 6.7 : Direct). Black logs, an axe in the stump before the door, smoke still coming from the chimney.
+// Inside : the stove (still warm), purple logs, beast hides on the walls, the table with Bram Ashfell's notebook. The door was clawed open.
+const BWP_HUT=(()=>{ const H=WOODHUT, y0=hAt(H.x,H.z), fr=new Frame(H.x,y0,H.z,H.ry), W=7, D=6, HW=2.5, LR=.17, LS=.32, NL=8, DX0=-1.8, DX1=-.6, DH=2.05, PITCH=.62;
+  const logX=(xa,xb,z,y)=>fr.geo(cylGeo(LR,LR,bwpQ(xb-xa),7,1.2),BWP_LOG,(xa+xb)/2,y,z,0,0,Math.PI/2), logZ=(x,za,zb,y)=>fr.geo(cylGeo(LR,LR,bwpQ(zb-za),7,1.2),BWP_LOG,x,y,(za+zb)/2,Math.PI/2,0,0);
+  for(let k=0;k<NL;k++){ const y=LR+k*LS;
+    logX(-W/2-.3,W/2+.3,-D/2,y);                                                              // back wall
+    if(y<DH){ logX(-W/2-.3,DX0,D/2,y); logX(DX1,W/2+.3,D/2,y); } else logX(-W/2-.3,W/2+.3,D/2,y);   // front wall, the door gap
+    for(const sx of[-1,1]) logZ(sx*W/2,-D/2-.3,D/2+.3,y+LS/2); }                              // side walls, a half log up (the corners notch)
+  const rise=Math.tan(PITCH)*D/2; for(const sx of[-1,1]) fr.geo(gableGeo(D+.2,rise),MAT.plankD,sx*(W/2+.02),HW+.05,0,0,sx*Math.PI/2,0);
+  // the roof : a real mesh (hidden while you are inside)
+  { const dy=new BwpDyn(H.x,y0,H.z,H.ry); gableRoof(dy,W+.2,D,HW+.08,PITCH,MAT.shingle,.45); BWP.hutRoof=dy.build(); }
+  // door frame, and the door : torn open, hanging on one hinge against the wall, four claw gouges on it
+  for(const x of[DX0,DX1]) fr.box(.14,DH,.14,MAT.beam,x,DH/2,D/2+.12,0); fr.box(DX1-DX0+.3,.16,.16,MAT.beam,(DX0+DX1)/2,DH+.05,D/2+.12,0);
+  fr.box(1.15,1.95,.07,BWP_CLAW,DX0-.62,1.02,D/2+.34,0,0,-.32,.04);
+  lantern(fr,(DX0+DX1)/2,2.42,D/2+.52);                                                         // the lit lantern over a door you can go in (6.6)
+  fr.box(.08,.62,.7,MAT.winDark,-W/2-.2,1.45,.6,0); for(const z of[.22,.98]) fr.box(.1,.72,.08,MAT.beam,-W/2-.22,1.45,z,0);   // a small dark window
+  // the chimney (stone, on the doc south gable) : smoke still coming
+  { const ch=HW+rise+1.3; fr.box(1,ch,.9,MAT.stone,W/2+.55,ch/2,-.8,1.2); fr.box(1.2,.16,1.1,MAT.stone,W/2+.55,ch+.08,-.8,1.2);
+    const w=fr.world(W/2+.55,ch+.4,-.8); SMOKERS.push({x:w.x,y:w.y,z:w.z,t:0}); const s=fr.world(W/2+.55,0,-.8); addSolid(s.x,s.z,1.1,1,H.ry,y0+ch); }
+  // inside : plank floor, the stove (warm), the table and the notebook, a cot without a mattress, purple logs, hides on the walls
+  fr.box(W-.35,.06,D-.35,MAT.plankD,0,.03,0,1.4);
+  { const sx=2.55, sz=-2.15; fr.box(.8,.85,.7,MAT.iron,sx,.45,sz,0); fr.box(.9,.06,.8,MAT.iron,sx,.9,sz,0); fr.box(.42,.07,.02,glowMat(0x2a0a04,0xff6a1a,2.6),sx,.5,sz+.36,0,0,0,0,false);
+    fr.cyl(.08,.08,1.4,MAT.iron,sx,1.62,sz,6); fr.geo(cylGeo(.08,.08,1.05,6),MAT.iron,sx+.5,2.3,sz,0,0,Math.PI/2);
+    const w=fr.world(sx,1.3,sz+.5); lightSrc(w.x,w.y,w.z,0xff7a2a,16,1.3); const s=fr.world(sx,0,sz); addSolid(s.x,s.z,1,.9,H.ry,y0+1); }
+  const TB={x:-.5,z:-1.75}; fr.box(1.3,.07,.78,MAT.plank,TB.x,.76,TB.z,.8); for(const ax of[-.55,.55]) for(const az of[-.3,.3]) fr.box(.07,.74,.07,MAT.beam,TB.x+ax,.37,TB.z+az,0);
+  fr.box(.24,.02,.32,MC(0xd8ccb0),TB.x-.12,.805,TB.z+.05,0,0,.12,-.06); fr.box(.24,.02,.32,MC(0xd0c4a4),TB.x+.12,.805,TB.z+.05,0,0,.12,.06); fr.box(.03,.03,.32,MC(0x3a2618),TB.x,.8,TB.z+.05,0,0,.12,0);   // the notebook, open
+  fr.cyl(.04,.04,.1,MC(0xd8d0b0),TB.x+.45,.84,TB.z-.2,6); fr.box(.4,.45,.4,MAT.plankD,TB.x+.1,.23,TB.z+.85,.6);                     // a burnt-down candle, a stool
+  { const s=fr.world(TB.x,0,TB.z); addSolid(s.x,s.z,1.35,.85,H.ry,y0+.8); }
+  { const cx=-2.85, cz=-1.1; for(const ax of[-.38,.38]) fr.box(.08,.08,1.9,MAT.beam,cx+ax,.42,cz,0); for(const az of[-.9,.9]) fr.box(.84,.08,.08,MAT.beam,cx,.42,cz+az,0);
+    for(let k=-3;k<=3;k++) fr.box(.76,.03,.12,MAT.plankD,cx,.45,cz+k*.26,0); for(const ax of[-.38,.38]) for(const az of[-.9,.9]) fr.box(.08,.42,.08,MAT.beam,cx+ax,.21,cz+az,0);
+    const s=fr.world(cx,0,cz); addSolid(s.x,s.z,.9,2,H.ry,y0+.5); }
+  const logPile=(cx,cz,rows,along='x')=>{ for(let r=0;r<rows;r++) for(let k=0;k<rows-r+1;k++){ const o=(k-(rows-r)/2)*.27; along==='x'?fr.geo(cylGeo(.13,.13,.7,6,.8),BWP_PLOG,cx,.13+r*.23,cz+o,0,0,Math.PI/2):fr.geo(cylGeo(.13,.13,.7,6,.8),BWP_PLOG,cx+o,.13+r*.23,cz,Math.PI/2,0,0); } };
+  logPile(1.1,-2.4,3,'z'); logPile(2.75,.9,3,'x'); { const a=fr.world(1.1,0,-2.4), b=fr.world(2.75,0,.9); addSolid(a.x,a.z,1.2,.7,H.ry,y0+.8); addSolid(b.x,b.z,.75,1.2,H.ry,y0+.8); }
+  const hide=FM('ghide2',fabTex('fur',0x3a2a1c)), leather=FM('ghide',fabTex('leather',0x5a4028));
+  fr.box(1.1,.8,.02,hide,-1.6,1.55,-D/2+.2,0,0,0,.06); fr.box(.9,1.05,.02,leather,.75,1.5,-D/2+.2,0,0,0,-.05); fr.box(.02,.85,1.0,hide,W/2-.2,1.5,-.1,0,.04,0,0);
+  // outside : the stump with the axe in it, chips, split logs, the woodpile under the eaves
+  { const sx=1.5, sz=D/2+1.7; fr.cyl(.42,.52,.62,BWP_LOG,sx,.31,sz,9,1); fr.cyl(.41,.41,.02,BWP_CUT,sx,.625,sz,9);
+    const ax=fr.sub(sx+.05,.6,sz,.7); ax.geo(cylGeo(.024,.028,.82,6),BWP_HAFT,0,.39*Math.cos(.62),.39*Math.sin(.62),.62,0,0); ax.box(.05,.2,.16,MAT.iron,0,.02,-.03,0,.62,0,0);
+    for(let k=0;k<9;k++){ const a=bwpR(0,6.28), r=bwpR(.6,1.4); fr.box(.12,.03,.07,BWP_CUT,sx+Math.sin(a)*r,.02,sz+Math.cos(a)*r,0,0,bwpR(0,3),0); }
+    for(let k=0;k<4;k++) fr.geo(G('bwpHalf',()=>new THREE.CylinderGeometry(.14,.14,.5,6,1,false,0,Math.PI)),BWP_PLOG,sx-.9+k*.22,.07,sz+.7,0,bwpR(-.3,.3),Math.PI/2);
+    const s=fr.world(sx,0,sz); addSolid(s.x,s.z,.9,.9,H.ry,y0+.7); }
+  for(let r=0;r<4;r++) for(let k=0;k<14;k++) fr.geo(cylGeo(.13,.13,.62,6,.8),BWP_PLOG,-W/2-.72,.13+r*.24,-1.9+k*.27+(r%2)*.13,0,0,Math.PI/2);
+  for(const z of[-2.1,2.05]) fr.box(.1,1.1,.1,MAT.beam,-W/2-.72,.55,z,0);
+  { const s=fr.world(-W/2-.72,0,0); addSolid(s.x,s.z,.8,4.4,H.ry,y0+1); }
+  // the walls (the front one in two pieces round the door)
+  { const top=y0+HW+.1, P=(x,z,w,d)=>{ const s=fr.world(x,0,z); addSolid(s.x,s.z,w,d,H.ry,top); };
+    P(0,-D/2,W+.6,.4); for(const sx of[-1,1]) P(sx*W/2,0,.4,D+.6); P((-W/2-.3+DX0)/2,D/2,DX0+W/2+.3,.4); P((DX1+W/2+.3)/2,D/2,W/2+.3-DX1,.4); }
+  return {x:H.x,z:H.z,ry:H.ry,W,D,y:y0,note:fr.world(TB.x,.8,TB.z),door:fr.world((DX0+DX1)/2,0,D/2+1)}; })();
+// Bram's notebook (the Places section [PROPOSÉ] lines). Reading it the first time, you keep his last page : S.st.bramNote
+function bwpReadNotebook(){ const first=!S.st.bramNote, way=docDir(GCAMP.x-WOODHUT.x,GCAMP.z-WOODHUT.z);
+  say("Bram's notebook",['<i>Bram Ashfell. Wood for the castle, every tenth day.</i>','<i>Ninth night. Goblins at the brook again. Four of them.</i>',
+    '<i>They carried cloth sacks toward their camp. The sacks were moving.</i>','<i>Something scratched at the door all night. I am going to look. If I don\'t come back, it\'s the camp.</i>'],
+    ()=>{ if(!first) return; S.st.bramNote=true; say('',[`<i>(You tear out the last page and keep it. The tracks in the mud go ${way}, across the black brook, toward the goblin camp.)</i>`],()=>msg('<b>Bram\'s last page</b><br>"If I don\'t come back, it\'s the camp."',3.5)); }); }
+addInteract({pos:BWP_HUT.note,r:1.9,label:()=>S.st.bramNote?'Read Bram\'s notebook again':'Read Bram\'s notebook',act:bwpReadNotebook});
+// ---------- Thornhollow Cottage, outside (6.2, 6.4 item 2) : one storey half eaten by the forest, grey planks, a leaning shingle roof, a stone chimney,
+// one yellow window. Hidden in the far corner, no path goes there. Its door has no handle yet : you can go in from step 7 (the Land Office, 6.2)
+const BWP_THORN=(()=>{ const T=THORNHOLLOW, y0=hAt(T.x,T.z), fr=new Frame(T.x,y0,T.z,T.ry), W=T.w, D=T.d, H=2.6, PITCH=.55, LEAN=.06;
+  fr.box(W+.35,.4,D+.35,MAT.rubble,0,.08,0,1.5);
+  const wall=(xa,xb,ya,yb)=>fr.box(xb-xa,yb-ya,.18,MAT.plankG,(xa+xb)/2,(ya+yb)/2,D/2,1.5);
+  fr.box(W,H,.18,MAT.plankG,0,H/2,-D/2,1.5); for(const sx of[-1,1]) fr.box(.18,H,D,MAT.plankG,sx*W/2,H/2,0,1.5);
+  const DC=-1.5, WC=1.4; wall(-W/2,DC-.55,0,H); wall(DC+.55,WC-.5,0,H); wall(WC+.5,W/2,0,H); wall(WC-.5,WC+.5,0,1); wall(WC-.5,WC+.5,1.8,H); wall(DC-.55,DC+.55,2.02,H);
+  for(const k of[-.58,.58]) fr.box(.09,2,.12,MAT.beam,DC+k,1,D/2+.06,0);
+  fr.box(1.08,1.98,.08,MAT.plankD,DC,.99,D/2+.02,1.2); for(const y of[.45,1.5]) fr.box(1,.12,.05,MAT.plankD,DC,y,D/2+.08,0);   // the door : planks, no handle (6.6)
+  fr.box(1,.8,.05,BWP_WIN,WC,1.4,D/2+.03,0,0,0,0,false); for(const [w,h,x,y] of [[1.15,.1,WC,1.83],[1.25,.12,WC,.97],[.1,.86,WC-.55,1.4],[.1,.86,WC+.55,1.4]]) fr.box(w,h,.12,MAT.beam,x,y,D/2+.06,0);
+  { const w=fr.world(WC,1.4,D/2+.7); lightSrc(w.x,w.y,w.z,0xffd060,12,.2); }
+  // corner posts (one leans) and the dark gaps where planks are missing
+  for(const sx of[-1,1]) for(const sz of[-1,1]) fr.box(.2,H+.1,.2,MAT.beam,sx*(W/2+.02),H/2,sz*(D/2+.02),0,0,0,sx<0&&sz<0?.07:0);
+  for(const [x,y] of [[-2.6,1.9],[2.9,.6],[-.2,2.2]]) fr.box(.9,.07,.02,MAT.dark,x,y,-D/2-.1,0);
+  // the leaning roof : two shingle slopes that sag toward the doc west end, moss on them
+  const rise=Math.tan(PITCH)*D/2, half=D/2+.4, sl=Math.hypot(half,Math.tan(PITCH)*half);
+  for(const s of[-1,1]){ fr.box(W+.8,.14,sl,MAT.shingle,0,H+rise-Math.tan(PITCH)*half/2+.05,s*half/2,1.6,s*PITCH,0,LEAN);
+    for(let k=0;k<3;k++){ const x=bwpR(-3,3), t=bwpR(.2,.8); fr.box(bwpR(.8,1.8),.05,bwpR(.6,1.2),MAT.moss,x,H+rise-Math.tan(PITCH)*half*t+.13+x*LEAN,s*half*t,1,s*PITCH,0,LEAN); } }
+  fr.box(W+.9,.2,.26,MAT.beam,0,H+rise+.1,0,0,0,0,LEAN);
+  for(const sx of[-1,1]) fr.geo(gableGeo(D+.1,rise+sx*W/2*Math.sin(LEAN)),MAT.plankG,sx*(W/2+.03),H,0,0,sx*Math.PI/2,0);
+  { const cx=W/2-1.3, cz=-D/2-.45, ch=H+rise+1; fr.box(1,ch,.9,MAT.stone,cx,ch/2,cz,1.2); fr.box(1.2,.16,1.1,MAT.stone,cx,ch+.08,cz,1.2); const s=fr.world(cx,0,cz); addSolid(s.x,s.z,1.1,1,T.ry,y0+ch); }
+  // the forest eating it : a twisted trunk grown against the doc north wall and leaning over the roof, roots over the back corner, ivy, young trees, brush
+  { const tf=fr.sub(-W/2-.7,0,-1.1,.3), h=9.5; tf.geo(trunkGeo(h,.62,.16,t=>[t*t*3.6,Math.sin(t*3)*.5]),BARK,0,-.3,0);
+    for(const [t,a,l] of [[.55,.6,3.2],[.7,-.8,2.8],[.85,2.2,2.4]]) tf.geo(branch(l,.14,1,a,t*t*3.6,h*t,Math.sin(t*3)*.5),BARK,0,-.3,0);
+    for(const [x,y,z,r] of [[3.6,h+.2,.3,2.5],[2.2,h-.8,1.8,2],[4.4,h-1.4,-1.2,1.9],[1.2,h-2.4,-1.4,1.6],[3,h-.4,-2.4,1.7]]) tf.geo(clump(r,x,y,z,.7),BWP_LEAF,0,0,0);
+    const s=fr.world(-W/2-.7,0,-1.1); addSolid(s.x,s.z,1.3,1.3,T.ry,y0+9); }
+  for(const [x,y,z,rx,ry,rz,l] of [[-W/2+.6,H+.35,-D/2+.4,.2,.4,1.25,3.6],[-W/2-.2,1.4,-D/2-.1,0,.8,.5,3.2],[-W/2+1.6,H+.9,-.6,.5,-.3,1.4,3.4],[-W/2-.15,.3,1.8,1.45,0,.15,2.6]])
+    fr.geo(cylGeo(.13,.09,l,6,1),BARK,x,y,z,rx,ry,rz);
+  for(const [x,y,z,w,h] of [[-W/2-.11,1.1,-1.8,0,2],[-W/2-.11,.7,.6,0,1.3],[-2,.8,-D/2-.11,1.8,1.5],[1.2,1.6,-D/2-.11,1.2,1.1]]) fr.box(w||.04,h,w?.04:1.4,MAT.moss,x,y,z,1);
+  for(const [x,z,s] of [[-6.5,-4.5,.8],[6.2,-5.5,.95],[-7.5,2.5,.7]]){ const tf=fr.sub(x,0,z,bwpR(0,6)), h=8*s; tf.geo(trunkGeo(h,.35*s,.1,t=>[Math.sin(t*3.2+x)*t,Math.cos(t*2.6+z)*t*.8]),BARK,0,-.3,0);
+    const top=[Math.sin(3.2+x),Math.cos(2.6+z)*.8]; tf.geo(clump(2*s,top[0],h+.3,top[1],.75),BWP_LEAF,0,0,0); tf.geo(clump(1.5*s,top[0]+.8,h-1,top[1]-.6,.7),BWP_LEAF,0,0,0);
+    const w=fr.world(x,0,z); addSolid(w.x,w.z,.6,.6); }
+  for(const [x,z,r] of [[-5.2,1.5,1.3],[-5.4,-2.6,1.5],[-3,-4.6,1.4],[.5,-4.8,1.2],[3.8,-4.5,1.5],[5.3,-1.5,1.2],[5.6,2.4,1],[-5,3.8,.9]]) fr.geo(clump(r,x,r*.45,z,.6),BWP_LEAF,0,0,0);
+  { const s=fr.world(0,0,0); addSolid(s.x,s.z,W+.45,D+.45,T.ry,y0+H+.2); }
+  return {x:T.x,z:T.z,y:y0}; })();
+const BWP_FIND_R=15;   // walking this close to Thornhollow finds it (6.2 : "tu la découvres en explorant")
+// ---------- the goblin camp (7.1 : "derrière une clôture de pieux", 10 #28 : "la palissade et la fumée du camp se voient de loin") : a stake palisade
+// outside 04c's ring of short stakes, open on the same side (world +z, toward the brook), a skull on each gate post, and smoke over the fire
+{ const C=GCAMP, R=14.6, GATE=.62, y0=hAt(C.x,C.z), step=.4/R, wood=BWP_STAKE;
+  const stake=G('bwpStake',()=>{ const c=new THREE.CylinderGeometry(.15,.17,1,6); c.translate(0,.5,0); return c; }), tip=G('bwpTip',()=>{ const c=new THREE.ConeGeometry(.15,.45,6); c.translate(0,.22,0); return c; });
+  for(let a=GATE;a<=Math.PI*2-GATE+1e-6;a+=step){ const x=C.x+Math.sin(a)*R, z=C.z+Math.cos(a)*R, y=hAt(x,z), h=bwpR(2.5,3.3), f=new Frame(x,y,z,a);
+    f.geo(stake,wood,0,-.3,0,0,0,0,1,h+.3,1); f.geo(tip,wood,0,h,0); }
+  for(let a=GATE+.05;a<Math.PI*2-GATE-.1;a+=.2){ const b=Math.min(a+.2,Math.PI*2-GATE-.05); for(const hy of[.9,2.0]){ const xa=C.x+Math.sin(a)*(R-.22), za=C.z+Math.cos(a)*(R-.22), xb=C.x+Math.sin(b)*(R-.22), zb=C.z+Math.cos(b)*(R-.22);
+      const l=Math.hypot(xb-xa,zb-za), ya=hAt(xa,za), yb=hAt(xb,zb); new Frame((xa+xb)/2,(ya+yb)/2,(za+zb)/2,Math.atan2(xb-xa,zb-za)).box(.1,.14,bwpQ(l+.2),MAT.plankD,0,hy,0,0,-Math.atan2(yb-ya,l),0,0); } }
+  for(let a=GATE;a<Math.PI*2-GATE-1e-6;){ const b=Math.min(a+3/R,Math.PI*2-GATE), xa=C.x+Math.sin(a)*R, za=C.z+Math.cos(a)*R, xb=C.x+Math.sin(b)*R, zb=C.z+Math.cos(b)*R;
+    addSolid((xa+xb)/2,(za+zb)/2,.5,Math.hypot(xb-xa,zb-za)+.4,Math.atan2(xb-xa,zb-za),y0+3); a=b; }
+  for(const s of[-1,1]){ const a=s>0?GATE-.03:Math.PI*2-GATE+.03, x=C.x+Math.sin(a)*R, z=C.z+Math.cos(a)*R, f=new Frame(x,hAt(x,z),z,a);
+    f.cyl(.22,.26,4.3,wood,0,1.95,0,7); f.geo(G('skull',()=>{ const k=new THREE.SphereGeometry(.42,8,6); k.scale(1,1.05,1.15); return k; }),BWP_BONE,0,4.35,0,0,Math.PI,0,.8,.8,.8);
+    for(const h of[-1,1]) f.geo(G('ghorn',()=>new THREE.ConeGeometry(.09,.7,5)),BWP_BONE,h*.34,4.62,0,0,0,-h*.9); addSolid(x,z,.6,.6); }
+  SMOKERS.push({x:C.x,y:y0+2.6,z:C.z,t:0}); }
+// ---------- names on the zone line, and each frame (the hut's roof cutaway, the water, finding Thornhollow)
+{ const _zn=zoneName; zoneName=function(p){ if(p.z<RIDGE_Z-4){ const d=(P)=>Math.hypot(p.x-P.x,p.z-P.z);
+      if(d(WOODHUT)<13) return 'THE WOODCUTTER\'S HUT'; if(S.st.thornFound&&d(THORNHOLLOW)<13) return 'THORNHOLLOW COTTAGE'; if(d(GCAMP)<22) return 'THE GOBLIN CAMP';
+      const n=roadNear(p.x,p.z); if(n.r===BROOK&&n.d<3.2) return 'THE BLACK BROOK'; }
+    return _zn(p); }; }
+function bwpTick(dt){ for(const t of BWP.water) t.offset.y+=dt*.12;
+  { const H=BWP_HUT, dx=player.pos.x-H.x, dz=player.pos.z-H.z, c=Math.cos(H.ry), s=Math.sin(H.ry), lx=dx*c-dz*s, lz=dx*s+dz*c, inside=Math.abs(lx)<H.W/2-.1&&Math.abs(lz)<H.D/2-.1;
+    if(inside!==BWP.hutIn){ BWP.hutIn=inside; BWP.hutRoof.visible=!inside; } }
+  if(!S.st.thornFound&&!player.dead&&Math.hypot(player.pos.x-BWP_THORN.x,player.pos.z-BWP_THORN.z)<BWP_FIND_R){ S.st.thornFound=S.st.thornhollowFound=true;
+    msg('<b>Thornhollow Cottage</b><br>A little cabin, half eaten by the forest. One window still glows.',4.5); SFX.good(); } }
+{ const _tb=tickBlackwood; tickBlackwood=function(dt){ bwpTick(dt); return _tb(dt); }; }
+
 
 // ----- 05_fx.js
 // ===================== 05 FX : particle pools (embers, flames, sparks, smoke, fireworks), fireflies, fire + chimney emitters
@@ -2270,18 +3459,393 @@ function animBeast(g,speed,dt,t){ const u=g.userData, r=u.rig, brute=u.kind==='b
     _bq1.setFromAxisAngle(AXZ,-side*down); _bq2.setFromAxisAngle(AXX,swing); setBone(r,'upperarm_'+sd,_bq2.multiply(_bq1));
     setBone(r,'lowerarm_'+sd,_bq1.setFromAxisAngle(AXY,-side*(.45+(weap&&u.pose==='wind'?.7:0)+Math.max(0,Math.sin(p))*k*.25))); }
   // body : hunched forward, breathes, leans into strikes, recoils when hit
-  const leanT=u.pose==='wind'?-.2:u.pose==='strike'?.45:0; u.lean=lerp(u.lean,leanT,Math.min(1,dt*(u.pose==='strike'?18:6))); u.hurtT=Math.max(0,u.hurtT-dt*3);
+  const leanT=u.pose==='wind'?-.2:u.pose==='strike'?.45:u.pose==='down'?1.15:0; u.lean=lerp(u.lean,leanT,Math.min(1,dt*(u.pose==='strike'?18:6))); u.hurtT=Math.max(0,u.hurtT-dt*3);
   setBone(r,'spine_01',_bq1.setFromAxisAngle(AXX,(brute?.16:.22)+br*.03+u.lean*.5-u.hurtT*.5));
   setBone(r,'spine_02',_bq1.setFromAxisAngle(AXX,u.lean*.5+k*.08));
   setBone(r,'Head',_bq1.setFromAxisAngle(AXX,-(brute?.1:.25)+Math.sin(t*.7+u.phase)*.06).multiply(_bq2.setFromAxisAngle(AXY,Math.sin(t*.45+u.phase*2)*.3*(1-k))));
   u.inner.position.y=u.baseY+Math.abs(Math.sin(ph))*k*(brute?.09:.06)-(brute?.08:.03); }
+
+// ----- 06c_valley_creatures.js
+// ===================== 06c VALLEY CREATURES : the starting valley's own beasts (step 4 ; design document 7.3, 7.4, 7.14, 10.9.6, 10.9.7, 10.11)
+// Glimmerhollow : Sporelings (they pop out of the ground in groups), Crystal Prowlers (they hide by the crystals, then pounce), one Great Cap (a living giant mushroom).
+// Dunmere's Low : Stray Dogs (they flee after one hit), Sharters at night (hit, run, steal). The cave's first room : Cave Rats.
+// The numbers are in data/balance.json (creatures). Every attack is announced at least 0.4 s ahead. The homes stay 60 m from the safe paths and the cave.
+// This file sorts before 08 and 11 : it spawns from a wrap of applyBalance (11_stats.js, called once at load), and wraps addPoise and killCreature for its hits and deaths.
+const VALLEY=[];
+const VB=k=>BAL.creatures[k], VM=k=>BAL.creatures[k].moves;
+const vRS=(a,b)=>a+Math.random()*(b-a);   // runtime randomness : Math.random, so the seeded world rnd is not consumed
+const VDOT={sporeling:'#e07aff',prowler:'#8fe4ff',greatcap:'#ff6ad8',straydog:'#c8b89a',sharter:'#e0b050',caverat:'#d0805a'};   // minimap colours (07_ui.js reads c.dotC once it is wired)
+// ---------- what they drop (7.3, 7.4)
+Object.assign(FABRICS,{
+  sporefelt:{n:'Spore Felt',c:0x8a5aa8,r:2,say:'Spongy, mauve, faintly warm. It smells of the hollow.'},
+  shard:{n:'Crystal Shard',c:0xb07cff,r:1,mineral:true,say:'Violet glass that hums in the hand.'},
+  capwood:{n:'Great Cap Wood',c:0xd8c8b8,r:2,mineral:true,say:'Pale and light, hard as oak. A slice of a Great Cap.'},
+  holedcoin:{n:'Holed Coin',c:0xb89a58,r:1,mineral:true,say:'An old coin with a hole in it. Every Sharter carries one.'}});
+// (their chips are listed by 07_ui.js renderInv)
+
+// ---------- placement : 60 m from the safe paths (CAVEPATH, EXITROAD) and the cave, on real ground
+function vSegD(x,z,P){ let b=1e9; for(let i=0;i<P.length-1;i++){ const [ax,az]=P[i], [bx,bz]=P[i+1], dx=bx-ax, dz=bz-az, L=dx*dx+dz*dz||1, k=clamp(((x-ax)*dx+(z-az)*dz)/L,0,1); b=Math.min(b,Math.hypot(x-ax-dx*k,z-az-dz*k)); } return b; }
+function vAway(x,z){ return vSegD(x,z,CAVEPATH_PTS)>=60&&vSegD(x,z,EXITROAD_PTS)>=60&&Math.hypot(x-CAVE.x,z-CAVE.z)>=60; }
+function vGround(x,z,r=.8){ return hAt(x,z)>1.5&&slopeAt(x,z)<.45&&!solidAt(x,z,r); }
+function vFree(x,z,r=.6){ for(let k=0;k<60;k++){ const a=k*2.4, d=k*.5, px=x+Math.sin(a)*d, pz=z+Math.cos(a)*d; if(!solidAt(px,pz,r)&&hAt(px,pz)>.3&&slopeAt(px,pz)<.6) return [px,pz]; } return [x,z]; }
+const vHash=(i,j)=>{ let h=Math.imul((i|0)*374761393+(j|0)*668265263,1274126177); h^=h>>>13; h=Math.imul(h,1103515245); return ((h^h>>>16)>>>0)/4294967296; };
+// the same spots every load : a 6 m grid, in a fixed shuffled order, at least minD apart
+function vPick(n,box,test,minD,taken=[]){ const C=[]; for(let x=box.x0;x<=box.x1;x+=6) for(let z=box.z0;z<=box.z1;z+=6) if(test(x,z)) C.push([x,z,vHash(x,z)]);
+  C.sort((a,b)=>a[2]-b[2]); const out=[]; for(const [x,z] of C){ if(out.length>=n) break; if(out.concat(taken).some(p=>Math.hypot(p[0]-x,p[1]-z)<minD)) continue; out.push([x,z]); } return out; }
+// the cave frame : [across, depth] (depth grows into the mountain)
+function caveDA(x,z){ const dx=x-CAVE.x, dz=z-CAVE.z, c=Math.cos(CAVE.ry), s=Math.sin(CAVE.ry); return [dx*c-dz*s,-(dx*s+dz*c)]; }
+
+// ---------- shared bits
+function vSpawn(kind,key,g,x,z,o={}){ const st=creatureStats(key), B=VB(key);
+  const c=Object.assign({kind,vk:key,g,home:V3(x,0,z),pos:V3(x,0,z),hp:st.health,max:st.health,def:st.defense,rank:st.rank,boss:BOSS_RANKS.includes(st.rank),bname:B.name,
+    state:'idle',t:vRS(0,2),cd:0,vel:V3(),dead:false,hold:null,seen:false,h:vRS(0,6.28),dotC:VDOT[kind],rad:.5,respawn:0,dT:0},o);
+  c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); g.rotation.y=c.h; g.userData.sc0=g.scale.clone(); scene.add(g); CREATURES.push(c); VALLEY.push(c); return c; }
+function vSees(c,range,leash){ return !player.dead&&GAME.state==='play'&&!cam.cine&&dxz(c.pos,player.pos)<range&&dxz(player.pos,c.home)<leash; }
+function vFace(c,dx,dz,dt,k=8){ c.h+=angDiff(Math.atan2(dx,dz),c.h)*Math.min(1,dt*k); }
+function vKnock(c,dt){ c.pos.x+=c.vel.x*dt; c.pos.z+=c.vel.z*dt; c.vel.multiplyScalar(Math.pow(.02,dt)); collide(c.pos,c.rad); }
+function vHitHero(c,dmg,reach){ const dx=player.pos.x-c.pos.x, dz=player.pos.z-c.pos.z, d=Math.hypot(dx,dz), front=(dx*Math.sin(c.h)+dz*Math.cos(c.h))/(d||1)>.3;
+  return d<reach&&front&&!player.iframe&&hurtPlayer(dmg,c.pos); }
+function vShove(c,d,dx,dz){ const pr=c.rad+.45; if(d<pr&&d>0){ player.pos.x+=dx/d*(pr-d)*.5; player.pos.z+=dz/d*(pr-d)*.5; } }
+function vHome(c,dt,speed){ const hx=c.home.x-c.pos.x, hz=c.home.z-c.pos.z, hd=Math.hypot(hx,hz); if(hd>1.2) moveCreature(c,hx,hz,speed,dt,c.rad); return hd; }
+function vWander(c,dt,r,speed){ if(!c.tgt||c.t<=0||dxz(c.pos,c.tgt)<.8){ c.tgt=V3(c.home.x+vRS(-r,r),0,c.home.z+vRS(-r,r)); c.t=vRS(3,7); }
+  const tx=c.tgt.x-c.pos.x, tz=c.tgt.z-c.pos.z; if(Math.hypot(tx,tz)>.8&&c.t<4.5){ moveCreature(c,tx,tz,speed,dt,c.rad); return speed; } return 0; }
+// the shared melee loop (10.9.7) : chase, announce (wind), strike once, recover
+function vMelee(c,dt,o,dx,dz,d){
+  if(c.state==='wind'){ vFace(c,dx,dz,dt); if(c.t<=0){ c.state='strike'; c.t=o.strike; c.hit=false; } return 0; }
+  if(c.state==='strike'){ if(o.lunge) moveCreature(c,Math.sin(c.h),Math.cos(c.h),o.lunge,dt,c.rad); if(!c.hit&&c.t<o.strike*.5){ c.hit=true; vHitHero(c,o.dmg,o.reach+.35); }
+    if(c.t<=0){ c.state='recover'; c.t=o.rec||.4; c.cd=o.cd+Math.random()*.5; } return o.lunge||0; }
+  if(c.state==='recover'){ if(c.t<=0) c.state='chase'; return 0; }
+  c.state='chase'; if(d>o.reach*.8){ moveCreature(c,dx,dz,o.speed,dt,c.rad); return o.speed; }
+  vFace(c,dx,dz,dt); if(c.cd<=0){ c.state='wind'; c.t=o.wind; if(o.onWind) o.onWind(c); } return 0; }
+const vBusy=c=>c.state==='wind'||c.state==='strike';
+function vRevive(c,state,hold=null){ Object.assign(c,{dead:!!hold,hold,hp:c.max,state,t:vRS(0,2),cd:0,seen:false,calm:false,stole:0,dT:0,hit:false});
+  c.pos.set(c.home.x,0,c.home.z); c.pos.y=hAt(c.pos.x,c.pos.z); c.vel.set(0,0,0); const g=c.g, u=g.userData;
+  g.position.copy(c.pos); g.rotation.set(0,c.h,0); g.scale.copy(u.sc0); g.visible=!hold; if(u.hum) humRevive(g); if(u.body) u.body.rotation.set(0,0,0); }
+// a quadruped falls on its side, sinks, fades
+function vFall(c,dt){ const g=c.g; c.dT+=dt; g.rotation.z=lerp(g.rotation.z,1.45,Math.min(1,dt*8)); if(c.dT>1.4) g.position.y-=dt*.25; if(c.dT>1.6&&c.dT<1.7) dissolve(c.pos.clone().add(V3(0,.2,0)),c.fadeC||0x9a5aff,24); if(c.dT>2.2) g.visible=false; }
+function vDirt(p,col=0x4a3a2a,n=10){ for(let i=0;i<n;i++) SMOKEP.spawn(p.x+vRS(-.3,.3),p.y+.1,p.z+vRS(-.3,.3),vRS(-1.2,1.2),vRS(.8,2.2),vRS(-1.2,1.2),.5+Math.random()*.4,.45,new THREE.Color(col),.7,3,1.2,.9); }
+// the ground sign of a big attack (10.9.7) : a ring, and a disc that fills as the strike comes
+const VRING_G=new THREE.RingGeometry(.92,1,48).rotateX(-Math.PI/2), VDISC_G=new THREE.CircleGeometry(1,48).rotateX(-Math.PI/2);
+function vSignMake(col){ const grp=new THREE.Group(); const m1=new THREE.MeshBasicMaterial({color:new THREE.Color(col).multiplyScalar(2),transparent:true,opacity:.8,blending:THREE.AdditiveBlending,depthWrite:false,fog:false});
+  const m2=m1.clone(); m2.opacity=.22; const ring=new THREE.Mesh(VRING_G,m1), disc=new THREE.Mesh(VDISC_G,m2); ring.renderOrder=disc.renderOrder=2; grp.add(ring,disc); grp.visible=false; grp.userData={ring,disc}; scene.add(grp); return grp; }
+function vSignShow(s,x,z,r,k){ s.visible=true; s.position.set(x,hAt(x,z)+.15,z); const U=s.userData; U.ring.scale.setScalar(r); U.disc.scale.setScalar(Math.max(.01,r*clamp(k,0,1))); U.ring.material.opacity=.55+.35*Math.sin(GAME.t*18); }
+// the loot of a balance entry : a number, [a, b], or {chance}
+function vLoot(c){ const L=VB(c.vk).loot||{}, p=c.pos; let i=0;
+  for(const [m,v] of Object.entries(L)){
+    if(m==='money'){ const n=v[0]+Math.floor(Math.random()*(v[1]-v[0]+1))+(c.stole||0); S.money=(S.money||0)+n; renderMoney(); dmgNum(p.clone().add(V3(0,1.7,0)),'+'+n+' $',''); c.stole=0; continue; }
+    if(!FABRICS[m]) continue; const n=Array.isArray(v)?v[0]+Math.floor(Math.random()*(v[1]-v[0]+1)):typeof v==='object'?(Math.random()<v.chance?1:0):v;
+    for(let k=0;k<n;k++){ dropLoot(p.clone().add(V3(i?vRS(-1.4,1.4):0,0,i?vRS(-1.4,1.4):0)),m); i++; } } }
+
+// ---------- hits and deaths : wrapped, 10_combat.js and 08_game.js are not touched
+// strike() sends an unknown kind to addPoise(c,sw,very_rare). Ours answer false (no stagger) and react here instead.
+{ const _ap=addPoise; addPoise=function(c,sw,max){ if(!c.vk) return _ap(c,sw,max); vHit(c,sw); return false; }; }
+{ const _kc=killCreature; killCreature=function(c){ if(!c.vk) return _kc(c); vDie(c); }; }
+function vHit(c,sw){ c.seen=true; const dx=c.pos.x-player.pos.x, dz=c.pos.z-player.pos.z, d=Math.hypot(dx,dz)||1, nx=dx/d, nz=dz/d;
+  if(c.hp<=0) return;
+  if(c.kind==='greatcap'){ // a big one : only a charged hit makes it flinch, and it breaks the swing it was announcing (10.9.6)
+    if(c.state==='sleep') vCapWake(c);
+    else if(sw.charged&&/wind$/.test(c.state)){ c.state='stagger'; c.t=.8; SFX.growl(); msg('The Great Cap reels !',1.2); }
+    return; }
+  if(c.kind==='straydog'){ c.state='flee'; c.t=VM('straydog').flee_s; c.shy=VM('straydog').shy_s; c.vel.set(nx*8,0,nz*8); c.g.userData.bite=false; beep(1400,.18,'triangle',.04,0,.6); beep(1100,.22,'triangle',.03,.12,.5); return; }
+  if(c.kind==='prowler'&&c.state==='lurk'){ c.calm=false; }
+  if(c.kind==='sharter'&&!vBusy(c)){ c.state='hurt'; c.t=.3; c.after='run'; c.vel.set(nx*6,0,nz*6); c.g.userData.hurtT=.45; return; }
+  // the commons flinch 0.3 s on every hit, unless the bite is already on its way (10.9.6). The charged uppercut throws them back
+  if(c.state!=='strike'&&c.state!=='pounce'){ c.state='hurt'; c.t=sw.charged?.45:.3; c.after='chase'; const k=sw.charged?9.5:7; c.vel.set(nx*k,0,nz*k); if(c.g.userData.bite!=null) c.g.userData.bite=false; } }
+function vDie(c){ c.dead=true; c.hold=null; c.state='dead'; c.dT=0; c.calm=false; c.respawn=VB(c.vk).respawn_s||90; vLoot(c);
+  const u=c.g.userData; if(u.hum){ humDie(c.g); u.swingT=0; } if(u.bite!=null) u.bite=false;
+  if(dxz(c.pos,player.pos)<30){ if(c.kind==='greatcap'){ SFX.growl(); msg('The Great Cap topples. The hollow goes quiet.',3); } else if(c.kind==='sporeling') beep(300,.3,'sine',.04,0,.4); else if(c.kind==='sharter') beep(220,.3,'sawtooth',.03,0,.6); else beep(900,.25,'triangle',.035,0,.4); }
+  if(c.kind==='sporeling'){ const C=VM('sporeling').cloud; c.cloud={t:C.lasts_s,p:c.pos.clone(),done:false}; }   // the death cloud (7.3)
+  if(c.kind==='greatcap'){ c.ringA.visible=c.ringB.visible=c.spikes.visible=false; burst(c.pos.clone().add(V3(0,5,0)),0xe07aff,160,9,1.8); } }
+
+// =====================================================================================================================
+// ---------- SPORELING (7.3) : a 0.6 m mushroom on root legs, mauve cap with white dots, a mouth full of teeth, no eyes. Groups of 5-8 under the ground
+const SPORE_STEM=new THREE.MeshLambertMaterial({color:0xd8c8b8,flatShading:true});
+const SPORE_CAP=new THREE.MeshLambertMaterial({color:0x9a62c0,emissive:new THREE.Color(0x3a1050),emissiveIntensity:.7,flatShading:true});
+const SPORE_DOT=new THREE.MeshLambertMaterial({color:0xffffff,emissive:new THREE.Color(0xffe8ff),emissiveIntensity:.8});
+const SPORE_GILL=new THREE.MeshLambertMaterial({color:0x2a0830,emissive:new THREE.Color(0xe07aff),emissiveIntensity:1.3,side:THREE.DoubleSide});
+const VROOT_M=new THREE.MeshLambertMaterial({color:0x5a4636,flatShading:true});
+const VTOOTH=()=>G('vsTooth',()=>new THREE.ConeGeometry(.011,.04,3));
+function makeSporeling(){ const g=new THREE.Group(), body=new THREE.Group(); g.add(body); const u=g.userData;
+  part(G('vsStem',()=>new THREE.CylinderGeometry(.1,.14,.3,8)),SPORE_STEM,0,.3,0,body);
+  const capG=new THREE.Group(); capG.position.y=.45; body.add(capG);
+  part(G('vsCap',()=>{ const s=new THREE.SphereGeometry(.28,12,6,0,Math.PI*2,0,Math.PI*.55); s.scale(1,.72,1); return s; }),SPORE_CAP,0,-.02,0,capG);
+  part(G('vsGill',()=>new THREE.CylinderGeometry(.27,.09,.06,12,1,true)),SPORE_GILL,0,-.04,0,capG,false);
+  for(let i=0;i<10;i++){ const a=i*2.4, r=.05+(i%4)*.055, y=Math.sqrt(Math.max(0,.28*.28-r*r))*.72-.02; part(G('vsDot',()=>new THREE.SphereGeometry(.026,5,4)),SPORE_DOT,Math.sin(a)*r,y,Math.cos(a)*r,capG,false); }
+  // the mouth : a dark slit on the front of the stem, a row of teeth above, a jaw with teeth below
+  part(G('vsMouth',()=>new THREE.BoxGeometry(.15,.07,.03)),MC(0x1a0810),0,.3,.118,body,false);
+  for(let i=0;i<5;i++) part(VTOOTH(),MC(0xe8e0d0),-.06+i*.03,.322,.13,body,false).rotation.x=Math.PI;
+  const jaw=new THREE.Group(); jaw.position.set(0,.272,.112); body.add(jaw);
+  part(G('vsLip',()=>new THREE.BoxGeometry(.15,.026,.04)),SPORE_STEM,0,-.012,.008,jaw);
+  for(let i=0;i<5;i++) part(VTOOTH(),MC(0xe8e0d0),-.06+i*.03,.012,.02,jaw,false);
+  // four root legs
+  const legs=[]; for(let k=0;k<4;k++){ const a=Math.PI/4+k*Math.PI/2, L=new THREE.Group(); L.position.set(Math.sin(a)*.08,.17,Math.cos(a)*.08); L.rotation.y=a; body.add(L);
+    const r=part(G('vsRoot',()=>{ const c=new THREE.ConeGeometry(.035,.2,5); c.rotateX(Math.PI); c.translate(0,-.1,0); return c; }),VROOT_M,0,0,0,L); r.rotation.x=-.5; legs.push(r); }
+  Object.assign(u,{body,capG,jaw,legs,phase:Math.random()*6,tilt:0,open:0}); return g; }
+function animSporeling(g,speed,dt,t){ const u=g.userData; u.phase+=dt*(3+speed*3.2); const k=Math.min(1,speed/3);
+  u.legs.forEach((r,i)=>{ r.rotation.x=-.5+Math.sin(u.phase+i*Math.PI/2)*k*.55; });
+  u.body.position.y=Math.abs(Math.sin(u.phase))*.035*k+(speed<.1?Math.sin(t*2.6+u.phase)*.008:0);
+  u.capG.rotation.x=lerp(u.capG.rotation.x,u.tilt,Math.min(1,dt*12)); u.capG.rotation.z=Math.sin(t*1.7+u.phase)*.04;
+  u.jaw.rotation.x=lerp(u.jaw.rotation.x,u.open?.75:.04+Math.sin(t*5+u.phase)*.05,Math.min(1,dt*16)); }
+function vSporeling(c,dt,t){ const g=c.g, u=g.userData, M=VM('sporeling');
+  if(c.dead){
+    if(c.hold==='under'){ // under the ground : the whole group wakes when the hero comes close
+      if(vSees(c,M.wake_m,M.leash_m)) for(const o of c.grp) if(o.dead&&o.hold==='under'){ Object.assign(o,{dead:false,hold:null,state:'emerge',t:.5+o.grpI*.12,calm:false,seen:true,popped:false}); o.pos.y=hAt(o.pos.x,o.pos.z); }
+      return; }
+    c.dT+=dt; c.respawn-=dt;
+    if(c.cloud){ const C=VM('sporeling').cloud, cl=c.cloud; cl.t-=dt;   // the spore cloud of its death : poison 5/s for 4 s if you stand in it
+      if(Math.random()<dt*40) SMOKEP.spawn(cl.p.x+vRS(-1.2,1.2),cl.p.y+vRS(.1,1.2),cl.p.z+vRS(-1.2,1.2),vRS(-.6,.6),vRS(.2,.9),vRS(-.6,.6),1+Math.random()*.6,1.1,new THREE.Color(0xa060c8),.55,2,1.2,.92);
+      if(Math.random()<dt*25) GLOWP.spawn(cl.p.x+vRS(-1.4,1.4),cl.p.y+vRS(.2,1.6),cl.p.z+vRS(-1.4,1.4),vRS(-.3,.3),vRS(.2,.6),vRS(-.3,.3),1.2,.1,COL(0xf0a0ff).multiplyScalar(2),1,0,0,.97);
+      if(!cl.done&&!player.dead&&dxz(player.pos,cl.p)<C.radius_m){ cl.done=true; addEffect('poison',{dps:C.poison_per_s,s:C.poison_s}); dmgNum(player.pos.clone().add(V3(0,2.2,0)),'spores','poison'); }
+      if(cl.t<=0) c.cloud=null; }
+    if(g.visible){ const s=Math.max(.01,1-c.dT*1.6); g.scale.copy(u.sc0).multiplyScalar(s); if(s<=.02) g.visible=false; }
+    if(c.respawn<=0&&dxz(player.pos,c.home)>40) vRevive(c,'under','under');
+    return; }
+  c.t-=dt; c.cd-=dt; const camD=dxz(c.pos,camera.position); g.visible=camD<90; u.tilt=0; u.open=0;
+  const gy=hAt(c.pos.x,c.pos.z);
+  if(c.state==='emerge'){ g.visible=c.t<.5&&camD<90; if(c.t<.5&&!c.popped){ c.popped=true; vDirt(V3(c.pos.x,gy,c.pos.z),0x3a2a3a,12); if(dxz(c.pos,player.pos)<25) beep(180,.25,'sine',.04,0,1.8); }
+    vFace(c,player.pos.x-c.pos.x,player.pos.z-c.pos.z,dt,4); g.position.set(c.pos.x,gy-.7*clamp(c.t/.5,0,1),c.pos.z); g.rotation.y=c.h; if(c.t<=0) c.state='chase'; animSporeling(g,0,dt,t); return; }
+  if(c.state==='burrow'){ g.position.set(c.pos.x,gy-.7*clamp(1-c.t/.6,0,1),c.pos.z); if(c.t<=0){ c.dead=true; c.hold='under'; c.hp=c.max; c.seen=false; g.visible=false; } animSporeling(g,0,dt,t); return; }
+  if(camD>130&&c.state==='idle'){ g.visible=false; return; }
+  const dx=player.pos.x-c.pos.x, dz=player.pos.z-c.pos.z, d=Math.hypot(dx,dz); let speed=0;
+  const see=vSees(c,M.sight_m,M.leash_m);
+  if(c.state==='hurt'){ vKnock(c,dt); if(c.t<=0) c.state=see?'chase':'return'; }
+  else if(see||vBusy(c)||c.state==='recover'){
+    speed=vMelee(c,dt,{speed:M.speed_mps,reach:M.bite_reach_m,wind:M.bite_wind_s,strike:.2,dmg:VB('sporeling').attacks.bite,cd:1.2,lunge:3.5,rec:.35,
+      onWind:o=>{ if(dxz(o.pos,player.pos)<20) beep(1500,.12,'square',.02,0,.7); }},dx,dz,d);
+    if(c.state==='wind'){ u.tilt=-.45; u.open=1; } else if(c.state==='strike'){ u.tilt=.25; u.open=1; } }
+  else { c.state='return'; if(vHome(c,dt,2.4)>1.2) speed=2.4; else { c.state='burrow'; c.t=.6; vDirt(V3(c.pos.x,gy,c.pos.z),0x3a2a3a,8); } }
+  vShove(c,d,dx,dz); c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); g.rotation.y=c.h; animSporeling(g,speed,dt,t); }
+CREATURE_UPDATE.sporeling=vSporeling;
+
+// ---------- CRYSTAL PROWLER (7.3) : 1.4 m, four legs, violet and ice-blue crystal plates on dark skin, white eyes. Alone ; it lies still by the crystals, then pounces
+const PROWL_SKIN=new THREE.MeshLambertMaterial({color:0x221c30,flatShading:true});
+const PROWL_V=new THREE.MeshLambertMaterial({color:0x3a1a6a,emissive:new THREE.Color(0xb07cff),emissiveIntensity:.9,flatShading:true});
+const PROWL_B=new THREE.MeshLambertMaterial({color:0x0c2a36,emissive:new THREE.Color(0x8fe4ff),emissiveIntensity:.8,flatShading:true});
+// the wolf rig carries the hound's ruff and spines : the other beasts drop them
+function vStrip(g){ const ruff=G('ruff',()=>null), spine=G('spine',()=>null), kill=[]; g.traverse(o=>{ if(o.isMesh&&(o.geometry===ruff||o.geometry===spine)) kill.push(o); }); for(const o of kill) o.parent.remove(o); }
+function makeProwler(){ const g=makeQuad({kind:'wolf',h:1.0,mat:PROWL_SKIN,eye:0xffffff}), u=g.userData; vStrip(g);
+  const plate=G('vpPlate',()=>{ const o=new THREE.OctahedronGeometry(1,0); o.scale(.16,.3,.1); return o; });
+  for(let i=0;i<7;i++){ const p=part(plate,i%2?PROWL_B:PROWL_V,0,u.H+.34-Math.abs(i-2)*.02,.5-i*.17,u.body); p.rotation.x=-.5; p.scale.setScalar(1.15-i*.07); }
+  for(const s of[-1,1]) for(let i=0;i<4;i++){ const p=part(plate,(i+(s>0?1:0))%2?PROWL_V:PROWL_B,s*.3,u.H+.1,.35-i*.25,u.body); p.rotation.set(0,0,s*1.0); p.scale.setScalar(.8); }
+  for(let i=0;i<3;i++){ const p=part(plate,PROWL_V,0,.2+i*.02,-.06-i*.1,u.head); p.rotation.x=-.9; p.scale.setScalar(.6-i*.1); }
+  const tip=part(G('vpTip',()=>new THREE.OctahedronGeometry(.14,0)),PROWL_B,0,.9,0,u.tail); tip.scale.y=2;
+  return g; }
+function vProwler(c,dt,t){ const g=c.g, u=g.userData, B=VB('prowler'), M=B.moves;
+  if(c.dead){ c.respawn-=dt; if(g.visible) vFall(c,dt); if(c.respawn<=0&&dxz(player.pos,c.home)>50){ vRevive(c,'lurk'); c.calm=true; c.h=c.h0; } return; }
+  c.t-=dt; c.cd-=dt; c.scd=(c.scd||0)-dt; const camD=dxz(c.pos,camera.position); g.visible=camD<110; if(camD>130&&c.state==='lurk') return;
+  const dx=player.pos.x-c.pos.x, dz=player.pos.z-c.pos.z, d=Math.hypot(dx,dz); let speed=0, low=0;
+  const see=vSees(c,M.sight_m,M.leash_m); u.bite=false;
+  if(c.state==='lurk'){ c.calm=true; low=.32;   // lying among the crystals : no lock-on, no minimap dot
+    if(vSees(c,M.pounce.range_m,M.leash_m)){ c.state='pwind'; c.t=M.pounce.wind_s; c.calm=false; c.seen=true;
+      if(d<30){ beep(1760,.4,'sine',.04,0,1.3); beep(2350,.3,'sine',.03,.05,1.2); } const hp=new THREE.Vector3(); u.head.getWorldPosition(hp); sparks(hp,16,0xd8c8ff,3); } }
+  else if(c.state==='pwind'){ vFace(c,dx,dz,dt,10); low=.18; u.bite=true; if(c.t<=0){ c.state='pounce'; c.t=M.pounce.time_s; c.hit=false; c.cdir=V3(dx/(d||1),0,dz/(d||1)); SFX.growl(); } }   // it crouches lower, mouth open : 0.5 s to roll
+  else if(c.state==='pounce'){ moveCreature(c,c.cdir.x,c.cdir.z,M.pounce.speed_mps,dt,c.rad); speed=M.pounce.speed_mps; u.bite=true;
+    if(!c.hit&&d<1.9&&!player.iframe){ c.hit=true; hurtPlayer(B.attacks.claws,c.pos); } if(c.t<=0){ c.state='recover'; c.t=.55; c.cd=.8; } }
+  else if(c.state==='swind'){ vFace(c,dx,dz,dt); if(Math.random()<dt*30){ const hp=new THREE.Vector3(); u.head.getWorldPosition(hp); GLOWP.spawn(hp.x+vRS(-.3,.3),hp.y+vRS(0,.4),hp.z+vRS(-.3,.3),0,vRS(.4,1),0,.4,.12,COL(0xb07cff).multiplyScalar(2.4),1,0,0,.95); }
+    if(c.t<=0){ const S2=M.shard, hp=new THREE.Vector3(); u.head.getWorldPosition(hp); throwShot(hp,{speed:16,dmg:S2.damage,color:0xb07cff,glow:3,size:.16,trail:true}); beep(2100,.2,'sine',.03,0,.5); c.state='recover'; c.t=.4; c.scd=S2.cooldown_s; } }
+  else if(c.state==='hurt'){ vKnock(c,dt); if(c.t<=0) c.state=see?'chase':'return'; }
+  else if(see||vBusy(c)||c.state==='recover'){ const S2=M.shard;
+    if(!vBusy(c)&&c.state!=='recover'&&c.scd<=0&&d>S2.range_m[0]&&d<S2.range_m[1]){ c.state='swind'; c.t=S2.wind_s; }   // the shard at range : 0.6 s of glow first
+    else { speed=vMelee(c,dt,{speed:M.speed_mps,reach:M.claws_reach_m,wind:M.claws_wind_s,strike:.22,dmg:B.attacks.claws,cd:1.3,lunge:4,rec:.45,onWind:o=>{ if(dxz(o.pos,player.pos)<25) SFX.growl(); }},dx,dz,d); u.bite=vBusy(c); } }
+  else { c.state='return'; if(vHome(c,dt,4)>1.2) speed=4; else { c.state='lurk'; c.hp=c.max; c.seen=false; } }
+  vShove(c,d,dx,dz); c.pos.y=hAt(c.pos.x,c.pos.z); u.low=lerp(u.low||0,low,Math.min(1,dt*6)); g.position.set(c.pos.x,c.pos.y-u.low,c.pos.z); g.rotation.y=c.h; animQuad(g,speed,dt,t); }
+CREATURE_UPDATE.prowler=vProwler;
+
+// ---------- GREAT CAP (7.3, more rare) : a 9 m living mushroom, a face in the stem (pink glowing eyes, a slit mouth), root feet, slow. Still until you come within 10 m
+const GC_STEM=new THREE.MeshLambertMaterial({map:STEM_TEX,color:0xe8dcd0,flatShading:true});
+const GC_CAP=new THREE.MeshLambertMaterial({map:SHROOM_CAP,color:0x8a58b8,emissive:new THREE.Color(0xffb8ff),emissiveMap:SHROOM_SPOTS,emissiveIntensity:1.2,flatShading:true});
+const GC_GILL=new THREE.MeshLambertMaterial({color:0x2a0830,emissive:new THREE.Color(0xe07aff),emissiveIntensity:1.4,side:THREE.DoubleSide});
+function makeGreatCap(){ const g=new THREE.Group(), body=new THREE.Group(); g.add(body); const u=g.userData;
+  part(G('gcStem',()=>{ const c=new THREE.CylinderGeometry(.85,1.25,6.4,12,4); c.translate(0,3.2,0); return jitter(c,.08); }),GC_STEM,0,0,0,body);
+  const face=new THREE.Group(); body.add(face); u.eyes=[];
+  for(const s of[-1,1]){ const e=part(G('gcEye',()=>new THREE.SphereGeometry(.2,8,6)),eyeMat(0xff6ad8,5),s*.4,4.35,.93,face,false); u.eyes.push(e);
+    const b=part(G('gcBrow',()=>new THREE.BoxGeometry(.5,.14,.2)),GC_STEM,s*.42,4.62,.95,face); b.rotation.z=-s*.25; }
+  const mouth=part(G('gcMouth',()=>new THREE.BoxGeometry(1.1,.14,.14)),MC(0x1a0612),0,3.4,1.0,face,false); u.mouth=mouth;
+  const capG=new THREE.Group(); capG.position.y=6.1; body.add(capG);
+  part(G('gcCap',()=>{ const s=new THREE.SphereGeometry(4,18,8,0,Math.PI*2,0,Math.PI*.55); s.scale(1,.55,1); return s; }),GC_CAP,0,-.2,0,capG);
+  part(G('gcGill',()=>new THREE.CylinderGeometry(3.85,.85,.9,18,1,true)),GC_GILL,0,-.55,0,capG,false);
+  const roots=[]; for(let k=0;k<6;k++){ const a=k/6*Math.PI*2+.3, R=new THREE.Group(); R.position.set(Math.sin(a)*.9,.5,Math.cos(a)*.9); R.rotation.y=a; body.add(R);
+    const r=part(G('gcRoot',()=>{ const c=new THREE.CylinderGeometry(.34,.1,2.6,6); c.translate(0,-1.3,0); return jitter(c,.05); }),VROOT_M,0,0,0,R); r.rotation.x=-1.15; roots.push(r); }
+  Object.assign(u,{body,face,capG,roots,phase:0}); return g; }
+function vCapWake(c){ c.state='wake'; c.t=1.2; c.calm=false; c.seen=true; if(dxz(c.pos,player.pos)<40){ SFX.growl(); beep(60,1.2,'sawtooth',.05,0,1.5); } }
+function vGreatCap(c,dt,t){ const g=c.g, u=g.userData, B=VB('greatcap'), M=B.moves;
+  const hideSigns=()=>{ c.ringA.visible=c.ringB.visible=false; };
+  if(c.dead){ c.dT+=dt; c.respawn-=dt; if(g.visible){ g.rotation.x=lerp(g.rotation.x,1.35,Math.min(1,dt*1.4)); if(c.dT>3) g.position.y-=dt*.6; if(c.dT>3&&Math.random()<dt*30) dissolve(c.pos.clone().add(V3(vRS(-3,3),1,vRS(-3,3))),0xe07aff,6); if(c.dT>6) g.visible=false; }
+    if(c.spikes.visible){ c.spikes.position.y-=dt*3; if(c.dT>.5) c.spikes.visible=false; }
+    if(c.respawn<=0&&dxz(player.pos,c.home)>70){ vRevive(c,'sleep'); c.calm=true; c.h=c.h0; g.rotation.set(0,c.h,0); } return; }
+  c.t-=dt; c.cd-=dt; c.rcd-=dt; c.tcd-=dt; const camD=dxz(c.pos,camera.position); g.visible=camD<220;
+  const dx=player.pos.x-c.pos.x, dz=player.pos.z-c.pos.z, d=Math.hypot(dx,dz); let speed=0, tilt=0, mouth=.3;
+  const see=vSees(c,M.sight_m,M.leash_m), fx=Math.sin(c.h), fz=Math.cos(c.h);
+  for(const e of u.eyes) e.visible=c.state!=='sleep';   // asleep, it is one more giant mushroom
+  if(c.state==='sleep'){ c.calm=true; hideSigns(); if(see&&d<M.wake_m) vCapWake(c); if(camD>160) return; }
+  else if(c.state==='wake'){ u.capG.rotation.z=Math.sin(c.t*30)*.04*c.t; mouth=1; vFace(c,dx,dz,dt,1.5); if(c.t<=0){ c.state='fight'; c.cd=.6; } }
+  else if(c.state==='slamwind'){ // the cap rises and leans back, 1 s ; the ring in front shows where it lands
+    if(c.t>M.cap.wind_s*.5) vFace(c,dx,dz,dt,2.5); const k=1-c.t/M.cap.wind_s; tilt=-.38*smooth(k); mouth=1;
+    const sx=c.pos.x+Math.sin(c.h)*3, sz=c.pos.z+Math.cos(c.h)*3; vSignShow(c.ringA,sx,sz,M.cap.radius_m,k);
+    if(c.t<=0){ c.state='slam'; c.t=.3; c.hit=false; c.sp=V3(sx,0,sz); } }
+  else if(c.state==='slam'){ tilt=.3; c.ringA.visible=false;
+    if(!c.hit){ c.hit=true; const p=V3(c.sp.x,hAt(c.sp.x,c.sp.z)+.2,c.sp.z); SHAKE=Math.max(SHAKE,dxz(player.pos,p)<14?.9:.25); vDirt(p,0x6a4a6a,18); burst(p,0xe07aff,40,6,.8); SFX.hit();
+      if(dxz(player.pos,c.sp)<M.cap.radius_m&&!player.iframe) hurtPlayer(B.attacks.cap,c.pos); }
+    if(c.t<=0){ c.state='recover'; c.t=.9; c.cd=M.cap.cooldown_s; } }
+  else if(c.state==='rainwind'){ // the gills glow, spores gather, 1.2 s ; the ring is the whole 8 m
+    const k=1-c.t/M.rain.wind_s; vSignShow(c.ringA,c.pos.x,c.pos.z,M.rain.radius_m,k); mouth=.8; u.capG.rotation.z=Math.sin(GAME.t*22)*.03;
+    if(Math.random()<dt*50){ const a=Math.random()*6.28, r=vRS(1,3.8); GLOWP.spawn(c.pos.x+Math.sin(a)*r,c.pos.y+5.4,c.pos.z+Math.cos(a)*r,0,vRS(-.4,.3),0,.7,.14,COL(0xf090ff).multiplyScalar(2.2),1,0,0,.96); }
+    if(c.t<=0){ c.ringA.visible=false; const R=M.rain; for(let i=0;i<60;i++){ const a=Math.random()*6.28, r=Math.sqrt(Math.random())*R.radius_m; SMOKEP.spawn(c.pos.x+Math.sin(a)*r,c.pos.y+vRS(.3,3),c.pos.z+Math.cos(a)*r,vRS(-.4,.4),vRS(-.6,.2),vRS(-.4,.4),1.4+Math.random(),1.3,new THREE.Color(0xa060c8),.5,2,1.2,.94); }
+      if(dxz(player.pos,c.pos)<R.radius_m&&!player.dead){ addEffect('poison',{dps:R.poison_per_s,s:R.poison_s}); dmgNum(player.pos.clone().add(V3(0,2.2,0)),'spores','poison'); }
+      beep(140,.8,'sine',.04,0,.5); c.state='recover'; c.t=.8; c.rcd=R.cooldown_s; } }
+  else if(c.state==='rootwind'){ // the ground cracks under you, 0.9 s : move away
+    const k=1-c.t/M.roots.wind_s; vSignShow(c.ringB,c.rp.x,c.rp.z,M.roots.radius_m,k); mouth=.6;
+    if(Math.random()<dt*24) vDirt(V3(c.rp.x+vRS(-1,1),hAt(c.rp.x,c.rp.z),c.rp.z+vRS(-1,1)),0x4a3626,1);
+    if(c.t<=0){ c.ringB.visible=false; c.state='roots'; c.t=.7; c.hit=false; const sy=hAt(c.rp.x,c.rp.z); c.spikes.position.set(c.rp.x,sy-1.8,c.rp.z); c.spikes.visible=true; c.spikeT=0; } }
+  else if(c.state==='roots'){ c.spikeT+=dt; c.spikes.position.y=hAt(c.rp.x,c.rp.z)-1.8+Math.min(1,c.spikeT/.12)*1.8-Math.max(0,c.spikeT-.45)*6;
+    if(!c.hit){ c.hit=true; vDirt(V3(c.rp.x,hAt(c.rp.x,c.rp.z),c.rp.z),0x4a3626,14); SFX.growl(); if(dxz(player.pos,c.rp)<M.roots.radius_m&&!player.iframe) hurtPlayer(B.attacks.roots,c.rp); }
+    if(c.t<=0){ c.spikes.visible=false; c.state='recover'; c.t=.6; c.tcd=M.roots.cooldown_s; } }
+  else if(c.state==='stagger'){ hideSigns(); tilt=Math.sin(c.t*14)*.12; if(c.t<=0){ c.state='recover'; c.t=.4; } }
+  else if(c.state==='recover'){ hideSigns(); if(c.t<=0) c.state=see?'fight':'return'; }
+  else if(c.state==='fight'){ hideSigns();
+    if(!see){ c.state='return'; }
+    else if(c.cd<=0&&d<M.cap.range_m){ c.state='slamwind'; c.t=M.cap.wind_s; }
+    else if(c.rcd<=0&&d<M.rain.radius_m-1){ c.state='rainwind'; c.t=M.rain.wind_s; }
+    else if(c.tcd<=0&&d>M.roots.range_m[0]&&d<M.roots.range_m[1]){ c.state='rootwind'; c.t=M.roots.wind_s; c.rp=V3(player.pos.x,0,player.pos.z); }
+    else if(d>3.4){ moveCreature(c,dx,dz,M.speed_mps,dt,c.rad); speed=M.speed_mps; } else vFace(c,dx,dz,dt,2); }
+  else if(c.state==='return'){ hideSigns(); if(see){ c.state='fight'; } else if(vHome(c,dt,1.6)>1.2) speed=1.6; else { c.state='sleep'; c.hp=c.max; c.seen=false; c.calm=true; c.h=c.h0; } }
+  // animation : the cap leans, the roots shuffle, the mouth opens
+  u.phase+=dt*speed*2.2; u.roots.forEach((r,i)=>{ r.rotation.x=-1.15+Math.sin(u.phase+i*2.1)*(speed>0?.18:0); });
+  u.capG.rotation.x=lerp(u.capG.rotation.x,tilt,Math.min(1,dt*(c.state==='slam'?22:5))); u.mouth.scale.y=lerp(u.mouth.scale.y,1+mouth*3,Math.min(1,dt*8));
+  vShove(c,d,dx,dz); c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); g.rotation.y=c.h; }
+CREATURE_UPDATE.greatcap=vGreatCap;
+
+// =====================================================================================================================
+// ---------- STRAY DOG (7.4) : a thin 0.6 m dog, dirty grey-brown short fur, ribs showing, torn ears. 2-3 in the Low, more at night. One hit and it runs
+const DOG_FUR=new THREE.MeshLambertMaterial({map:furTex(0x6a5a48).map,color:0xc8b8a0,flatShading:true});
+function makeStrayDog(){ const g=makeQuad({kind:'wolf',h:1.0,mat:DOG_FUR,eye:0x3a2a14}), u=g.userData; vStrip(g);
+  for(let i=0;i<4;i++){ const r=part(G('vdRib',()=>new THREE.TorusGeometry(.34,.02,4,14,Math.PI*1.1)),MC(0x4a3c2e),0,u.H,.44-i*.1,u.body,false); r.rotation.z=-Math.PI*1.05; r.scale.set(1.26,1.5,1); }
+  const ear=G('wear',()=>null); let n=0; g.traverse(o=>{ if(o.isMesh&&o.geometry===ear&&n++===0){ o.scale.set(1,.55,1); o.rotation.z+=.5; } });   // one ear torn short
+  g.scale.set(.42,.52,.5); return g; }
+function vDog(c,dt,t){ const g=c.g, u=g.userData, B=VB('straydog'), M=B.moves;
+  const night=S.nightK>.5;
+  if(c.dead){
+    if(c.hold==='away'){ if(night&&dxz(player.pos,c.home)>35) vRevive(c,'idle'); return; }   // the night dogs come out when you are not looking
+    c.respawn-=dt; if(g.visible) vFall(c,dt); if(c.respawn<=0&&dxz(player.pos,c.home)>45&&(!c.night||night)) vRevive(c,'idle'); return; }
+  c.t-=dt; c.cd-=dt; c.shy=(c.shy||0)-dt; const camD=dxz(c.pos,camera.position); g.visible=camD<90;
+  if(c.night&&!night&&camD>40&&!vBusy(c)){ c.dead=true; c.hold='away'; g.visible=false; return; }   // day : the night dogs are gone
+  if(camD>120&&c.state==='idle'){ return; }
+  const dx=player.pos.x-c.pos.x, dz=player.pos.z-c.pos.z, d=Math.hypot(dx,dz); let speed=0; u.bite=false;
+  const see=c.shy<=0&&vSees(c,M.sight_m,M.leash_m);
+  if(c.state==='flee'){ vKnock(c,dt); moveCreature(c,-dx,-dz,7,dt,c.rad); speed=7; if(c.t<=0||dxz(c.pos,c.home)>30){ c.state='idle'; c.t=0; } }
+  else if(c.state==='hurt'){ vKnock(c,dt); if(c.t<=0) c.state='idle'; }
+  else if(see||vBusy(c)||c.state==='recover'){
+    speed=vMelee(c,dt,{speed:M.speed_mps,reach:M.bite_reach_m,wind:M.bite_wind_s,strike:.18,dmg:B.attacks.bite,cd:1.6,lunge:4,rec:.5,
+      onWind:o=>{ if(dxz(o.pos,player.pos)<25){ beep(420,.1,'sawtooth',.04,0,.7); beep(380,.12,'sawtooth',.035,.14,.7); } }},dx,dz,d);   // two barks, then the bite
+    u.bite=vBusy(c); }
+  else { c.state='idle'; speed=vWander(c,dt,6,1.3); }
+  vShove(c,d,dx,dz); c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); g.rotation.y=c.h; animQuad(g,speed,dt,t); }
+CREATURE_UPDATE.straydog=vDog;
+
+// ---------- SHARTER (7.4) : grey-brown long coat, hood, scarf, a knife. 2 at a time in the Low, only at night. He hits, then runs into the alleys ; he steals 5 % of your money
+function makeSharter(){ const coat=[0x5a4c3e,0x4a4036,0x62523e][Math.floor(Math.random()*3)];
+  const g=makeHuman({cls:'poor',female:false,skin:SKINS[Math.floor(Math.random()*SKINS.length)],hair:HAIRS[Math.floor(Math.random()*HAIRS.length)],eye:'#3a2412',hairStyle:'short',beard:'stubble',age:0,scar:Math.random()<.4?1:0,
+    build:'thin',top:'robe',topC:coat,fab:'twill',ragged:true,bottom:'hose',botC:0x2a241c,feet:'boots',hat:'hood',hatC:0x3a3228,dirt:2,mortal:true}), u=g.userData;
+  const scarf=part(G('vshScarf',()=>new THREE.TorusGeometry(.075,.03,5,12)),MC(0x6a2a24),0,-.12,0,u.head); scarf.rotation.x=Math.PI/2;
+  const knife=new THREE.Group(); part(G('vshHandle',()=>new THREE.CylinderGeometry(.016,.016,.1,6)),MC(0x3a2818),0,0,0,knife); part(G('vshBlade',()=>new THREE.BoxGeometry(.012,.17,.032)),MC(0xb8bcc0),0,.13,0,knife);
+  knife.rotation.x=Math.PI/2; knife.position.set(0,-.07,.01); u.hands[1].add(knife); u.hold=true;
+  g.traverse(m=>{ if(m.isMesh) m.castShadow=true; }); return g; }
+function vSharter(c,dt,t){ const g=c.g, u=g.userData, B=VB('sharter'), M=B.moves; const night=S.nightK>.55;
+  if(c.dead){
+    if(c.hold==='away'){ if(night&&dxz(player.pos,c.home)>35) vRevive(c,'lurk'); return; }
+    c.dT+=dt; c.respawn-=dt; if(g.visible){ if(dxz(c.pos,camera.position)<110) animHuman(g,0,dt,t); if(c.dT>3.2&&c.dT<3.3) dissolve(c.pos.clone(),0x8a7a6a,30); if(c.dT>3.6) g.visible=false; }
+    if(c.respawn<=0&&night&&dxz(player.pos,c.home)>45) vRevive(c,'lurk'); return; }
+  c.t-=dt; c.cd-=dt; const camD=dxz(c.pos,camera.position); u.lod=camD>30&&!cam.cine; g.visible=camD<110;
+  if(!night&&camD>40&&!vBusy(c)){ c.dead=true; c.hold='away'; g.visible=false; return; }   // dawn : they are gone
+  if(camD>120&&c.state==='lurk') return;
+  const dx=player.pos.x-c.pos.x, dz=player.pos.z-c.pos.z, d=Math.hypot(dx,dz); let speed=0;
+  const see=vSees(c,M.sight_m,M.leash_m);
+  if(c.state==='hurt'){ vKnock(c,dt); if(c.t<=0){ c.state='run'; c.t=vRS(M.run_s[0],M.run_s[1]); } }
+  else if(c.state==='wind'){ vFace(c,dx,dz,dt); if(c.t<=0){ c.state='strike'; c.t=.22; c.hit=false; } }
+  else if(c.state==='strike'){ if(!c.hit&&c.t<.11){ c.hit=true;
+      if(c.atk==='steal'){ const front=(dx*Math.sin(c.h)+dz*Math.cos(c.h))/(d||1)>.3; if(d<1.9&&front&&!player.iframe&&(S.money||0)>0){ const n=Math.max(1,Math.round(S.money*M.steal_pct/100)); S.money-=n; c.stole=(c.stole||0)+n; renderMoney(); dmgNum(player.pos.clone().add(V3(0,2,0)),'-'+n+' $','hurt'); msg(`A Sharter lifts ${n} $ from your pocket ! Catch him.`,2.6); beep(1300,.12,'square',.04); beep(900,.16,'square',.03,.08); } }
+      else if(c.atk==='push'){ if(vHitHero(c,B.attacks.push,1.9)) addEffect('stun',{s:M.push_fall_s}); }   // the push : 7, and you are down 1 s
+      else vHitHero(c,B.attacks.knife,1.9); }
+    if(c.t<=0){ c.state='run'; c.t=c.atk==='steal'&&c.stole?4:vRS(M.run_s[0],M.run_s[1]); c.cd=1; } }
+  else if(c.state==='run'){ // into the alleys : away from you, never far from his corner
+    const hx=c.home.x-c.pos.x, hz=c.home.z-c.pos.z, far=Math.hypot(hx,hz)>18, ax=far?hx:-dx, az=far?hz:-dz; moveCreature(c,ax,az,M.speed_mps*1.2,dt,.4); speed=M.speed_mps*1.2; if(c.t<=0) c.state=see?'approach':'lurk'; }
+  else if(see){ c.state='approach'; c.seen=true;
+    if(d>1.6){ moveCreature(c,dx,dz,M.speed_mps,dt,.4); speed=M.speed_mps; }
+    else { vFace(c,dx,dz,dt); if(c.cd<=0){ const r=Math.random(); c.atk=!c.stole&&(S.money||0)>0&&r<M.steal_share?'steal':r<M.steal_share+M.push_share?'push':'knife';
+      c.state='wind'; c.t=c.atk==='steal'?M.steal_wind_s:c.atk==='push'?M.push_wind_s:M.knife_wind_s; u.swingT=u.swingD=c.t+.22; if(d<20) beep(c.atk==='knife'?700:500,.08,'square',.025); } } }
+  else { c.state='lurk'; speed=vWander(c,dt,4,1.1); }
+  vShove(c,d,dx,dz); c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); g.rotation.y=c.h; animHuman(g,speed,dt,t); }
+CREATURE_UPDATE.sharter=vSharter;
+
+// ---------- CAVE RAT (7.14, the first room's weak beasts, difficulty 5-10) : a grey-brown rat as long as your forearm, round ears, a long pink tail.
+// They never leave the first room, and only bite when you step into it : your corner stays safe
+const RAT_FUR=new THREE.MeshLambertMaterial({map:furTex(0x4a4038).map,color:0xa8a098,flatShading:true});
+function makeCaveRat(){ const g=makeQuad({kind:'wolf',h:1.0,mat:RAT_FUR,eye:0xff3020}), u=g.userData; vStrip(g);
+  const ear=G('wear',()=>null), tail=G('wolftail',()=>null); g.traverse(o=>{ if(!o.isMesh) return; if(o.geometry===ear){ o.scale.set(1.8,.55,1.6); } if(o.geometry===tail) o.visible=false; });
+  part(G('vrTail',()=>{ const c=new THREE.CylinderGeometry(.03,.07,1.5,5); c.translate(0,.75,0); return c; }),MC(0xc89088),0,0,0,u.tail);
+  g.scale.set(.3,.28,.36); return g; }
+function vRat(c,dt,t){ const g=c.g, u=g.userData, B=VB('caverat'), M=B.moves;
+  const [pa,pd]=caveDA(player.pos.x,player.pos.z), inRoom=inCave(player.pos.x,player.pos.z)&&pd>=M.aggro_depth_m;
+  if(c.dead){ c.respawn-=dt; if(g.visible) vFall(c,dt); if(c.respawn<=0&&!inRoom&&dxz(player.pos,c.home)>14) vRevive(c,'idle'); return; }
+  c.t-=dt; c.cd-=dt; const camD=dxz(c.pos,camera.position); g.visible=camD<70; if(camD>90) return;
+  const dx=player.pos.x-c.pos.x, dz=player.pos.z-c.pos.z, d=Math.hypot(dx,dz); let speed=0; u.bite=false;
+  const see=inRoom&&!player.dead&&GAME.state==='play'&&!cam.cine;
+  if(c.state==='hurt'){ vKnock(c,dt); if(c.t<=0) c.state=see?'chase':'idle'; }
+  else if(see||vBusy(c)||c.state==='recover'){ c.seen=true;
+    speed=vMelee(c,dt,{speed:M.speed_mps,reach:M.bite_reach_m,wind:M.bite_wind_s,strike:.16,dmg:B.attacks.bite,cd:1.2,lunge:3.5,rec:.5,
+      onWind:o=>{ if(dxz(o.pos,player.pos)<20) beep(2200,.14,'square',.02,0,1.4); }},dx,dz,d);   // a squeak, it rears, then it bites
+    u.bite=vBusy(c); }
+  else { c.state='idle'; speed=vWander(c,dt,2.5,1.4); }
+  // the room box (cave frame) : never back into your corner
+  const [a,dp]=caveDA(c.pos.x,c.pos.z), R=M.room_depth_m, W=M.room_across_m; if(dp<R[0]||dp>R[1]||Math.abs(a)>W){ const p=caveAt(clamp(a,-W,W),clamp(dp,R[0],R[1])); c.pos.x=p.x; c.pos.z=p.z; }
+  vShove(c,d,dx,dz); c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); g.rotation.y=c.h; animQuad(g,speed,dt,t); if(c.state==='wind') u.body.rotation.x=-.35; }
+CREATURE_UPDATE.caverat=vRat;
+
+// =====================================================================================================================
+// ---------- the spawn : once, when the balance is applied (11_stats.js), so CREATURES, BAL and the player all exist
+let VALLEY_READY=false;
+const VSPOTS={};   // what was placed where (for tests and the report)
+function spawnValley(){ if(VALLEY_READY) return; VALLEY_READY=true;
+  const away=(x,z,p)=>Math.hypot(x-p.x,z-p.z);
+  const valleyOK=(x,z)=>vAway(x,z)&&vGround(x,z,1.2)&&z>RIDGE_Z+14&&x>WX0+40&&z<WZ1-20&&away(x,z,SPOREWICK)>45&&away(x,z,HOLLOWSTEP)>45&&away(x,z,CASTLE)>80&&away(x,z,CAVE_W)>40;
+  const band=(x,z)=>glimK(x,z)>.75&&hollowK(x,z)<.15&&valleyOK(x,z);
+  const deep=(x,z)=>hollowK(x,z)>.5&&valleyOK(x,z)&&away(x,z,HEART)>30;   // the goblin trio keeps the Crystal Heart (critique A6)
+  const WB={x0:WX0+40,x1:WX1-20,z0:RIDGE_Z+14,z1:WZ1-20}, HB={x0:HOLLOW.x-70,x1:HOLLOW.x+70,z0:HOLLOW.z-70,z1:HOLLOW.z+70};
+  // Sporelings : 3 groups in the outer Glimmerhollow, 1 in the deep hollow
+  const sg=vPick(3,WB,band,90).concat(vPick(1,HB,deep,40)); VSPOTS.sporeling=sg;
+  sg.forEach(([x,z],gi)=>{ const R=VM('sporeling').group, n=R[0]+Math.floor(vHash(x+7,z-3)*(R[1]-R[0]+1)), grp=[];
+    for(let i=0;i<n;i++){ const a=i/n*6.28+gi, r=i?vRS(1.5,4):0; const [px,pz]=vFree(x+Math.sin(a)*r,z+Math.cos(a)*r,.4);
+      const c=vSpawn('sporeling','sporeling',makeSporeling(),px,pz,{rad:.35,lockY:.4,fadeC:0xe07aff,grp,grpI:i,dead:true,hold:'under',state:'under'}); c.g.visible=false; grp.push(c); } });
+  // Crystal Prowlers : beside 3 big crystal clusters of the outer Glimmerhollow (or open ground if the crystals are missing)
+  let pc=CRYSTALS.filter(o=>o.s>1&&glimK(o.x,o.z)>.6&&hollowK(o.x,o.z)<.3&&valleyOK(o.x+2.6,o.z)).map(o=>[o.x+2.6,o.z,vHash(o.x,o.z)]).sort((a,b)=>a[2]-b[2]), pr=[];
+  for(const [x,z] of pc){ if(pr.length>=3) break; if(pr.concat(sg).some(p=>Math.hypot(p[0]-x,p[1]-z)<(pr.includes(p)?70:35))) continue; pr.push([x,z]); }
+  if(pr.length<3) pr=pr.concat(vPick(3-pr.length,WB,band,70,pr.concat(sg)));
+  VSPOTS.prowler=pr; for(const [x,z] of pr){ const [px,pz]=vFree(x,z,.7); const c=vSpawn('prowler','prowler',makeProwler(),px,pz,{rad:.6,lockY:.9,fadeC:0xb07cff,state:'lurk',calm:true}); c.h0=c.h; }
+  // the Great Cap : one, in the deep hollow, on open ground among the giant mushrooms
+  const gc=vPick(1,HB,(x,z)=>deep(x,z)&&away(x,z,HEART)>35&&!solidAt(x,z,3),40,sg); VSPOTS.greatcap=gc;
+  for(const [x,z] of gc){ const c=vSpawn('greatcap','greatcap',makeGreatCap(),x,z,{rad:1.5,lockY:4.3,tall:9,state:'sleep',calm:true,rcd:0,tcd:0,fadeC:0xe07aff});
+    c.h0=c.h; c.ringA=vSignMake(0xff5ad0); c.ringB=vSignMake(0xffa040);
+    const sp=new THREE.Group(); for(let i=0;i<5;i++){ const a=i/5*6.28; part(G('gcSpike',()=>{ const k=new THREE.ConeGeometry(.22,1.8,5); k.translate(0,.9,0); return k; }),VROOT_M,Math.sin(a)*.7,0,Math.cos(a)*.7,sp).rotation.set(Math.cos(a)*.3,0,-Math.sin(a)*.3); }
+    sp.visible=false; scene.add(sp); c.spikes=sp; }
+  // Stray Dogs : 3 corners of the Low (dunmere plan). The first is there by day too ; the other two come out at night
+  VSPOTS.straydog=[];
+  for(const [x,z,n,night] of [[25,108,2,false],[-5,84,3,true],[-30,96,2,true]]) for(let i=0;i<n;i++){ const [px,pz]=vFree(x+vRS(-2,2),z+vRS(-2,2),.4); VSPOTS.straydog.push([px,pz]);
+    const c=vSpawn('straydog','straydog',makeStrayDog(),px,pz,{rad:.35,lockY:.45,fadeC:0x8a7a6a,night}); if(night){ c.dead=true; c.hold='away'; c.g.visible=false; } }
+  // Sharters : 2 by Ashpit Alley, 2 on Mudlark Lane, only at night
+  VSPOTS.sharter=[];
+  if(HUM_OK) for(const [x,z] of [[-30,100],[-30,103],[-10,92],[-12,95]]){ const [px,pz]=vFree(x,z,.45); VSPOTS.sharter.push([px,pz]);
+    const c=vSpawn('sharter','sharter',makeSharter(),px,pz,{rad:.4,lockY:1.0,fadeC:0x8a7a6a,dead:true,hold:'away',state:'lurk'}); c.g.visible=false; }
+  // Cave Rats : 3 in the first room, behind your corner
+  VSPOTS.caverat=[];
+  for(const [a,d] of [[-3,19],[2.5,23],[-1,27]]){ const p=caveAt(a,d); VSPOTS.caverat.push([p.x,p.z]); vSpawn('caverat','caverat',makeCaveRat(),p.x,p.z,{rad:.3,lockY:.3,fadeC:0x8a6a5a}); } }
+{ const _ab=applyBalance; applyBalance=function(){ try{ spawnValley(); }catch(e){ console.error('[06c] the valley creatures could not spawn',e); } return _ab(); }; }
 
 // ----- 07_ui.js
 // ===================== 07 UI : dialogue, toasts, goals, inventory, damage numbers, minimap, cards, fades
 const UI={dlg:null,sewOpen:false};
 // ---------- dialogue : say(who, [lines], onDone)
 function say(who,lines,done){ UI.dlg={who,lines:[...lines],i:0,done}; $('dlg').classList.add('on'); showLine(); SFX.blip(); }
-function showLine(){ const d=UI.dlg; $('dlg').querySelector('.who').textContent=d.who.toUpperCase(); $('dlg').querySelector('.txt').innerHTML=d.lines[d.i]; }
+function showLine(){ const d=UI.dlg, w=$('dlg').querySelector('.who'); w.textContent=d.who.toUpperCase(); w.style.display=d.who?'':'none'; $('dlg').querySelector('.txt').innerHTML=d.lines[d.i]; }   // who = '' : a line in parentheses, nobody speaks (the hero is mute)
 function nextLine(){ const d=UI.dlg; if(!d) return; d.i++; SFX.blip(); if(d.i>=d.lines.length){ UI.dlg=null; $('dlg').classList.remove('on'); if(d.done) d.done(); } else showLine(); }
 // ---------- loot toast + small message
 let toastT=0, msgT=0;
@@ -2290,35 +3854,53 @@ function msg(text,dur=2.6){ $('msg').innerHTML=text; $('msg').classList.add('on'
 function tickUI(dt){ if(toastT>0){ toastT-=dt; if(toastT<=0) $('toast').classList.remove('on'); } if(msgT>0){ msgT-=dt; if(msgT<=0) $('msg').classList.remove('on'); } }
 // ---------- goals + inventory + life
 function renderGoals(){ const L=QUEST.list(); $('glist').innerHTML=L.map(g=>`<div class="g ${g.done?'done':g.cur?'cur':''}">${g.t}${g.s&&g.cur?`<small>${g.s}</small>`:''}</div>`).join(''); }
-function renderInv(){ const chips=[]; for(const k of['cotton','fur','hide','spore','silk']){ const n=S.mat[k]||0; if(!n&&(k==='silk'||k==='hide'||k==='spore')) continue; const f=FABRICS[k]; chips.push(`<div class="chip panel" style="color:${RARITY[f.r].c}"><i></i><span style="color:var(--cream)">${f.n} ×${n}</span></div>`); }
+function renderInv(){ const chips=[], order=['cotton','fur','hide','spore','silk','oldfur','ember','sporefelt','shard','capwood','holedcoin'];
+  for(const k of [...order,...Object.keys(S.mat).filter(k=>!order.includes(k))]){ const n=S.mat[k]||0; if(!n&&k!=='cotton'&&k!=='fur') continue; const f=FABRICS[k]; if(!f) continue; chips.push(`<div class="chip panel" style="color:${RARITY[f.r].c}"><i></i><span style="color:var(--cream)">${f.n} ×${n}</span></div>`); }
+  if(S.bandages) chips.push(`<div class="chip panel" style="color:#e8dcc0"><i></i><span style="color:var(--cream)">Bandages ×${S.bandages} <kbd>H</kbd></span></div>`);
   for(const p of S.pieces) chips.push(`<div class="chip panel" style="color:${RARITY[p.r].c}"><i></i><span style="color:var(--cream)">SDF N°${String(p.no).padStart(3,'0')} · ${p.name}${p.given?' (given)':''}</span></div>`);
   $('inv').innerHTML=chips.join(''); }
-function renderLife(){ $('hpbar').firstElementChild.style.width=Math.max(0,S.hp)+'%'; $('fol').textContent=`FOLLOWERS ${S.followers.length} / 5`; }
+function renderLife(){ const mx=STATS_READY?heroMaxHp():100; $('hpbar').firstElementChild.style.width=Math.max(0,Math.min(100,S.hp/mx*100))+'%'; const hn=$('hpn'); if(hn) hn.textContent=Math.max(0,Math.ceil(S.hp))+' / '+mx; $('fol').textContent=`MEMBERS ${S.followers.length} / 5`; }
 // ---------- damage numbers (projected each frame)
 const DNUMS=[]; const _pv2=new THREE.Vector3();
 function dmgNum(p,val,kind=''){ const el=document.createElement('div'); el.className='dn '+kind; el.textContent=val; $('dmg').appendChild(el); DNUMS.push({el,p:p.clone().add(V3(RS(-.3,.3),0,RS(-.3,.3))),t:0,vx:RS(-.6,.6)}); }
 function tickDmg(dt){ for(let i=DNUMS.length-1;i>=0;i--){ const d=DNUMS[i]; d.t+=dt; d.p.y+=dt*(1.8-d.t*1.6); d.p.x+=d.vx*dt; _pv2.copy(d.p).project(camera);
   if(d.t>1.1||_pv2.z>1){ d.el.remove(); DNUMS.splice(i,1); continue; } d.el.style.left=((_pv2.x*.5+.5)*innerWidth)+'px'; d.el.style.top=((-_pv2.y*.5+.5)*innerHeight)+'px'; d.el.style.opacity=Math.min(1,(1.1-d.t)*3); d.el.style.transform=`translate(-50%,-50%) scale(${1+Math.max(0,.25-d.t)*2})`; } }
-// ---------- minimap : painted once, then markers each frame
+// ---------- minimap : the ground is painted once (downsampled, at most ~900 px on the long side) ; roads, solids and the castle are
+// painted over it again whenever MAPSTATE.dirty is set (a solid added or switched off : setSolid, mapDirty)
 const MAPR=110; // metres shown from centre to edge
-const mapBase=(()=>{ const S2=2, c=document.createElement('canvas'); c.width=(WX1-WX0)*S2; c.height=(WZ1-WZ0)*S2; const g=c.getContext('2d');
-  const id=g.createImageData(c.width,c.height); for(let y=0;y<c.height;y++) for(let x=0;x<c.width;x++){ const wx=WX0+x/S2, wz=WZ0+y/S2; const h=hAt(wx,wz); const i=(y*c.width+x)*4;
-    let r,gg,b; if(h<.2){ r=10;gg=30;b=70; } else if(wx<-82&&wz>BLACKWOOD.z0){ r=34;gg=26;b=52; } else { const k=clamp(h/50,0,1); r=40+k*30; gg=48+k*20; b=36+k*30; } id.data[i]=r; id.data[i+1]=gg; id.data[i+2]=b; id.data[i+3]=255; }
-  g.putImageData(id,0,0); const P=(x,z)=>[(x-WX0)*S2,(z-WZ0)*S2];
-  for(const r of ROADS){ g.strokeStyle=r.kind==='main'?'#b8a27a':'#7a6a4a'; g.lineWidth=r.kind==='main'?4:2.5; g.beginPath(); r.pts.forEach((p,i)=>{ const [x,y]=P(p.x,p.z); i?g.lineTo(x,y):g.moveTo(x,y); }); g.stroke(); }
-  g.fillStyle='#1a1410'; for(const s of SOLIDS){ if(s.r>14||s.r<1.2) continue; const [x,y]=P(s.x,s.z); g.save(); g.translate(x,y); g.rotate(-Math.atan2(s.s,s.c)); g.fillRect(-s.hw*S2,-s.hd*S2,s.hw*2*S2,s.hd*2*S2); g.restore(); }
-  g.fillStyle='#3a3448'; { const [x,y]=P(CASTLE.x-CASTLE.w/2,CASTLE.z-CASTLE.d/2); g.fillRect(x,y,CASTLE.w*S2,CASTLE.d*S2); }
-  return {c,S2,P}; })();
-function drawMinimap(focus,yaw){ const cv=$('minimap'), g=cv.getContext('2d'), W=cv.width; g.save(); g.clearRect(0,0,W,W); g.fillStyle='#05030a'; g.fillRect(0,0,W,W);
+const mapBase=(()=>{ const S2=Math.min(2,900/Math.max(WX1-WX0,WZ1-WZ0)), W=Math.round((WX1-WX0)*S2), H=Math.round((WZ1-WZ0)*S2);
+  const ground=document.createElement('canvas'); ground.width=W; ground.height=H; const gg0=ground.getContext('2d');
+  const id=gg0.createImageData(W,H); for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const wx=WX0+x/S2, wz=WZ0+y/S2; const h=hAt(wx,wz); const i=(y*W+x)*4;
+    let r,gg,b; if(h<.2){ r=10;gg=30;b=70; } else if(wz<RIDGE_Z-4&&wx>BLACKWOOD.x0-10){ r=30;gg=24;b=44; } else { const k=clamp(h/60,0,1); r=40+k*30; gg=48+k*20; b=36+k*30; const gk=glimK(wx,wz); if(gk>0){ r=lerp(r,52,gk*.6); gg=lerp(gg,36,gk*.6); b=lerp(b,70,gk*.6); } }
+    id.data[i]=r; id.data[i+1]=gg; id.data[i+2]=b; id.data[i+3]=255; }
+  gg0.putImageData(id,0,0);
+  const c=document.createElement('canvas'); c.width=W; c.height=H; const g=c.getContext('2d'); const P=(x,z)=>[(x-WX0)*S2,(z-WZ0)*S2];
+  function paint(){ MAPSTATE.dirty=false; g.drawImage(ground,0,0);
+    for(const r of ROADS){ g.strokeStyle=r.kind==='main'?'#b8a27a':r.kind==='brook'?'#2a2440':'#7a6a4a'; g.lineWidth=(r.kind==='main'?2:r.kind==='brook'?1.4:1.25)*S2; g.beginPath(); r.pts.forEach((p,i)=>{ const [x,y]=P(p.x,p.z); i?g.lineTo(x,y):g.moveTo(x,y); }); g.stroke(); }
+    g.fillStyle='#1a1410'; for(const s of SOLIDS){ if(s.off||s.r>14||s.r<1.2) continue; const [x,y]=P(s.x,s.z); g.save(); g.translate(x,y); g.rotate(-Math.atan2(s.s,s.c)); g.fillRect(-s.hw*S2,-s.hd*S2,s.hw*2*S2,s.hd*2*S2); g.restore(); }
+    g.fillStyle='#3a3448'; { const [x,y]=P(CASTLE.x-CASTLE.w/2,CASTLE.z-CASTLE.d/2); g.fillRect(x,y,CASTLE.w*S2,CASTLE.d*S2); } }
+  return {c,S2,P,paint}; })();
+function renderMoney(){ const e=$('cash'); if(e) e.textContent=S.money; }   // the money, above the mini-map (design document 16.9)
+// the hour, around the mini-map (16.9) : a small sun low on the frame at dusk, which climbs and turns into a moon as the night comes
+let _skyK=-1;
+function renderSky(){ const k=Math.round(S.nightK*50)/50; if(k===_skyK) return; _skyK=k; const e=$('sky'); if(!e) return;
+  const a=(-112+k*76)*Math.PI/180, R=99;   // from 8 o'clock (dusk) to 11 o'clock (night), on the frame of the map, whose middle is 113 px from the right and 145 px from the bottom
+  e.style.right=(113-Math.sin(a)*R-5.5).toFixed(1)+'px'; e.style.bottom=(145+Math.cos(a)*R-5.5).toFixed(1)+'px'; e.classList.toggle('moon',k>.5); }
+function drawMinimap(focus,yaw){ if(MAPSTATE.dirty) mapBase.paint(); const cv=$('minimap'), g=cv.getContext('2d'), W=cv.width; g.save(); g.clearRect(0,0,W,W); g.fillStyle='#05030a'; g.fillRect(0,0,W,W);
   g.translate(W/2,W/2); g.rotate(yaw+Math.PI); const k=(W/2)/MAPR, s=k/mapBase.S2; g.scale(s,s); const [fx,fy]=mapBase.P(focus.x,focus.z); g.translate(-fx,-fy); g.drawImage(mapBase.c,0,0);
   const dot=(x,z,col,r=9)=>{ const [px,py]=mapBase.P(x,z); g.fillStyle=col; g.beginPath(); g.arc(px,py,r/s*.9,0,7); g.fill(); };
-  for(const c of CREATURES) if(!c.dead&&c.seen) dot(c.g.position.x,c.g.position.z,c.kind==='rider'?'#5ad8ff':c.kind==='goblin'?'#9aff5a':c.kind==='beast'?(c.bk==='brute'?'#8aff4a':'#ff6a2a'):'#c05aff',c.bk==='brute'?11:8);
+  for(const c of CREATURES) if(!c.dead&&c.seen) dot(c.g.position.x,c.g.position.z,c.dotC||(c.kind==='rider'?'#5ad8ff':c.kind==='goblin'?'#9aff5a':c.kind==='beast'?(c.bk==='brute'?'#8aff4a':'#ff6a2a'):'#c05aff'),c.bk==='brute'?11:8);
   for(const v of FOLK) if(v.follower) dot(v.g.position.x,v.g.position.z,'#efe9df',6);
-  const goal=QUEST.at(); if(goal) dot(goal.x,goal.z,'#ffcf5a',11);
-  g.restore(); g.fillStyle='#efe9df'; g.beginPath(); g.moveTo(W/2,W/2-12); g.lineTo(W/2+8,W/2+9); g.lineTo(W/2,W/2+4); g.lineTo(W/2-8,W/2+9); g.closePath(); g.fill();
-  if(goal){ const dx=goal.x-focus.x, dz=goal.z-focus.z, d=Math.hypot(dx,dz); if(d>MAPR*.92){ const th=yaw+Math.PI, rx=(dx*Math.cos(th)-dz*Math.sin(th))/d, ry=(dx*Math.sin(th)+dz*Math.cos(th))/d; const ex=W/2+rx*(W/2-16), ey=W/2+ry*(W/2-16); g.fillStyle='#ffcf5a'; g.beginPath(); g.arc(ex,ey,9,0,7); g.fill(); } }
+  g.restore();
+  // the compass (16.9) : the map turns with the camera, so a gold N rides the rim and always shows the north ; three small dots are east, south and west.
+  // North is world -x (the Peak), east is world -z (the castle) : design document 5.1. No objective marker on the map (00.11)
+  { const th=yaw+Math.PI, nx=-Math.cos(th), ny=-Math.sin(th), R=W/2-22, cx=W/2+nx*R, cy=W/2+ny*R; g.fillStyle='rgba(5,3,10,.78)'; g.beginPath(); g.arc(cx,cy,19,0,7); g.fill();
+    g.font='900 28px Cinzel,serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillStyle='#ffcf7a'; g.fillText('N',cx,cy+2);
+    g.fillStyle='rgba(239,233,223,.6)'; for(const [a,b] of [[-ny,nx],[-nx,-ny],[ny,-nx]]){ g.beginPath(); g.arc(W/2+a*(R+8),W/2+b*(R+8),4.5,0,7); g.fill(); } }
+  g.fillStyle='#efe9df'; g.beginPath(); g.moveTo(W/2,W/2-12); g.lineTo(W/2+8,W/2+9); g.lineTo(W/2,W/2+4); g.lineTo(W/2-8,W/2+9); g.closePath(); g.fill();
   g.strokeStyle='rgba(216,180,106,.6)'; g.lineWidth=3; g.beginPath(); g.arc(W/2,W/2,W/2-2,0,7); g.stroke(); }
-function zoneName(p){ if(hollowK(p.x,p.z)>.35) return 'THE GLIMMERHOLLOW'; if(Math.hypot(p.x-IRONROOT.x,p.z-IRONROOT.z)<42) return 'IRONROOT HOLD'; if(p.z<-128) return 'THE CASTLE'; if(p.x<-82) return 'BLACKWOOD'; if(p.x>88) return 'THE MOOR'; if(p.z>66) return 'THE LOW'; if(p.z<-12) return 'THE HIGH STREET'; return 'MARKET TOWN'; }
+function zoneName(p){ if(inCave(p.x,p.z)) return 'YOUR CAVE'; if(p.z<RIDGE_Z-4) return 'BLACKWOOD'; if(hollowK(p.x,p.z)>.35) return 'THE GLIMMERHOLLOW'; if(Math.hypot(p.x-IRONROOT.x,p.z-IRONROOT.z)<42) return 'IRONROOT HOLD';
+  if(p.z<-128&&p.z>-215&&Math.abs(p.x)<70) return 'THE CASTLE'; if(glimK(p.x,p.z)>.5) return 'THE GLIMMERHOLLOW'; if(p.z<-300&&p.x>20) return 'THE OLD ROAD'; if(p.x>88) return 'THE MOOR'; if(p.z>66) return 'THE LOW'; if(p.z<-12) return 'THE HIGH STREET'; return 'MARKET TOWN'; }
 // ---------- black cards + fades
 function fade(on){ $('fade').classList.toggle('on',on); }
 function cards(list,done){ const c=$('cards'), t=$('cardtxt'); c.classList.add('on'); let i=0, timer=null;
@@ -2326,47 +3908,29 @@ function cards(list,done){ const c=$('cards'), t=$('cardtxt'); c.classList.add('
   const sk=e=>{ if(e.code==='Space'||e.code==='Enter'||e.code==='KeyE') show(); }; addEventListener('keydown',sk); c.onclick=show; show(); }
 
 // ----- 08_game.js
-// ===================== 08 GAME : state, player, camera, combat, creature AI, villagers + followers, quest, sewing, junk car, finale
+// ===================== 08 GAME : state, the player object, creatures + their AI, villagers + followers, quest, sewing, finale
+// (the hero's controller, the combat, the lock-on and the camera are in 10_combat.js)
 const GAME={state:'title',t:0,playT:0};
-const S={hp:100,mat:{cotton:2,fur:0,silk:0},pieces:[],followers:[],mossJoined:false,finale:false,riderDead:false,wear:null,hurtT:0,nightTarget:0,nightK:0,autoNight:true,riderSeen:false};
+const S={hp:100,mat:{cotton:2,fur:0,silk:0,oldfur:0,ember:0},st:freshSt(),pieces:[],followers:[],mossJoined:false,finale:false,riderDead:false,wear:null,hurtT:0,nightTarget:0,nightK:0,autoNight:true,riderSeen:false,money:50};   // money : the hero arrives with 50 $ (design document, 00.1)
 let HITSTOP=0, SHAKE=0;
 // ---------- the player (you start in rags : jute shorts, rope belt, barefoot)
-const PLAYER_LOOK={skin:0xd4a07a,hair:0x2a1c12,hairStyle:'messy',beard:'stubble',scar:1,hgt:1,fist:1,eye:'#4a3a2a',build:'muscle',top:'bare',bottom:'rags',botC:0x8a7450,feet:'bare'};
-const player={g:makeFolk(PLAYER_LOOK),pos:V3(),h:0,speed:0,rollT:0,rollCD:0,atkCD:0,hitQ:0,dead:false,inCar:false,lastHurt:0};
+const PLAYER_LOOK={skin:0xd4a07a,hair:0x2a1c12,hairStyle:'messy',beard:'stubble',scar:1,hgt:1,fist:1,eye:'#4a3a2a',build:'muscle',top:'bare',bottom:'rags',botC:0x8a7450,feet:'bare',mortal:true};
+const player={g:makeFolk(PLAYER_LOOK),pos:V3(),h:0,speed:0,dead:false,lastHurt:0};
 scene.add(player.g); player.g.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
 // no weapon : you fight with your fists (Patrick, 13 Dec.). A cold light still follows you so the night stays playable
 player.g.userData.hold=false;
 const BLADE_LIGHT=new THREE.PointLight(0x5ac8ff,0,10,1.6); scene.add(BLADE_LIGHT);
-function spawnPlayer(){ player.pos.set(BENCH.x+.6,0,BENCH.z+3.2); player.pos.y=hAt(player.pos.x,player.pos.z); player.h=Math.PI; S.hp=100; player.dead=false; }
+function spawnPlayer(){ const sp=caveAt(0,5); player.pos.set(sp.x,0,sp.z); player.pos.y=hAt(player.pos.x,player.pos.z); player.h=CAVE.ry; S.hp=STATS_READY?heroMaxHp():100; player.dead=false; }   // in your cave, facing the mouth (step 4)
 spawnPlayer();
-// ---------- camera : orbit behind, drag to turn, wheel to zoom
+// ---------- camera : the state lives here, the camera itself (orbit, lock-on) is in 10_combat.js
 const cam={yaw:Math.PI,pitch:.3,dist:6.4,pos:V3(),look:V3(),dragging:false,moved:0,lastDrag:-9,cine:null};
-{ const cv=renderer.domElement; let lx=0,ly=0;
-  cv.addEventListener('mousedown',e=>{ cam.dragging=true; cam.moved=0; lx=e.clientX; ly=e.clientY; initAudio(); });
-  addEventListener('mousemove',e=>{ if(!cam.dragging) return; const dx=e.clientX-lx, dy=e.clientY-ly; lx=e.clientX; ly=e.clientY; cam.moved+=Math.abs(dx)+Math.abs(dy); cam.yaw-=dx*.0055; cam.pitch=clamp(cam.pitch+dy*.004,-.05,1.1); cam.lastDrag=GAME.t; });
-  addEventListener('mouseup',e=>{ if(cam.dragging&&cam.moved<6&&GAME.state==='play'&&e.button===0) attack(); cam.dragging=false; });
-  cv.addEventListener('wheel',e=>{ cam.dist=clamp(cam.dist+e.deltaY*.006,3.2,13); },{passive:true}); }
-function updateCamera(dt){
-  if(cam.cine){ const c=cam.cine; c.t+=dt; const k=smooth(c.t/c.dur); cam.pos.lerpVectors(c.p0,c.p1,k); cam.look.lerpVectors(c.l0,c.l1,k); camera.position.copy(cam.pos); camera.lookAt(cam.look); return; }
-  if(GAME.state==='title'){ const a=GAME.t*.045; cam.pos.set(Math.sin(a)*95,58+Math.sin(a*.7)*8,40+Math.cos(a)*95); cam.look.set(0,30,-70); camera.position.copy(cam.pos); camera.lookAt(cam.look); return; }
-  const tgt=(player.inCar?CAR.pos:player.pos).clone(); tgt.y+=player.inCar?2:1.55;
-  const moving=player.inCar?Math.abs(CAR.speed)>1:player.speed>.5;
-  if(moving&&GAME.t-cam.lastDrag>1.6){ const want=player.inCar?CAR.h:player.h; cam.yaw+=angDiff(want,cam.yaw)*Math.min(1,dt*(player.inCar?2.2:1.1)); }
-  if(K('ArrowLeft')) cam.yaw+=dt*2; if(K('ArrowRight')) cam.yaw-=dt*2;
-  const dist=player.inCar?Math.max(cam.dist,8.5):cam.dist, cp=Math.cos(cam.pitch);
-  const want=V3(tgt.x-Math.sin(cam.yaw)*cp*dist,tgt.y+Math.sin(cam.pitch)*dist+.4,tgt.z-Math.cos(cam.yaw)*cp*dist);
-  want.y=Math.max(want.y,hAt(want.x,want.z)+.7);
-  let occl=false; { const dx=want.x-tgt.x, dy=want.y-tgt.y, dz=want.z-tgt.z, L=Math.hypot(dx,dy,dz); for(let s=.8;s<L;s+=.35){ if(insideSolid(tgt.x+dx*s/L,tgt.y+dy*s/L,tgt.z+dz*s/L)){ const k=Math.max(.9,s-.45)/L; want.set(tgt.x+dx*k,tgt.y+dy*k,tgt.z+dz*k); occl=true; break; } } }
-  cam.pos.lerp(want,occl?Math.min(1,dt*30):Math.min(1,dt*9)); cam.look.lerp(tgt,Math.min(1,dt*14));
-  camera.position.copy(cam.pos); if(SHAKE>0){ camera.position.x+=RS(-1,1)*SHAKE*.25; camera.position.y+=RS(-1,1)*SHAKE*.25; SHAKE=Math.max(0,SHAKE-dt*3); }
-  camera.lookAt(cam.look); }
 function cine(p1,l1,dur=2,p0=null,l0=null){ cam.cine={t:0,dur,p0:(p0||camera.position).clone(),l0:(l0||cam.look).clone(),p1,l1}; }
 // pick the first camera spot that is not inside / behind a building
 function clearShot(look,cands){ for(const c of cands){ let ok=!insideSolid(c.x,c.y,c.z)&&c.y>hAt(c.x,c.z)+.8; const dx=look.x-c.x, dy=look.y-c.y, dz=look.z-c.z, L=Math.hypot(dx,dy,dz); for(let t=.5;ok&&t<L-1;t+=.5){ const x=c.x+dx*t/L, y=c.y+dy*t/L, z=c.z+dz*t/L; if(insideSolid(x,y,z)||y<hAt(x,z)+.2) ok=false; } if(ok) return c; } return cands[cands.length-1]; }
 function endCine(){ cam.cine=null; document.body.classList.remove('cine'); }
 // ---------- creatures
 const CREATURES=[];
-const HOUND_HOMES=[[-112,-10],[-128,60],[-170,-40],[-118,92],[-182,40]];
+// (HOUND_HOMES : 01e_map.js, in Blackwood past the barrier)
 function spawnHound(home){ const g=makeHound(); scene.add(g); g.traverse(o=>{ if(o.isMesh) o.castShadow=true; }); const c={kind:'hound',g,home:V3(home[0],0,home[1]),pos:V3(home[0]+RS(-4,4),0,home[1]+RS(-4,4)),hp:90,max:90,state:'wander',t:0,cd:0,tgt:null,vel:V3(),dead:false,seen:false,h:RS(0,6),bit:false};
   c.pos.y=hAt(c.pos.x,c.pos.z); compactRig(c.g); CREATURES.push(c); return c; }
 HOUND_HOMES.forEach(spawnHound);
@@ -2376,7 +3940,7 @@ const BEAST_K={imp:{hp:55,h:1.3,chase:5.4,walk:1.7,reach:2.1,wind:.4,strike:.22,
 function spawnBeast(kind,x,z,v){ const K=BEAST_K[kind], g=makeBeast(kind,K.h,v); scene.add(g);
   const c={kind:'beast',bk:kind,K,g,home:V3(x,0,z),pos:V3(x+RS(-3,3),0,z+RS(-3,3)),hp:K.hp,max:K.hp,state:'wander',t:RS(0,3),cd:0,tgt:null,vel:V3(),dead:false,seen:false,h:RS(0,6),staggerAcc:0};
   c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); CREATURES.push(c); return c; }
-if(KIT_OK){ for(const [x,z] of [[-96,-46],[-160,86],[-190,-6]]) for(let i=0;i<3;i++) spawnBeast('imp',x+RS(-5,5),z+RS(-5,5),1+i%3); spawnBeast('brute',128,-84,1); }
+if(KIT_OK){ for(const [x,z] of IMP_HOMES) for(let i=0;i<3;i++) spawnBeast('imp',x+RS(-5,5),z+RS(-5,5),1+i%3); spawnBeast('brute',128,-84,1); }
 
 // the Hollow Rider : skeleton on a spectral horse, the Moor at night
 const RIDER=(()=>{ const g=new THREE.Group(); const horse=makeQuad({kind:'horse',h:1.6,mat:ghostMat(0x3ab8ff,1),eye:0x9af0ff}); g.add(horse);
@@ -2408,82 +3972,60 @@ for(let i=0;i<7;i++) spawnFolk('rich',...freeSpot(-26,26,-118,-30));
 const GUARDS=[]; for(const s of[-1,1]){ const g=makeFolk({skin:pickS(SKINS),hair:0x2a1d14,top:'armor',topC:0x7a7c84,tabard:0x5a1018,bottom:'armor',feet:'armor',hat:'helm',hatC:0x7a7c84,build:'big'});
   const hb=makeHalberd(); hb.position.set(0,-.05,0); g.userData.hands[1].add(hb); g.userData.hold=true; g.userData.arms[1].userData.elbow.rotation.x=-1.4; if(g.userData.hum){ hb.rotation.x=Math.PI/2; hb.position.set(0,-.07,-.5); g.userData.hold=false; g.userData.guard=true; }
   const x=GATE.x+s*3.2, z=GATE.z+3; g.position.set(x,hAt(x,z),z); compactRig(g); scene.add(g); GUARDS.push(g); g.traverse(m=>{ if(m.isMesh) m.castShadow=true; }); addSolid(x,z,.8,.8); }
-// ---------- the junk car : planks + rust + lantern headlights + a blue engine core
-const CAR=(()=>{ const g=new THREE.Group(), body=new THREE.Group(); g.add(body);
+// ---------- the old junk car : nobody drives any more (Patrick, 14 Dec.). It stays in the Low as a dead wreck, part of the scenery
+const WRECK=(()=>{ const g=new THREE.Group(), body=new THREE.Group(); g.add(body);
   const pl=MAT.plank, mt=MAT.metal;
   const b=(w,h,d,m,x,y,z,rx=0,ry=0,rz=0)=>{ const me=new THREE.Mesh(boxGeo(w,h,d,1.4),m); me.position.set(x,y,z); me.rotation.set(rx,ry,rz); me.castShadow=true; me.receiveShadow=true; body.add(me); return me; };
   b(2.0,.5,4.2,mt,0,.95,0); b(1.9,.7,1.6,pl,0,1.45,-.7); b(2.04,.12,4.3,MAT.beam,0,.72,0); b(1.6,.06,1.2,MAT.iron,0,1.2,1.3,-.15);
   b(.1,.7,1.0,pl,-.95,1.5,.35,0,0,.15); b(.1,.7,1.0,pl,.95,1.5,.35,0,0,-.15); b(1.9,.08,1.8,SM({map:clothTex(0x6a2a24).map,roughness:1}),0,2.25,-.5,.05);
   for(const s of[-1,1]) b(.08,.9,.08,MAT.beam,s*.9,1.85,.25);
-  const core=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.6,8),new THREE.MeshBasicMaterial({color:new THREE.Color(0x3ab8ff).multiplyScalar(3)})); core.rotation.z=Math.PI/2; core.position.set(0,1.25,-2.15); body.add(core);
+  const core=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.6,8),MC(0x10141a)); core.rotation.z=Math.PI/2; core.position.set(0,1.25,-2.15); body.add(core);
   for(let i=0;i<4;i++){ const r=new THREE.Mesh(new THREE.TorusGeometry(.25,.03,4,10),MAT.iron); r.rotation.y=Math.PI/2; r.position.set(-.22+i*.15,1.25,-2.15); body.add(r); }
   const pipe=new THREE.Mesh(new THREE.CylinderGeometry(.07,.09,1.3,6),MAT.iron); pipe.position.set(.7,1.9,-1.9); body.add(pipe);
-  const hl=[]; for(const s of[-1,1]){ const l=new THREE.Mesh(new THREE.BoxGeometry(.28,.3,.28),MAT.lantern); l.position.set(s*.75,1.25,2.18); body.add(l); hl.push(l); const c=new THREE.Mesh(new THREE.ConeGeometry(.22,.16,4),MAT.iron); c.position.set(s*.75,1.47,2.18); c.rotation.y=Math.PI/4; body.add(c); }
+  const hl=[]; for(const s of[-1,1]){ const l=new THREE.Mesh(new THREE.BoxGeometry(.28,.3,.28),MAT.iron); l.position.set(s*.75,1.25,2.18); body.add(l); hl.push(l); const c=new THREE.Mesh(new THREE.ConeGeometry(.22,.16,4),MAT.iron); c.position.set(s*.75,1.47,2.18); c.rotation.y=Math.PI/4; body.add(c); }
   const wheels=[]; const wg=new THREE.CylinderGeometry(.55,.55,.32,10); wg.rotateZ(Math.PI/2);
-  for(const sx of[-1,1]) for(const sz of[-1,1]){ const w=new THREE.Group(); w.position.set(sx*1.12,.55,sz*1.45); body.add(w); const t=new THREE.Mesh(wg,MC(0x1a1612)); t.castShadow=true; w.add(t);
+  for(const sx of[-1,1]) for(const sz of[-1,1]){ if(sx>0&&sz>0) continue; const w=new THREE.Group(); w.position.set(sx*1.12,.55,sz*1.45); body.add(w); const t=new THREE.Mesh(wg,MC(0x1a1612)); t.castShadow=true; w.add(t);
     for(let k=0;k<5;k++){ const sp=new THREE.Mesh(boxGeo(.06,.9,.08,0),MAT.beam); sp.rotation.x=k/5*Math.PI; sp.position.x=sx*.12; w.add(sp); } const hub=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,.36,6).rotateZ(Math.PI/2),MAT.iron); w.add(hub); wheels.push(w); }
-  const spot=new THREE.SpotLight(0xffc070,0,45,.6,.6,1.4); spot.position.set(0,1.3,2.3); body.add(spot); body.add(spot.target); spot.target.position.set(0,0,14);
-  const px=RAGHUT.x+9, pz=RAGHUT.z-3; g.position.set(px,hAt(px,pz),pz); scene.add(g);
-  return {g,body,wheels,core,spot,pos:g.position,h:2.6,speed:0}; })();
-CAR.g.rotation.y=CAR.h;
+  const px=WRECK_AT.x, pz=WRECK_AT.z; g.position.set(px,hAt(px,pz)-.12,pz); g.rotation.set(.03,2.6,-.09); scene.add(g); addSolid(px,pz,2.5,4.7,2.6,hAt(px,pz)+2.4);
+  return g; })();
 // ---------- quest
 const QUEST={
   list(){ const has=id=>S.pieces.some(p=>p.id===id), wearing=!!S.wear;
     const L=[
-      {t:`Hunt Gloomhounds in Blackwood (${Math.min(2,S.mat.fur+S.pieces.filter(p=>p.id==='mantle'||p.id==='hoodie').length)}/2 fur)`,s:'West of the Low. Their fur has never been worn.',done:S.mat.fur+S.pieces.filter(p=>p.id==='mantle'||p.id==='hoodie').length>=2,id:'hunt'},
-      {t:'Sew a Sacred Mantle at your bench',s:'The Rag Hut, down in the Low. [E] at the bench.',done:has('mantle'),id:'mantle'},
+      {t:`Hunt Gloomhounds in Blackwood (${Math.min(2,S.mat.fur+S.pieces.filter(p=>p.id==='mantle'||p.id==='hoodie').length)}/2 fur)`,s:'East of town, at the end of the old road, past the barrier. Their fur has never been worn.',done:S.mat.fur+S.pieces.filter(p=>p.id==='mantle'||p.id==='hoodie').length>=2,id:'hunt'},
+      {t:'Sew a Sacred Mantle at your machine',s:'Your cave, at the foot of the Peak. [E] at the machine.',done:has('mantle'),id:'mantle'},
       {t:'Offer the mantle to Old Moss',s:'He sits by a fire deep in Blackwood.',done:S.mossJoined,id:'moss'},
       {t:'Sew a Gloomfur Hoodie and wear it',s:'People follow what they want to wear.',done:has('hoodie'),id:'hoodie'},
-      {t:`Recruit followers in town (${S.followers.length}/5)`,s:'Walk up to people and press [E].',done:S.followers.length>=5,id:'recruit'},
-      {t:'Raise the SDF banner in the square',s:'Bring your followers and Old Moss to the market square.',done:S.finale,id:'banner'},
+      {t:`Recruit members in town (${S.followers.length}/5)`,s:'Walk up to people and press [E].',done:S.followers.length>=5,id:'recruit'},
+      {t:'Raise the SDF banner in the square',s:'Bring your members and Old Moss to the market square.',done:S.finale,id:'banner'},
     ];
     { const felt=Math.min(3,(S.mat.spore||0)+(has('ghood')?3:0));
-      L.push({t:'Optional · Find the dwarves of Ironroot Hold (north-east cliffs)',s:'Past the Moor, where the mountain glows orange.',done:S.dw>=1,id:'dw1'});
-      if(S.dw>=1){ L.push({t:`Optional · Take Glowcap felt from the goblins (${felt}/3)`,s:'The Glimmerhollow, north of Blackwood. Follow the purple light.',done:felt>=3,id:'dw2'});
-        L.push({t:'Optional · Sew a Glowcap Hood for Thane Gorrim',s:'At your bench, with 3 Glowcap felt.',done:has('ghood'),id:'dw3'});
+      L.push({t:'Optional · Find the dwarves of Ironroot Hold (south-east cliffs)',s:'Past the Moor, where the mountain glows orange.',done:S.dw>=1,id:'dw1'});
+      if(S.dw>=1){ L.push({t:`Optional · Take Glowcap felt from the goblins (${felt}/3)`,s:'The sunken Glimmerhollow, north of the castle. Follow the purple light.',done:felt>=3,id:'dw2'});
+        L.push({t:'Optional · Sew a Glowcap Hood for Thane Gorrim',s:'At your machine, with 3 Glowcap felt.',done:has('ghood'),id:'dw3'});
         L.push({t:'Optional · Give the hood to Thane Gorrim',s:'Ironroot Hold. Dwarves who wear SDF forge for SDF.',done:S.dw>=2,id:'dw4'}); } }
-    if(S.nightK>.5||S.riderSeen||S.riderDead) L.push({t:'Optional · The Hollow Rider haunts the Moor',s:'East road, only at night. It carries Mythic silk.',done:S.riderDead,id:'rider'});
+    if(S.nightK>.5||S.riderSeen||S.riderDead) L.push({t:'Optional · The Hollow Rider haunts the Moor',s:'The Moor road, south of the High Street, only at night. It carries Mythic silk.',done:S.riderDead,id:'rider'});
     let cur=null; for(const g of L){ if(!g.done&&!cur&&g.id!=='rider'){ // hunting can wait if you already have enough to sew
         g.cur=true; cur=g; } }
     if(!cur){ const r=L.find(g=>(g.id==='rider'||g.id[0]==='d'&&g.id[1]==='w')&&!g.done); if(r) r.cur=true; }
     return L; },
-  cur(){ return this.list().find(g=>g.cur); },
-  at(){ const c=this.cur(); if(!c) return null; const id=c.id;
-    if(id==='hunt'){ let best=null,bd=1e9; for(const h of CREATURES) if(h.kind==='hound'&&!h.dead){ const d=dxz(h.pos,player.pos); if(d<bd){ bd=d; best=h; } } return best?best.pos:V3(-120,0,30); }
-    if(id==='mantle'||id==='hoodie') return S.mat.fur>=1||id==='hoodie'&&S.mat.fur>=1?BENCH:null;
-    if(id==='moss') return MOSS_G.position; if(id==='recruit'){ const f=FOLK.find(v=>!v.joined&&v.cls!=='rich'&&dxz(v.pos,PLAZA)<60); return f?f.pos:V3(PLAZA.x,0,PLAZA.z); }
-    if(id==='banner') return POLE; if(id==='rider') return RIDER.pos;
-    if(id==='dw1'||id==='dw4') return THANE.pos; if(id==='dw2') return V3(HOLLOW.x,0,HOLLOW.z); if(id==='dw3') return BENCH; return null; } };
-// make the hunt step smarter : once you have a fur, the next thing is the bench
+  cur(){ return this.list().find(g=>g.cur); }
+  // (no QUEST.at : there is no objective marker, design document 00.11)
+};
+// make the hunt step smarter : once you have a fur, the next thing is the machine
 const _ql=QUEST.list.bind(QUEST);
 QUEST.list=function(){ const L=_ql(); const hunt=L[0], mantle=L[1], hoodie=L[3];
   if(!hunt.done&&S.mat.fur>=1&&!mantle.done){ L.forEach(g=>g.cur=false); mantle.cur=true; }
   else if(!hunt.done&&mantle.done&&S.mossJoined&&S.mat.fur>=1&&!hoodie.done){ L.forEach(g=>g.cur=false); hoodie.cur=true; }
   return L; };
 // ---------- damage
-function hurtPlayer(n,from){ if(player.dead||player.rollT>0||cam.cine||UI.dlg||UI.sewOpen||GAME.state!=='play') return; if(S.wear&&S.wear.id==='bala') n=Math.round(n*.65); S.hp-=n; S.hurtT=.5; player.lastHurt=GAME.t; player.g.userData.hurtT=.3; SHAKE=Math.max(SHAKE,.9); SFX.hurt(); dmgNum(player.pos.clone().add(V3(0,2,0)),'-'+n,'hurt');
-  if(from){ const dx=player.pos.x-from.x, dz=player.pos.z-from.z, l=Math.hypot(dx,dz)||1; player.pos.x+=dx/l*.9; player.pos.z+=dz/l*.9; }
-  renderLife(); if(S.hp<=0) die(); }
-function die(){ player.dead=true; fade(true); msg('You fall.',2); setTimeout(()=>{ if(player.inCar) exitCar(); spawnPlayer(); renderLife(); fade(false); msg('You wake up in the Low. Rags heal.',3); },1600); }
-function attack(){ if(player.dead||player.inCar||UI.dlg||UI.sewOpen||cam.cine) return; if(player.atkCD>0) return; initAudio();
-  const u=player.g.userData; u.swingT=u.swingD=.42; player.atkCD=.46; player.hitQ=.2; SFX.punch(); }
-function resolveHit(){ const fx=Math.sin(player.h), fz=Math.cos(player.h); let any=false;
-  for(const c of CREATURES){ if(c.dead||(c.kind==='rider'&&c.vis<.5)) continue; const dx=c.pos.x-player.pos.x, dz=c.pos.z-player.pos.z, d=Math.hypot(dx,dz); const reach=c.kind==='rider'||c.bk==='brute'?3.3:2.35;
-    if(d>reach) continue; if((dx*fx+dz*fz)/(d||1)<Math.cos(1.25)&&d>1.2) continue;
-    const crit=Math.random()<.18; let dmg=Math.round(RS(17,25)*(crit?2:1)*(S.wear&&S.wear.r>=5?1.5:1)*(S.knuckles?1.5:1)); c.hp-=dmg; any=true;
-    const hp=c.pos.clone(); hp.y+=c.kind==='rider'?2.2:c.kind==='beast'?c.K.h*.6:1.1; sparks(hp,crit?34:20,S.knuckles?0xc070ff:c.kind==='rider'?0x9af0ff:0xffd8a0,crit?9:6); bloodPuff(hp,c.kind==='rider'?0x1a3a5a:c.bk==='imp'?0x3a0806:c.bk==='brute'?0x1a2a08:0x2a1838); dmgNum(hp,crit?dmg+'!':dmg,crit?'crit':'');
-    HITSTOP=crit?.11:.065; SHAKE=Math.max(SHAKE,crit?.8:.45); SFX.hit();
-    if(c.kind==='hound'){ c.seen=true; const nx=dx/(d||1), nz=dz/(d||1); if(c.state==='lunge'){ c.vel.set(nx*2,0,nz*2); } else { c.hits=(GAME.t-(c.lastHit||0)<2.2?(c.hits||0):0)+1; c.lastHit=GAME.t; c.vel.set(nx*7,0,nz*7); c.state='hurt'; c.t=.28; if(c.hits>=2){ c.hits=0; c.vel.set(nx*14,0,nz*14); c.t=.55; SFX.growl(); } } }
-    else if(c.kind==='beast'){ c.seen=true; c.g.userData.hurtT=1; const nx=dx/(d||1), nz=dz/(d||1);
-      if(c.bk==='imp'){ if(c.state!=='strike'){ c.state='hurt'; c.t=.3; c.vel.set(nx*8,0,nz*8); } }
-      else { c.staggerAcc+=dmg; if(c.staggerAcc>=c.K.poise){ c.staggerAcc=0; c.state='hurt'; c.t=.75; c.vel.set(nx*3,0,nz*3); SFX.growl(); } } }
-    else if(c.kind==='goblin'){ c.seen=true; hitGoblin(c,dx,dz,d,dmg); }
-    else { c.staggerAcc+=dmg; if(c.staggerAcc>=70){ c.staggerAcc=0; c.state='rear'; c.t=1.8; SFX.shriek(); } }
-    if(c.hp<=0) killCreature(c); }
-  if(any&&S.knuckles) for(const r of KNUCKLES) r.material.color.setRGB(9,6,12); }
+// no game over : he falls (a real death animation, PS2 style), the screen goes black, and he wakes up at his hut
+function die(){ player.dead=true; humDie(player.g); msg('You fall.',2.4); setTimeout(()=>fade(true),900);
+  setTimeout(()=>{ humRevive(player.g); spawnPlayer(); renderLife(); fade(false); msg('You wake up in your cave. Rags heal.',3); },2500); }
 const LOOT=[];
 function killCreature(c){ c.dead=true; c.state='dead'; c.t=0; if(c.kind!=='goblin') SFX.howl();
-  if(c.kind==='hound'){ c.g.userData.bite=false; dropLoot(c.pos.clone(),'fur'); c.respawn=50; }
+  if(c.kind==='hound'&&c.mother) killMother(c);
+  else if(c.kind==='hound'){ c.g.userData.bite=false; const L=BAL.creatures.hound.loot.fur, n=L[0]+Math.floor(Math.random()*(L[1]-L[0]+1)); for(let i=0;i<n;i++) dropLoot(c.pos.clone().add(V3(i?RS(-1.2,1.2):0,0,i?RS(-1.2,1.2):0)),'fur'); c.respawn=c.escort?1e9:50; }   // 1 or 2 Gloomfur (7.1)
   else if(c.kind==='beast'){ c.respawn=c.bk==='brute'?120:60; c.K.drop.forEach((m,i)=>dropLoot(c.pos.clone().add(V3(i?RS(-1.6,1.6):0,0,i?RS(-1.6,1.6):0)),m));
     if(c.bk==='brute'){ burst(c.pos.clone().add(V3(0,1.5,0)),0x8aff4a,140,9,1.6); msg('The Bog Brute goes down. Its hide is thick as a door.',3); } }
   else if(c.kind==='goblin') killGoblin(c);
@@ -2495,65 +4037,87 @@ function dropLoot(p,mat){ p.y=hAt(p.x,p.z); const r=FABRICS[mat].r, col=new THRE
   LOOT.push({p,mat,beam,gem,t:0}); burst(p.clone().add(V3(0,1,0)),RARITY[r].hex,60,6,1.2); }
 function updateLoot(dt){ for(let i=LOOT.length-1;i>=0;i--){ const L=LOOT[i]; L.t+=dt; L.gem.rotation.y+=dt*2; L.gem.position.y=L.p.y+1+Math.sin(L.t*3)*.15; L.beam.material.opacity=.25+Math.sin(L.t*4)*.08;
   if(Math.random()<dt*14) GLOWP.spawn(L.p.x+RS(-.4,.4),L.p.y+.2,L.p.z+RS(-.4,.4),0,RS(1,3),0,1.2,.12,new THREE.Color(RARITY[FABRICS[L.mat].r].hex).multiplyScalar(2.5),1,0,0,1);
-  if(!player.inCar&&dxz(player.pos,L.p)<1.6){ scene.remove(L.beam,L.gem); LOOT.splice(i,1); S.mat[L.mat]=(S.mat[L.mat]||0)+1; const f=FABRICS[L.mat]; toast(f.r,f.n,f.say||''); L.mat==='silk'?SFX.mythic():SFX.loot(); renderInv(); renderGoals(); } } }
+  if(dxz(player.pos,L.p)<1.6){ scene.remove(L.beam,L.gem); LOOT.splice(i,1); S.mat[L.mat]=(S.mat[L.mat]||0)+1; const f=FABRICS[L.mat]; toast(f.r,f.n,f.say||''); L.mat==='silk'?SFX.mythic():SFX.loot(); renderInv(); renderGoals(); } } }
 // ---------- creature AI
 const _v=V3();
-function moveCreature(c,dx,dz,speed,dt,rad=.6){ const l=Math.hypot(dx,dz); if(l<1e-4) return; c.pos.x+=dx/l*speed*dt; c.pos.z+=dz/l*speed*dt; collide(c.pos,rad); if(c.kind==='hound'){ c.pos.x=clamp(c.pos.x,-200,-60); c.pos.z=clamp(c.pos.z,-120,112); } c.h+=angDiff(Math.atan2(dx,dz),c.h)*Math.min(1,dt*8); }
+function moveCreature(c,dx,dz,speed,dt,rad=.6){ const l=Math.hypot(dx,dz); if(l<1e-4) return; c.pos.x+=dx/l*speed*dt; c.pos.z+=dz/l*speed*dt; collide(c.pos,rad); if(c.kind==='hound'){ c.pos.x=clamp(c.pos.x,BLACKWOOD.x0+5,BLACKWOOD.x1-5); c.pos.z=clamp(c.pos.z,BLACKWOOD.z0+5,BLACKWOOD.z1-5); } c.h+=angDiff(Math.atan2(dx,dz),c.h)*Math.min(1,dt*8); }
 function updateHound(c,dt,t){
-  const g=c.g, u=g.userData; c.t-=dt; c.cd-=dt;
+  if((c.mother||c.escort)&&!PACK.out){ c.g.visible=false; return; }   // the Pack Mother and her pack only come out some nights (13b_blackwood.js)
+  const g=c.g, u=g.userData, PM=c.mother?BAL.creatures.packmother:null; c.t-=dt; c.cd-=dt;
   if(c.dead){ c.respawn-=dt; g.rotation.z=lerp(g.rotation.z,1.45,Math.min(1,dt*6)); if(c.respawn<46&&g.visible){ if(Math.random()<dt*20) dissolve(c.pos.clone(),0x8a5aff,4); g.position.y-=dt*.4; if(c.respawn<42) g.visible=false; }
     if(c.respawn<=0&&dxz(player.pos,c.home)>40){ Object.assign(c,{dead:false,hp:c.max,state:'wander',seen:false}); c.pos.set(c.home.x,0,c.home.z); g.rotation.z=0; g.visible=true; } g.position.x=c.pos.x; g.position.z=c.pos.z; return; }
   const dx=player.pos.x-c.pos.x, dz=player.pos.z-c.pos.z, d=Math.hypot(dx,dz); let speed=0;
-  const canSee=!player.dead&&!player.inCar&&d<18&&GAME.state==='play'&&!cam.cine;
+  const canSee=!player.dead&&d<(PM?28:18)&&GAME.state==='play'&&!cam.cine;
   if(c.state==='hurt'){ c.pos.x+=c.vel.x*dt; c.pos.z+=c.vel.z*dt; c.vel.multiplyScalar(Math.pow(.02,dt)); collide(c.pos,.6); if(c.t<=0) c.state='chase'; }
-  else if(c.state==='wind'){ u.bite=true; u.body.position.y-=.2; if(c.t<=0){ c.state='lunge'; c.t=.3; c.bit=false; c.ldir=V3(dx/(d||1),0,dz/(d||1)); SFX.growl(); } }
-  else if(c.state==='lunge'){ moveCreature(c,c.ldir.x,c.ldir.z,12,dt); speed=12; if(!c.bit&&d<1.7){ c.bit=true; hurtPlayer(12,c.pos); } if(c.t<=0){ c.state='recover'; c.t=.55; u.bite=false; c.cd=1.2; } }
+  else if(c.state==='wind'){ u.bite=true; u.body.position.y-=c.atk==='bite'?.08:.2; if(PM&&c.atk==='charge') moveCreature(c,-dx,-dz,2.5,dt,1.2);   // the Pack Mother backs off before her charge (10.11)
+    if(c.t<=0){ if(c.atk==='bite'){ const H=PM?PM.moves:MOVE('hound'), fr=(dx*Math.sin(c.h)+dz*Math.cos(c.h))/(d||1)>.3; if(d<H.bite_reach_m&&fr) hurtPlayer(PM?PM.attacks.bite:BAL.creatures.hound.attacks.bite,c.pos,PM?PM.minimum.bite:0); SFX.growl(); c.state='recover'; c.t=PM?.7:.45; u.bite=false; c.cd=PM?1.4:1; }   // the bite : the base hit (10.11)
+      else { c.state='lunge'; c.t=PM?(c.atk==='charge'?.6:.4):.3; c.bit=false; c.ldir=V3(dx/(d||1),0,dz/(d||1)); SFX.growl(); } } }   // the leap : he crouches 0.5 s before
+  else if(c.state==='lunge'){ const lv=PM?15:12; moveCreature(c,c.ldir.x,c.ldir.z,lv,dt,PM?1.2:.6); speed=lv; if(!c.bit&&d<(PM?3.4:1.7)){ c.bit=true; hurtPlayer(PM?PM.attacks[c.atk]:HOUND_LEAP(),c.pos,PM?PM.minimum[c.atk]:0); } if(c.t<=0){ c.state='recover'; c.t=PM?.9:.55; u.bite=false; c.cd=PM?1.8:1.2; } }
   else if(c.state==='recover'){ if(c.t<=0) c.state=canSee?'chase':'wander'; }
-  else if(canSee&&(c.state==='chase'||d<14)){ if(c.state!=='chase'){ c.state='chase'; c.seen=true; SFX.growl(); } if(d>2.4){ moveCreature(c,dx,dz,6.6,dt); speed=6.6; } else { c.h+=angDiff(Math.atan2(dx,dz),c.h)*Math.min(1,dt*8); if(c.cd<=0){ c.state='wind'; c.t=.42; } } }
+  else if(canSee&&(c.state==='chase'||d<14)){ if(c.state!=='chase'){ c.state='chase'; c.seen=true; SFX.growl(); } const far=PM&&c.cd<=0&&d>6&&d<14;   // the Pack Mother charges from afar
+    if(d>(PM?4.2:2.4)&&!far){ moveCreature(c,dx,dz,PM?7.5:6.6,dt,PM?1.2:.6); speed=PM?7.5:6.6; } else { c.h+=angDiff(Math.atan2(dx,dz),c.h)*Math.min(1,dt*8); if(c.cd<=0){
+      if(PM){ const M=PM.moves, r=Math.random(); c.atk=far?'charge':r<M.share[0]?'bite':r<M.share[0]+M.share[1]?'charge':'throat'; c.state='wind'; c.t=M[c.atk+'_wind_s']; if(c.atk!=='bite') SFX.growl(); }
+      else { const H=MOVE('hound'); c.atk=Math.random()<H.bite_share?'bite':'leap'; c.state='wind'; c.t=c.atk==='bite'?H.bite_wind_s:H.leap_wind_s; } } } }
   else { c.state='wander'; if(!c.tgt||c.t<=0||dxz(c.pos,c.tgt)<1){ c.tgt=V3(c.home.x+RS(-14,14),0,c.home.z+RS(-14,14)); c.t=RS(3,7); } const tx=c.tgt.x-c.pos.x, tz=c.tgt.z-c.pos.z; if(Math.hypot(tx,tz)>1){ moveCreature(c,tx,tz,1.8,dt); speed=1.8; } }
-  if(!player.inCar&&d<1.3&&d>0){ player.pos.x+=dx/d*(1.3-d)*.5; player.pos.z+=dz/d*(1.3-d)*.5; }
+  const pr=PM?2.6:1.3; if(d<pr&&d>0){ player.pos.x+=dx/d*(pr-d)*.5; player.pos.z+=dz/d*(pr-d)*.5; }
   c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); g.rotation.y=c.h; animQuad(g,speed,dt,t); }
 function updateBeast(c,dt,t){ const g=c.g, u=g.userData, K=c.K, brute=c.bk==='brute'; c.t-=dt; c.cd-=dt;
   if(c.dead){ c.respawn-=dt; g.rotation.z=lerp(g.rotation.z,1.5,Math.min(1,dt*5)); u.pose='idle';
     if(c.respawn<56&&g.visible){ if(Math.random()<dt*20) dissolve(c.pos.clone().add(V3(0,.6,0)),brute?0x8aff4a:0xff6a2a,4); g.position.y-=dt*.4; if(c.respawn<52) g.visible=false; }
-    if(c.respawn<=0&&dxz(player.pos,c.home)>45){ Object.assign(c,{dead:false,hp:c.max,state:'wander',seen:false,staggerAcc:0}); c.pos.set(c.home.x,0,c.home.z); c.pos.y=hAt(c.pos.x,c.pos.z); g.rotation.z=0; g.visible=true; }
+    if(c.respawn<=0&&dxz(player.pos,c.home)>45){ Object.assign(c,{dead:false,hp:c.max,state:'wander',seen:false,staggerAcc:0,poise:0,down:false,offBal:false}); c.pos.set(c.home.x,0,c.home.z); c.pos.y=hAt(c.pos.x,c.pos.z); g.rotation.z=0; g.visible=true; }
     g.position.x=c.pos.x; g.position.z=c.pos.z; return; }
   const dx=player.pos.x-c.pos.x, dz=player.pos.z-c.pos.z, d=Math.hypot(dx,dz); let speed=0;
-  const canSee=!player.dead&&!player.inCar&&d<K.sight&&GAME.state==='play'&&!cam.cine&&dxz(player.pos,c.home)<K.leash;
-  if(c.state==='hurt'){ u.pose='idle'; c.pos.x+=c.vel.x*dt; c.pos.z+=c.vel.z*dt; c.vel.multiplyScalar(Math.pow(.02,dt)); collide(c.pos,K.rad); if(c.t<=0) c.state='chase'; }
+  const canSee=!player.dead&&d<K.sight&&GAME.state==='play'&&!cam.cine&&dxz(player.pos,c.home)<K.leash;
+  if(c.state==='hurt'){ u.pose=c.down?'down':'idle'; c.pos.x+=c.vel.x*dt; c.pos.z+=c.vel.z*dt; c.vel.multiplyScalar(Math.pow(.02,dt)); collide(c.pos,K.rad); if(c.t<=0){ c.state='chase'; c.down=false; } }   // c.down : off balance, bent over for 2 s (poise, 10.9.6)
+  else if(c.state==='throw'){ u.pose='wind'; c.h+=angDiff(Math.atan2(dx,dz),c.h)*Math.min(1,dt*8); if(c.t<=0){ brute?stoneThrow(c):emberThrow(c); u.pose='strike'; c.state='recover'; c.t=brute?.8:.5; c.cd=K.cd; } }   // a thrown ember or stone, announced by the wind-up pose
   else if(c.state==='wind'){ u.pose='wind'; c.h+=angDiff(Math.atan2(dx,dz),c.h)*Math.min(1,dt*(brute?2.5:8)); if(c.t<=0){ c.state='strike'; c.t=K.strike; c.hit=false; u.pose='strike'; brute?SFX.growl():SFX.slash(); } }
   else if(c.state==='strike'){ u.pose='strike'; if(!brute) moveCreature(c,Math.sin(c.h),Math.cos(c.h),6,dt,K.rad);
     if(!c.hit&&c.t<K.strike*.55){ c.hit=true; const fx=Math.sin(c.h), fz=Math.cos(c.h), front=(dx*fx+dz*fz)/(d||1)>.3;
-      if(d<K.reach&&front){ hurtPlayer(K.dmg,c.pos); if(brute&&d>.1){ player.pos.x+=dx/d*1.8; player.pos.z+=dz/d*1.8; } }
-      if(brute){ const p=c.pos.clone().add(V3(fx*2.5,.15,fz*2.5)); p.y=hAt(p.x,p.z)+.15; SHAKE=Math.max(SHAKE,dxz(player.pos,p)<14?1:.3);
+      // the Brute slams the ground : you roll through it (i-frames) or you jump over the shockwave (design document, Bog Brute)
+      const slam=brute&&c.atk!=='punch', dmg=brute&&!slam?BAL.creatures.brute.attacks.punch:K.dmg;   // the Brute : the ground slam (jump or roll) or the plain punch (roll only)
+      if(d<K.reach&&front&&!(slam&&player.hop>.5)){ if(hurtPlayer(dmg,c.pos)&&brute&&d>.1){ player.pos.x+=dx/d*1.8; player.pos.z+=dz/d*1.8; } }
+      if(slam){ const p=c.pos.clone().add(V3(fx*2.5,.15,fz*2.5)); p.y=hAt(p.x,p.z)+.15; SHAKE=Math.max(SHAKE,dxz(player.pos,p)<14?1:.3);
         for(let i=0;i<26;i++) SMOKEP.spawn(p.x+RS(-.6,.6),p.y,p.z+RS(-.6,.6),RS(-3.5,3.5),RS(.5,2.5),RS(-3.5,3.5),.9+Math.random()*.7,1,new THREE.Color(0x4a3a2a),.85,3,1.4,.9); sparks(p,16,0xffa040,5); } }
     if(c.t<=0){ c.state='recover'; c.t=brute?.95:.45; c.cd=K.cd+RS(0,.7); u.pose='idle'; } }
   else if(c.state==='recover'){ u.pose='idle'; if(c.t<=0) c.state=canSee?'chase':'wander'; }
   else if(canSee&&(c.state==='chase'||d<K.sight*.8)){ if(c.state!=='chase'){ c.state='chase'; c.seen=true; SFX.growl(); if(brute&&!S.bruteSeen){ S.bruteSeen=true; msg('Something huge wakes up in the ruins.',3); } }
-    u.pose='idle'; if(d>K.reach*.75){ moveCreature(c,dx,dz,K.chase,dt,K.rad); speed=K.chase; } else { c.h+=angDiff(Math.atan2(dx,dz),c.h)*Math.min(1,dt*6); if(c.cd<=0){ c.state='wind'; c.t=K.wind; } } }
+    u.pose='idle'; const R=brute?MOVE('brute').stone:MOVE('imp').ember; c.rcd=(c.rcd||0)-dt;
+    if(c.cd<=0&&c.rcd<=0&&d>R.range_m[0]&&d<R.range_m[1]){ c.state='throw'; c.t=R.wind_s; c.rcd=R.cooldown_s+RS(0,1.5); }
+    else if(d>K.reach*.75){ moveCreature(c,dx,dz,K.chase,dt,K.rad); speed=K.chase; } else { c.h+=angDiff(Math.atan2(dx,dz),c.h)*Math.min(1,dt*6); if(c.cd<=0){ c.atk=brute&&Math.random()>=MOVE('brute').slam_share?'punch':'slam'; c.state='wind'; c.t=c.atk==='punch'?MOVE('brute').punch_wind_s:K.wind; } } }
   else { c.state='wander'; u.pose='idle'; if(!c.tgt||c.t<=0||dxz(c.pos,c.tgt)<1){ c.tgt=V3(c.home.x+RS(-10,10),0,c.home.z+RS(-10,10)); c.t=RS(4,9); }
     const tx=c.tgt.x-c.pos.x, tz=c.tgt.z-c.pos.z; if(Math.hypot(tx,tz)>1&&c.t<6){ moveCreature(c,tx,tz,K.walk,dt,K.rad); speed=K.walk; } }
-  const pr=K.rad+.5; if(!player.inCar&&d<pr&&d>0){ player.pos.x+=dx/d*(pr-d)*.5; player.pos.z+=dz/d*(pr-d)*.5; }
+  const pr=K.rad+.5; if(d<pr&&d>0){ player.pos.x+=dx/d*(pr-d)*.5; player.pos.z+=dz/d*(pr-d)*.5; }
   c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); g.rotation.y=c.h; animBeast(g,speed,dt,t); }
+// The Rider's blow is announced (design document 10.9.7 : never less than 0.4 s) : the blade goes up, it rings and glints, and it can only land warn_min_s + hit_delay_s later.
+// Everything runs on the game clock, so a hit-stop or a frozen game delays the blow too.
+const RIDER_K=DATA.combat.rider;
 function updateRider(c,dt,t){
   const want=(S.nightK>.55&&!c.dead)?1:0; c.vis=lerp(c.vis,want,Math.min(1,dt*.8)); c.g.visible=c.vis>.02||c.dead&&c.t<3;
   for(const m of GHOSTS) m.uniforms.k.value=c.dead?Math.max(0,1-c.t):c.vis;
   if(c.dead){ c.t+=dt; c.sk.rotation.z=Math.min(1.5,c.t*2); c.sk.position.y=Math.max(-1,.75-c.t*1.2); if(c.t>3) c.g.visible=false; return; }
-  if(c.vis<.05){ return; }
+  if(c.vis<.05){ c.tele=c.hitT=null; return; }
+  if(c.hitT!=null){ c.hitT-=dt; if(c.hitT<=0){ c.hitT=c.tele=null; if(dxz(c.pos,player.pos)<RIDER_K.hit_reach_m) hurtPlayer(RIDER_K.damage,c.pos,RIDER_K.min); } }
   if(!S.riderSeen&&c.vis>.5){ S.riderSeen=true; msg('A cold wind crosses the Moor…',3); renderGoals(); }
   c.t-=dt; c.cd-=dt; const dx=player.pos.x-c.pos.x, dz=player.pos.z-c.pos.z, d=Math.hypot(dx,dz); const su=c.sk.userData;
-  const engaged=!player.dead&&!player.inCar&&d<30&&GAME.state==='play'&&!cam.cine; let target=null, sp=5.5;
-  if(c.state==='rear'){ sp=0; c.horse.userData.body.rotation.x=-.55*Math.sin(Math.min(1,(1.8-c.t)/1.8)*Math.PI); if(c.t<=0){ c.state='charge'; c.horse.userData.body.rotation.x=0; } }
-  else if(engaged){ if(!c.seen){ c.seen=true; SFX.shriek(); } $('boss').classList.add('on');
+  const engaged=!player.dead&&d<30&&GAME.state==='play'&&!cam.cine; let target=null, sp=5.5;
+  if(c.state==='rear'){ const RD=RIDER_K.rear_s; sp=0; c.horse.userData.body.rotation.x=-.55*Math.sin(Math.min(1,(RD-c.t)/RD)*Math.PI); if(c.t<=0){ c.state='charge'; c.horse.userData.body.rotation.x=0; } }
+  else if(engaged){ if(!c.seen){ c.seen=true; SFX.shriek(); } $('boss').classList.add('on'); c.cryT=(c.cryT??3)-dt; if(c.cryT<=0&&d<20){ c.cryT=MOVE('rider').cry.every_s; riderCry(c); }
     if(c.state==='pass'){ sp=12; target=c.passTo; if(c.t<=0||dxz(c.pos,c.passTo)<2){ c.state='charge'; } }
-    else { c.state='charge'; sp=12.5; target=player.pos; if(d<4.2&&!c.slashed){ c.slashed=true; su.swingT=su.swingD=.5; SFX.slash(); setTimeout(()=>{ if(!c.dead&&dxz(c.pos,player.pos)<3.6) hurtPlayer(20,c.pos); },160);
+    else { c.state='charge'; sp=12.5; target=player.pos;
+      if(c.tele==null&&!c.slashed&&d<RIDER_K.warn_at_m){ c.tele=0; beep(1500,.3,'sine',.05); beep(2250,.36,'sine',.03,.04); }   // the warning
+      else if(c.tele!=null&&c.hitT==null){ c.tele+=dt; if(d>RIDER_K.warn_at_m+5) c.tele=null; }
+      if(c.tele!=null&&c.hitT==null&&c.tele>=RIDER_K.warn_min_s&&d<RIDER_K.slash_at_m&&!c.slashed){ c.slashed=true; su.swingT=su.swingD=.34; SFX.slash(); c.hitT=RIDER_K.hit_delay_s;
         c.state='pass'; c.t=1.3; c.passTo=V3(c.pos.x+dx/(d||1)*16,0,c.pos.z+dz/(d||1)*16); } if(d>6) c.slashed=false; } }
-  else { $('boss').classList.toggle('on',false); c.state='patrol'; const P=MOORROAD.pts; let wp=P[c.wp]; if(dxz(c.pos,wp)<2.5){ c.wp=(c.wp+3)%P.length; wp=P[c.wp]; } target=wp; sp=5.5; }
+  else { $('boss').classList.toggle('on',false); c.state='patrol'; if(c.hitT==null) c.tele=null; const P=MOORROAD.pts; let wp=P[c.wp]; if(dxz(c.pos,wp)<2.5){ c.wp=(c.wp+3)%P.length; wp=P[c.wp]; } target=wp; sp=5.5; }
   if(target){ const tx=target.x-c.pos.x, tz=target.z-c.pos.z; c.h+=angDiff(Math.atan2(tx,tz),c.h)*Math.min(1,dt*(c.state==='pass'?1.2:3)); }
   c.speed=lerp(c.speed,sp,Math.min(1,dt*2)); c.pos.x+=Math.sin(c.h)*c.speed*dt; c.pos.z+=Math.cos(c.h)*c.speed*dt; collide(c.pos,1.0);
   c.pos.x=clamp(c.pos.x,0,185); c.pos.z=clamp(c.pos.z,-125,10);
   c.pos.y=hAt(c.pos.x,c.pos.z); c.g.position.copy(c.pos); c.g.rotation.y=c.h; animQuad(c.horse,c.speed,dt,t);
-  if(su.swingT>0){ su.swingT-=dt; const p=1-su.swingT/su.swingD; su.arms[1].rotation.x=-2.4*Math.sin(Math.min(1,p*2)*Math.PI*.5)+(p>.5?(p-.5)*4:0); su.arms[1].rotation.z=p>.5?-.6:.4; } else { su.arms[1].rotation.x=-.9; su.arms[1].rotation.z=.25; }
+  const arm=su.arms[1].rotation;
+  if(su.swingT>0){ su.swingT-=dt; const p=Math.min(1,(1-su.swingT/su.swingD)*1.5); arm.x=-2.9+3.1*p*p; arm.z=.5-1.1*p; }   // the chop : the blade was already up
+  else if(c.tele!=null){ const k=Math.min(1,dt*16); arm.x=lerp(arm.x,-2.9,k); arm.z=lerp(arm.z,.5,k);   // blade raised, cold light on it
+    if(Math.random()<dt*70) GLOWP.spawn(c.pos.x+RS(-.5,.5),c.pos.y+RS(3.1,4.1),c.pos.z+RS(-.5,.5),RS(-.4,.4),RS(.1,.8),RS(-.4,.4),RS(.25,.45),RS(.1,.2),COL(0xcfeaff).multiplyScalar(2.6),1,0,0,1); }
+  else { const k=Math.min(1,dt*9); arm.x=lerp(arm.x,-.9,k); arm.z=lerp(arm.z,.25,k); }
   if(su.cloak) su.cloak.rotation.x=.3+c.speed*.06+Math.sin(t*5)*.05;
   if(Math.random()<dt*30*c.vis) GLOWP.spawn(c.pos.x+RS(-.6,.6),c.pos.y+RS(.5,2.4),c.pos.z+RS(-.6,.6),RS(-.3,.3),RS(.2,1),RS(-.3,.3),RS(.6,1.2),RS(.15,.3),COL(0x3ab8ff).multiplyScalar(1.6),.8,-.2,.2,.97);
   $('boss').querySelector('i').style.width=Math.max(0,c.hp/c.max*100)+'%'; }
@@ -2561,7 +4125,7 @@ function updateRider(c,dt,t){
 function updateFolk(v,dt,t){ const g=v.g; let speed=0;
   if(S.finale&&v.joined&&v.slot){ const tx=v.slot.x-v.pos.x, tz=v.slot.z-v.pos.z, d=Math.hypot(tx,tz); if(d>.4){ speed=Math.min(3.2,d*2); v.pos.x+=tx/d*speed*dt; v.pos.z+=tz/d*speed*dt; v.h+=angDiff(Math.atan2(tx,tz),v.h)*Math.min(1,dt*6); } else v.h+=angDiff(Math.atan2(POLE.x-v.pos.x,POLE.z-v.pos.z),v.h)*Math.min(1,dt*3); }
   else if(v.follower){ const i=S.followers.indexOf(v); const back=2.2+Math.floor(i/2)*1.6, side=(i%2?1:-1)*1.2; const fx=Math.sin(player.h), fz=Math.cos(player.h);
-    const ref=player.inCar?CAR.pos:player.pos; const tx=ref.x-fx*back+fz*side-v.pos.x, tz=ref.z-fz*back-fx*side-v.pos.z, d=Math.hypot(tx,tz);
+    const ref=player.pos; const tx=ref.x-fx*back+fz*side-v.pos.x, tz=ref.z-fz*back-fx*side-v.pos.z, d=Math.hypot(tx,tz);
     if(d>.6){ speed=Math.min(d>8?8.5:player.speed>5?7.5:4.6,d*2.2); v.pos.x+=tx/d*speed*dt; v.pos.z+=tz/d*speed*dt; v.h+=angDiff(Math.atan2(tx,tz),v.h)*Math.min(1,dt*7); }
     if(d>40){ v.pos.set(ref.x-fx*3+RS(-1,1),0,ref.z-fz*3+RS(-1,1)); } }
   else { v.idle-=dt; if(UI.dlg&&UI.dlg.v===v){ v.h+=angDiff(Math.atan2(player.pos.x-v.pos.x,player.pos.z-v.pos.z),v.h)*Math.min(1,dt*5); }
@@ -2569,36 +4133,36 @@ function updateFolk(v,dt,t){ const g=v.g; let speed=0;
       if(v.tgt){ const tx=v.tgt.x-v.pos.x, tz=v.tgt.z-v.pos.z, d=Math.hypot(tx,tz); if(d<.5){ v.tgt=null; v.idle=RS(2,7); } else { speed=1.35; const ox=v.pos.x, oz=v.pos.z; v.pos.x+=tx/d*speed*dt; v.pos.z+=tz/d*speed*dt; v.h+=angDiff(Math.atan2(tx,tz),v.h)*Math.min(1,dt*5);
           collide(v.pos,.35); if(Math.hypot(v.pos.x-ox,v.pos.z-oz)<speed*dt*.3){ v.stuck+=dt; if(v.stuck>1){ v.tgt=null; v.idle=RS(.5,2); } } } } } }
   if(v.follower||S.finale) collide(v.pos,.35);
-  const pd=dxz(v.pos,player.pos); if(pd<.75&&!player.inCar&&pd>0){ v.pos.x+=(v.pos.x-player.pos.x)/pd*(.75-pd); v.pos.z+=(v.pos.z-player.pos.z)/pd*(.75-pd); }
+  const pd=dxz(v.pos,player.pos); if(pd<.75&&pd>0){ v.pos.x+=(v.pos.x-player.pos.x)/pd*(.75-pd); v.pos.z+=(v.pos.z-player.pos.z)/pd*(.75-pd); }
   v.pos.y=hAt(v.pos.x,v.pos.z); g.position.copy(v.pos); g.rotation.y=v.h; v.speed=speed; const cd=dxz(v.pos,camera.position); farFolk(g,cd); const lod=cd>24&&!cam.cine; setLOD(g,lod); if(!lod||g.userData.hum) animFolk(g,speed,dt,t); else if(g.userData.far) g.userData.far.position.y=Math.abs(Math.sin(t*7+g.userData.phase))*.05*Math.min(1,speed); }
 // far people : no shadow past 28 m, hidden past 110 m (the fog eats them anyway)
 function farFolk(g,d){ const u=g.userData; g.visible=d<90; const sh=d<28; if(u.sh!==sh){ u.sh=sh; g.traverse(o=>{ if(o.isMesh) o.castShadow=sh; }); } }
-const PITCH_NO=['Nice rags. Everyone in the Low wears rags.','You want me to follow… a man in burlap shorts?','Come back wearing something worth following.','The Lord says new things are dangerous. Go away.'];
+const PITCH_NO=['Nice rags. Everyone in the Low wears rags.','You want me to follow… a man in burlap shorts?','Come back wearing something worth following.','The King says new things are dangerous. Go away.'];
 const PITCH_YES=['That fur… it\'s warm. Where do I sign?','Nobody wears that. That\'s why I want it.','SDF? Never heard of it. Perfect.','My whole life in grey wool. Take me with you.','Is it true you hunted it yourself?'];
 function pitch(v){ if(v.joined){ say(v.name,[pickS(['For SDF.','Where we going, boss?','The square. I know.'])]); return; }
   if(v.cls==='rich'){ say(v.name,['The High Street does not follow. The High Street is followed.','(Maybe when SDF owns the square.)']); return; }
   if(!S.wear){ say(v.name,[pick(PITCH_NO)]); return; }
   say(v.name,[pick(PITCH_YES),'<i>'+v.name+' joins SDF.</i>'],()=>{ v.joined=true; const tq=newPiece('tuque',['flannel'],2,'Cult Tuque'); PIECE_NO--; buildHat(v.g.userData.hat,'tuque',null,tq,v.g.userData); dropImpostor(v.g);
     if(S.followers.length<5){ v.follower=true; S.followers.push(v); } SFX.good(); burst(v.pos.clone().add(V3(0,1.9,0)),0xefe9df,40,4,1); renderLife(); renderGoals();
-    if(S.followers.length===5) msg('Five followers. Take them to the square.',3.2); }); UI.dlg.v=v; }
-// ---------- sewing at the bench
+    if(S.followers.length===5) msg('Five members. Take them to the square.',3.2); }); UI.dlg.v=v; }
+// ---------- sewing at your machine (it opens from the machine in your cave, 04e_cave.js)
 function openSew(){ UI.sewOpen=true; $('sew').classList.add('on'); renderSew(); }
 function closeSew(){ UI.sewOpen=false; $('sew').classList.remove('on'); }
 function canSew(r){ return Object.entries(r.need).every(([k,n])=>(S.mat[k]||0)>=n); }
-function renderSew(){ $('rec').innerHTML=RECIPES.map((r,i)=>{ const ok=canSew(r), made=S.pieces.some(p=>p.id===r.id); return `<div class="rc ${ok&&!made?'':'no'}" data-i="${i}"><kbd class="k">${i+1}</kbd><div class="r" style="color:${RARITY[r.r].c}">${RARITY[r.r].n.toUpperCase()}</div><div class="t">${r.n}</div><div class="d">${r.d}</div><div class="need">${made?'SEWN':Object.entries(r.need).map(([k,n])=>`${FABRICS[k].n} ×${n} <span style="opacity:.6">(you have ${S.mat[k]||0})</span>`).join(' · ')}</div></div>`; }).join('');
+function renderSew(){ $('rec').innerHTML=RECIPES.map((r,i)=>{ if(!recipeOpen(r)) return ''; const ok=canSew(r)&&!(r.consumable&&(S.bandages||0)>=BAL.bandage.max), made=!r.consumable&&S.pieces.some(p=>p.id===r.id); return `<div class="rc ${ok&&!made?'':'no'}" data-i="${i}"><kbd class="k">${i+1}</kbd><div class="r" style="color:${RARITY[r.r].c}">${RARITY[r.r].n.toUpperCase()}</div><div class="t">${r.n}</div><div class="d">${r.d}</div><div class="need">${made?'SEWN':Object.entries(r.need).map(([k,n])=>`${FABRICS[k].n} ×${n} <span style="opacity:.6">(you have ${S.mat[k]||0})</span>`).join(' · ')}</div></div>`; }).join('');
   $('rec').querySelectorAll('.rc').forEach(el=>el.onclick=()=>sew(+el.dataset.i)); }
-function sew(i){ const r=RECIPES[i]; if(!r||!canSew(r)||S.pieces.some(p=>p.id===r.id)){ SFX.blip(); return; } for(const [k,n] of Object.entries(r.need)) S.mat[k]-=n; closeSew();
+function sew(i){ const r=RECIPES[i]; if(r&&r.consumable){ sewBandages(r); return; } if(!r||!recipeOpen(r)||!canSew(r)||S.pieces.some(p=>p.id===r.id)){ SFX.blip(); return; } for(const [k,n] of Object.entries(r.need)) S.mat[k]-=n; closeSew();
   fade(true); let n=0; const iv=setInterval(()=>{ SFX.sew(); if(++n>14) clearInterval(iv); },90);
   setTimeout(()=>{ const p=newPiece(r.pat,r.fab,r.r,r.n); p.id=r.id; S.pieces.push(p); fade(false); toast(r.r,`<span class="no">SDF N°${String(p.no).padStart(3,'0')}</span>${r.n}`,r.id==='ghood'?'Made for a Thane. Ironroot will know the name.':r.forCreature?'Sacred. Made for something that is not a person.':'Unique. Numbered. Yours.'); SFX.loot();
-    if(!r.forCreature){ wearPiece(player.g,p); S.wear=p; player.g.traverse(o=>{ if(o.isMesh) o.castShadow=true; }); }
+    if(!r.forCreature&&!r.gift){ wearPiece(player.g,p); S.wear=p; wearStats(p); if(!LOOK.on) player.g.traverse(o=>{ if(o.isMesh) o.castShadow=true; }); }
     renderInv(); renderGoals(); },1500); }
 // ---------- Old Moss
 function talkMoss(){ const mantle=S.pieces.find(p=>p.id==='mantle'&&!p.given);
-  if(S.mossJoined){ say('Old Moss',[pickS(['The square, little sewer. I will be there.','Warm. Warmer than moss.','Your Lord never gave me anything. Not once.'])]); return; }
+  if(S.mossJoined){ say('Old Moss',[pickS(['The square, little sewer. I will be there.','Warm. Warmer than moss.','Your King never gave me anything. Not once.'])]); return; }
   if(!mantle){ say('Old Moss',['Hhhmmm. A small one, in rags.','Three hundred winters I have sat by this fire. Nobody ever made me a thing to wear.','Bring me something sacred, and I will walk where you walk.']); return; }
   document.body.classList.add('cine'); const mp=MOSS_G.position; { const ry=MOSS_G.rotation.y, c=Math.cos(ry), sn=Math.sin(ry), L=V3(mp.x,mp.y+2.4,mp.z); const at=(f,side,h)=>V3(mp.x+sn*f+c*side,mp.y+h,mp.z+c*f-sn*side); cine(at(6.5,-2.4,3),L,1.6); }
   say('Old Moss',['…','You made this. For me.','<i>You put the Sacred Mantle on Old Moss.</i>'],()=>{ mantle.given=true; mossMantle(MOSS_G); MOSS_G.traverse(o=>{ if(o.isMesh) o.castShadow=true; }); mossStand=.001; SFX.growl(); setTimeout(()=>{ SFX.howl(); burst(mp.clone().add(V3(0,3,0)),0xa55cff,160,8,1.8); cine(V3(mp.x+Math.sin(MOSS_G.rotation.y)*10,mp.y+5,mp.z+Math.cos(MOSS_G.rotation.y)*10),V3(mp.x,mp.y+3.4,mp.z),2); },600);
-    setTimeout(()=>say('Old Moss',['I wear SDF now.','The little ones in town will see. Go. Bring them to the square — I will be there when you raise your banner.'],()=>{ S.mossJoined=true; endCine(); toast(4,'Old Moss joined SDF','Your first sacred follower.'); SFX.fanfare(); renderInv(); renderGoals(); }),2800); }); }
+    setTimeout(()=>say('Old Moss',['I wear SDF now.','The little ones in town will see. Go. Bring them to the square — I will be there when you raise your banner.'],()=>{ S.mossJoined=true; endCine(); toast(4,'Old Moss joined SDF','Your first sacred member.'); SFX.fanfare(); renderInv(); renderGoals(); }),2800); }); }
 // ---------- the finale
 function raiseBanner(){ S.finale=true; document.body.classList.add('cine'); closeSew(); renderGoals();
   // Old Moss walks out of the woods (well… appears) next to the pole; followers stand around
@@ -2607,7 +4171,7 @@ function raiseBanner(){ S.finale=true; document.body.classList.add('cine'); clos
   FOLK.filter(v=>v.joined&&!v.follower).forEach((v,i)=>{ const a=-1.6+i*.5; v.slot=V3(POLE.x+Math.sin(a)*9,0,POLE.z+Math.cos(a)*9); });
   // everyone who joined steps out of the crowd, a few metres from their spot
   FOLK.filter(v=>v.slot).forEach(v=>{ const a=Math.atan2(v.slot.x-POLE.x,v.slot.z-POLE.z); v.pos.set(v.slot.x+Math.sin(a)*4+RS(-1,1),0,v.slot.z+Math.cos(a)*4+RS(-1,1)); v.pos.y=hAt(v.pos.x,v.pos.z); });
-  if(player.inCar) exitCar(); player.pos.set(POLE.x+2,0,POLE.z+2.2); player.h=Math.atan2(POLE.x-player.pos.x,POLE.z-player.pos.z);
+  player.pos.set(POLE.x+2,0,POLE.z+2.2); player.h=Math.atan2(POLE.x-player.pos.x,POLE.z-player.pos.z);
   S.nightTarget=1; const P=POLE;
   { const L=V3(P.x,P.y+4.5,P.z); cine(clearShot(L,[V3(P.x+3,P.y+5,P.z+15),V3(P.x-3,P.y+5,P.z+15),V3(P.x+10,P.y+6,P.z+8),V3(P.x-10,P.y+6,P.z+8),V3(P.x+2,P.y+5,P.z-14),V3(P.x,P.y+14,P.z+10)]),L,2.2); }
   const fl=POLE_FLAG; let k=0; const down=setInterval(()=>{ k+=.04; fl.position.y=P.y+7.4-k*5.4; if(k>=1){ clearInterval(down); fl.material.map=bannerTex(true).map; fl.material.needsUpdate=true; SFX.good();
@@ -2619,62 +4183,16 @@ function finaleBurst(){ const P=POLE; SFX.fanfare(); msg('<span style="font-size
   let n=0; const fw=setInterval(()=>{ const c=pickS([0xff4a4a,0xffcf5a,0x5ad8ff,0xa55cff,0xefe9df,0x4fff8a]); burst(V3(P.x+RS(-22,22),P.y+RS(16,26),P.z+RS(-34,-8)),c,220,RS(9,14),2.2); beep(RS(200,500),.4,'sine',.03,0,.3); noiseBurst(.3,.08,300,.15); if(++n>26) clearInterval(fw); },320);
   setTimeout(()=>{ const L=V3(P.x,P.y+9,P.z-20); cine(clearShot(L,[V3(P.x+4,P.y+2.6,P.z+14),V3(P.x-4,P.y+2.6,P.z+14),V3(P.x+2,P.y+3.5,P.z+9),V3(P.x,P.y+8,P.z+8)]),L,3); },2600);
   setTimeout(()=>cine(V3(P.x+4,P.y+34,P.z+30),V3(CASTLE.x,50,CASTLE.z+20),4.5),6200);
-  setTimeout(()=>{ $('endtxt').innerHTML=`Dunmere is <b>SDF Kingdom</b> now. ${S.followers.length} followers, Old Moss, and a banner nobody can take down.<br><br>Up the hill, behind the blue gate, the Lord has heard your name.<br><i>— end of the mini demo —</i>`; $('end').classList.add('on'); },11500); }
-// ---------- car
-function enterCar(){ player.inCar=true; player.g.visible=false; SFX.engine(); msg('The junk car coughs awake.',1.6); }
-function exitCar(){ player.inCar=false; player.g.visible=true; const s=CAR.h+Math.PI/2; player.pos.set(CAR.pos.x+Math.sin(s)*2,0,CAR.pos.z+Math.cos(s)*2); collide(player.pos,.4); player.pos.y=hAt(player.pos.x,player.pos.z); CAR.speed=0; }
-function updateCar(dt){ const c=CAR; if(player.inCar){ const acc=(K('KeyW')||K('ArrowUp')?1:0)-(K('KeyS')||K('ArrowDown')?1:0), st=(K('KeyA')?1:0)-(K('KeyD')?1:0);
-    c.speed+=acc*dt*(acc*c.speed<0?20:9); if(!acc) c.speed*=Math.pow(.35,dt); c.speed=clamp(c.speed,-6,17); c.h+=st*dt*clamp(c.speed/6,-1,1)*1.5;
-    const ox=c.pos.x, oz=c.pos.z; c.pos.x+=Math.sin(c.h)*c.speed*dt; c.pos.z+=Math.cos(c.h)*c.speed*dt; const p={x:c.pos.x,z:c.pos.z}; if(collide(p,1.4)){ if(Math.abs(c.speed)>8){ SHAKE=.6; noiseBurst(.2,.2,200); } c.speed*=.4; } c.pos.x=p.x; c.pos.z=p.z;
-    if(hAt(c.pos.x,c.pos.z)<.4){ c.pos.x=ox; c.pos.z=oz; c.speed=0; } player.pos.copy(c.pos); player.h=c.h;
-    if(Math.random()<dt*Math.abs(c.speed)*.8) SMOKEP.spawn(c.pos.x-Math.sin(c.h)*1.9+Math.cos(c.h)*.7,c.pos.y+2.6,c.pos.z-Math.cos(c.h)*1.9-Math.sin(c.h)*.7,RS(-.2,.2),1,RS(-.2,.2),2,.6,COL(0x4a4450),.4,-.1,1,.99); }
-  const fy=hAt(c.pos.x+Math.sin(c.h)*1.6,c.pos.z+Math.cos(c.h)*1.6), by=hAt(c.pos.x-Math.sin(c.h)*1.6,c.pos.z-Math.cos(c.h)*1.6), ly=hAt(c.pos.x+Math.cos(c.h)*1,c.pos.z-Math.sin(c.h)*1), ry=hAt(c.pos.x-Math.cos(c.h)*1,c.pos.z+Math.sin(c.h)*1);
-  c.pos.y=(fy+by+ly+ry)/4; c.g.rotation.set(0,c.h,0); c.body.rotation.x=-Math.atan2(fy-by,3.2); c.body.rotation.z=Math.atan2(ly-ry,2)*-1; c.body.position.y=Math.sin(GAME.t*30)*Math.min(.03,Math.abs(c.speed)*.003);
-  for(const w of c.wheels) w.rotation.x+=c.speed*dt/.55; c.core.material.color.set(0x3ab8ff).multiplyScalar(2+Math.abs(c.speed)*.25+Math.sin(GAME.t*8)*.4); c.spot.intensity=player.inCar?40*S.nightK+10:0; }
+  setTimeout(()=>{ $('endtxt').innerHTML=`Dunmere is <b>SDF Kingdom</b> now. ${S.followers.length} members, Old Moss, and a banner nobody can take down.<br><br>Up the hill, behind the blue gate, the King has heard your name.<br><i>— end of the mini demo —</i>`; $('end').classList.add('on'); },11500); }
 // ---------- interaction (E)
 function interactions(){ const L=[]; const near=(p,r)=>dxz(p,player.pos)<r;
-  if(player.inCar) return L;
-  if(near(BENCH,2.4)) L.push({d:dxz(BENCH,player.pos),label:'Sew at your bench',act:openSew});
   if(near(MOSS_G.position,4.6)&&!S.finale) L.push({d:dxz(MOSS_G.position,player.pos)-1.5,label:S.pieces.some(p=>p.id==='mantle'&&!p.given)?'Offer the Sacred Mantle':'Talk to Old Moss',act:talkMoss});
-  if(near(POLE,3.2)&&!S.finale) L.push({d:dxz(POLE,player.pos),label:S.mossJoined&&S.followers.length>=5?'Raise the SDF banner':'The old lord\'s banner',act:()=>S.mossJoined&&S.followers.length>=5?raiseBanner():say('You',[`Not yet. ${S.mossJoined?'':'Old Moss isn\'t with you. '}${S.followers.length<5?`${5-S.followers.length} more followers.`:''}`])});
-  if(near(CAR.pos,3.2)) L.push({d:dxz(CAR.pos,player.pos)+.5,label:'Drive the junk car',key:'F',act:enterCar});
-  for(const g of GUARDS) if(near(g.position,2.6)) L.push({d:dxz(g.position,player.pos),label:'Talk to the guard',act:()=>say('Gate guard',S.finale?['…The Lord has heard of you, rag-sewer.','He will send for you. Pray he doesn\'t.']:['The Lord of Dunmere receives no one.','Least of all a rag-sewer in burlap. Move along.'])});
+  if(near(POLE,3.2)&&!S.finale) L.push({d:dxz(POLE,player.pos),label:S.mossJoined&&S.followers.length>=5?'Raise the SDF banner':'The old banner',act:()=>S.mossJoined&&S.followers.length>=5?raiseBanner():say('',[`<i>(Not yet. ${S.mossJoined?'':'Old Moss is not with you. '}${S.followers.length<5?`You need ${5-S.followers.length} more ${5-S.followers.length===1?'member':'members'}.`:''})</i>`])});
+  for(const g of GUARDS) if(near(g.position,2.6)) L.push({d:dxz(g.position,player.pos),label:'Talk to the guard',act:()=>say('Gate guard',S.finale?['…The King has heard of you, rag-sewer.','He will send for you. Pray he doesn\'t.']:['The King of Dunmere receives no one.','Least of all a rag-sewer in burlap. Move along.'])});
   for(const v of FOLK) if(!v.follower&&near(v.pos,2.1)) L.push({d:dxz(v.pos,player.pos),label:v.joined?`Talk to ${v.name}`:`Talk to ${v.name}`,act:()=>pitch(v)});
-  for(const o of INTERACT) if(near(o.pos,o.r)) L.push({d:dxz(o.pos,player.pos),label:o.label(),act:o.act});
+  for(const o of INTERACT) if(!o.off&&(!o.when||o.when())&&near(o.pos,o.r)) L.push({d:dxz(o.pos,player.pos),label:o.label(),act:o.act});
   L.sort((a,b)=>a.d-b.d); return L; }
 let CUR_I=null;
-function onKey(code){ initAudio();
-  if(GAME.state==='cards') return;
-  if(code==='KeyT'){ S.nightTarget=S.nightTarget>.5?0:1; S.autoNight=false; msg(S.nightTarget?'Night falls…':'Back to mauve dusk.',1.4); return; }
-  if(GAME.state!=='play') return;
-  if(UI.dlg){ if(code==='KeyE'||code==='Space'||code==='Enter') nextLine(); return; }
-  if(UI.sewOpen){ if(code==='Escape'||code==='KeyE') closeSew(); if(code==='Digit1') sew(0); if(code==='Digit2') sew(1); if(code==='Digit3') sew(2); if(code==='Digit4') sew(3); if(code==='Digit5') sew(4); return; }
-  if(cam.cine) return;
-  if(code==='KeyF'){ if(player.inCar) exitCar(); else if(dxz(CAR.pos,player.pos)<3.4) enterCar(); return; }
-  if(code==='KeyE'&&CUR_I){ CUR_I.act(); return; }
-  if(code==='Space') attack();
-  if(code==='KeyQ'&&player.rollCD<=0&&!player.inCar){ player.rollT=.42; player.rollCD=.8; noiseBurst(.15,.08,600); }
-}
-// ---------- player update
-function updatePlayer(dt,t){ const u=player.g.userData;
-  player.atkCD-=dt; player.rollCD-=dt; if(player.hitQ>0){ player.hitQ-=dt; if(player.hitQ<=0) resolveHit(); }
-  if(player.inCar||player.dead){ player.speed=0; return; }
-  let ix=0,iz=0; const busy=UI.dlg||UI.sewOpen||cam.cine||GAME.state!=='play';
-  if(!busy){ if(K('KeyW')||K('ArrowUp')) iz+=1; if(K('KeyS')||K('ArrowDown')) iz-=1; if(K('KeyA')) ix+=1; if(K('KeyD')) ix-=1; }
-  const fy=Math.sin(cam.yaw), fz=Math.cos(cam.yaw); let mx=fy*iz+fz*ix, mz=fz*iz-fy*ix; const ml=Math.hypot(mx,mz);
-  let speed=0;
-  if(player.rollT>0){ player.rollT-=dt; speed=11.5; mx=Math.sin(player.h); mz=Math.cos(player.h); if(!u.hum) u.body.rotation.x=(1-player.rollT/.42)*Math.PI*2; }
-  else if(ml>0){ mx/=ml; mz/=ml; speed=K('ShiftLeft')||K('ShiftRight')?8.2:4.6; if(u.swingT>0) speed*=.45; player.h+=angDiff(Math.atan2(mx,mz),player.h)*Math.min(1,dt*12); }
-  player.speed=lerp(player.speed,speed,Math.min(1,dt*10));
-  if(player.speed>.01){ const l=Math.hypot(mx,mz)||1; const ox=player.pos.x, oz=player.pos.z; player.pos.x+=mx/l*player.speed*dt; player.pos.z+=mz/l*player.speed*dt; collide(player.pos,.38);
-    if(hAt(player.pos.x,player.pos.z)<-.35){ player.pos.x=ox; player.pos.z=oz; } }
-  player.pos.x=clamp(player.pos.x,WX0+8,WX1-8); player.pos.z=clamp(player.pos.z,WZ0+8,WZ1-8);
-  player.pos.y=Math.max(hAt(player.pos.x,player.pos.z),-.35); player.g.position.copy(player.pos); player.g.rotation.y=player.h;
-  u.rollT=player.rollT; animFolk(player.g,player.rollT>0?0:player.speed,dt,t); if(player.rollT>0&&!u.hum){ u.body.rotation.x=(1-player.rollT/.42)*Math.PI*2; u.body.position.y=.35*Math.sin((1-player.rollT/.42)*Math.PI); }
-  if(GAME.t-player.lastHurt>6&&S.hp<100){ S.hp=Math.min(100,S.hp+dt*8); renderLife(); }
-  // the rune knuckles hum (after the dwarves forge them)
-  if(S.knuckles&&Math.random()<dt*10){ const p=new THREE.Vector3(); u.hands[Math.random()<.5?0:1].getWorldPosition(p); GLOWP.spawn(p.x,p.y,p.z,RS(-.2,.2),RS(.1,.5),RS(-.2,.2),.4,.06,COL(0xc070ff).multiplyScalar(2),1,0,0,1); }
-}
 
 // ----- 08b_mythic_game.js
 // ===================== 08b MYTHIC GAME : the goblins of the Glimmerhollow (grunts, spears, shamans who throw orbs, the boss),
@@ -2685,17 +4203,20 @@ const GEYE=eyeMat(0xffc020,4), GTUSK=MC(0xd8cca8);
 const GOB_K={grunt:{hp:60,chase:5.3,walk:1.5,reach:2.1,wind:.32,strike:.22,dmg:8,cd:1.1,sight:17,rad:.4,leash:42,drop:1},
   spear:{hp:55,chase:5,walk:1.4,reach:2.8,wind:.42,strike:.24,dmg:10,cd:1.4,sight:18,rad:.4,leash:42,drop:1},
   shaman:{hp:48,chase:3.6,walk:1.2,reach:0,wind:.55,strike:.3,dmg:9,cd:2.6,sight:22,rad:.4,leash:46,keep:9,drop:1},
+  guard:{hp:200,chase:4.6,walk:1.2,reach:2.4,wind:.55,strike:.26,dmg:59,cd:1.6,sight:15,rad:.5,leash:14,drop:1},   // the Pocket Guards : they never leave the camp (7.1)
   boss:{hp:230,chase:4.3,walk:1.3,reach:2.8,wind:.55,strike:.28,dmg:18,cd:1.6,sight:20,rad:.62,leash:36,poise:60,drop:2}};
-function goblinLook(kind){ const boss=kind==='boss';
+function goblinLook(kind){ const boss=kind==='boss', guard=kind==='guard';
   return {skin:pickS([0x5a7a3a,0x6a8a40,0x4a6a38,0x7a8a4a,0x5a6a30]),hair:0x141210,hairStyle:boss?'bald':pickS(['bald','bald','long','messy']),beard:null,eye:'#c8a020',
-    hgt:boss?.84:RS(.58,.66),build:boss?'big':'thin',headS:boss?1.22:1.38,top:'bare',bottom:'rags',botC:pickS([0x3a2a1a,0x2a2018,0x4a3020]),feet:'bare',dirt:2,cls:'poor',
-    scar:rnd()<.35?1:0,age:rnd()<.3?2:1,hunch:boss?.2:.36,mortal:true,wide:boss?1.15:1,cloak:boss?0x3a2a1c:undefined}; }
+    hgt:boss?.84:guard?.78:RS(.58,.66),build:boss||guard?'big':'thin',headS:boss?1.22:guard?1.26:1.38,top:'bare',bottom:'rags',botC:pickS([0x3a2a1a,0x2a2018,0x4a3020]),feet:'bare',dirt:2,cls:'poor',
+    scar:rnd()<.35?1:0,age:rnd()<.3?2:1,hunch:boss?.2:guard?.24:.36,mortal:true,wide:boss?1.15:guard?1.12:1,cloak:boss?0x3a2a1c:undefined}; }
 function makeGoblin(kind){ const o=goblinLook(kind), g=makeHuman(o), u=g.userData; const sk=new THREE.MeshLambertMaterial({color:new THREE.Color(o.skin).multiplyScalar(.62),flatShading:true});
   for(const s of[-1,1]){ const e=part(G('gear',()=>{ const c=new THREE.ConeGeometry(.034,.21,4); c.translate(0,.105,0); c.scale(1,1,.4); return c; }),sk,s*.084,.012,-.012,u.head); e.rotation.set(-.4,0,-s*1.22);
     part(G('geye',()=>new THREE.SphereGeometry(.015,5,4)),GEYE,s*.034,.008,.072,u.head,false); part(G('gtusk',()=>new THREE.ConeGeometry(.008,.035,4)),GTUSK,s*.022,-.072,.086,u.head,false); }
   part(G('gnose',()=>{ const c=new THREE.ConeGeometry(.02,.085,5); c.translate(0,.042,0); return c; }),sk,0,-.012,.096,u.head).rotation.x=1.25;
   if(kind==='boss') for(let i=0;i<7;i++){ const a=i/7*6.28; part(G('gcrown',()=>new THREE.ConeGeometry(.018,.09,4)),GTUSK,Math.sin(a)*.085,.1,Math.cos(a)*.09,u.head).rotation.set(Math.cos(a)*.3,0,-Math.sin(a)*.3); }
-  const w=kind==='spear'?makeSpear():kind==='shaman'?makeStaff():makeClub(); w.rotation.x=Math.PI/2; w.position.set(0,-.07,kind==='spear'?-.35:.01); if(kind==='boss') w.scale.setScalar(1.4); u.hands[1].add(w);
+  if(kind==='guard'){ const pot=part(G('gpot',()=>new THREE.CylinderGeometry(.13,.12,.11,8)),0x6a6c70,0,.1,0,u.head); part(G('gpoth',()=>new THREE.BoxGeometry(.04,.025,.12)),0x2a2a2c,.15,.02,0,pot);   // a cooking-pot helmet
+    const sh=part(G('gshield',()=>new THREE.CylinderGeometry(.24,.24,.03,10)),0x7a7c80,0,0,.06,u.hands[0]); sh.rotation.x=Math.PI/2; }   // a sheet-metal shield
+  const w=kind==='spear'?makeSpear():kind==='shaman'?makeStaff():kind==='guard'?makeAxe():makeClub(); w.rotation.x=Math.PI/2; w.position.set(0,-.07,kind==='spear'?-.35:.01); if(kind==='boss') w.scale.setScalar(1.4); u.hands[1].add(w);
   if(kind==='shaman'){ u.staff=w; u.guard=true; } else u.hold=true;
   g.traverse(m=>{ if(m.isMesh) m.castShadow=true; }); return g; }
 function spawnGoblin(kind,x,z){ const K=GOB_K[kind], g=makeGoblin(kind); scene.add(g);
@@ -2704,7 +4225,7 @@ function spawnGoblin(kind,x,z){ const K=GOB_K[kind], g=makeGoblin(kind); scene.a
 if(HUM_OK){
   spawnGoblin('boss',GCAMP.x+3,GCAMP.z+3); spawnGoblin('grunt',GCAMP.x-4,GCAMP.z+5); spawnGoblin('grunt',GCAMP.x+6,GCAMP.z-2); spawnGoblin('shaman',GCAMP.x-6,GCAMP.z-6); spawnGoblin('spear',GCAMP.x+2,GCAMP.z+8);
   spawnGoblin('shaman',HEART.x+4,HEART.z+9); spawnGoblin('spear',HEART.x-9,HEART.z+3); spawnGoblin('grunt',HEART.x+9,HEART.z-2);
-  spawnGoblin('grunt',-124,-140); spawnGoblin('spear',-131,-146); spawnGoblin('grunt',-112,-150);
+  spawnGoblin('grunt',GCAMP.x+16,GCAMP.z+30); spawnGoblin('spear',GCAMP.x+9,GCAMP.z+24); spawnGoblin('grunt',GCAMP.x+21,GCAMP.z+20);   // the camp's lookouts, toward the brook (step 4 : the camp is in Blackwood)
 }
 function gobYell(c){ if(dxz(c.pos,player.pos)>30) return; const f=c.gk==='boss'?180:RS(520,760); beep(f,.12,'square',.03,0,1.5); beep(f*1.3,.1,'square',.02,.1,.7); }
 function updateGoblin(c,dt,t){ const g=c.g, u=g.userData, K=c.K; c.t-=dt; c.cd-=dt; const camD=dxz(c.pos,camera.position); u.lod=camD>30&&!cam.cine;
@@ -2713,28 +4234,32 @@ function updateGoblin(c,dt,t){ const g=c.g, u=g.userData, K=c.K; c.t-=dt; c.cd-=
     g.position.copy(c.pos); return; }
   g.visible=camD<110; if(camD>120) return;
   const dx=player.pos.x-c.pos.x, dz=player.pos.z-c.pos.z, d=Math.hypot(dx,dz); let speed=0;
-  const canSee=!player.dead&&!player.inCar&&d<K.sight&&GAME.state==='play'&&!cam.cine&&dxz(player.pos,c.home)<K.leash;
+  const canSee=!player.dead&&d<K.sight&&GAME.state==='play'&&!cam.cine&&dxz(player.pos,c.home)<K.leash;
   const face=()=>{ c.h+=angDiff(Math.atan2(dx,dz),c.h)*Math.min(1,dt*8); };
   if(c.state==='hurt'){ c.pos.x+=c.vel.x*dt; c.pos.z+=c.vel.z*dt; c.vel.multiplyScalar(Math.pow(.02,dt)); collide(c.pos,K.rad); if(c.t<=0) c.state='chase'; }
   else if(c.state==='wind'){ face(); if(c.t<=0){ c.state='strike'; c.t=K.strike; c.hit=false; if(c.gk==='shaman') castOrb(c); } }
   else if(c.state==='strike'){ if(c.gk==='grunt'||c.gk==='spear') moveCreature(c,Math.sin(c.h),Math.cos(c.h),4.5,dt,K.rad);
-    if(!c.hit&&c.gk!=='shaman'&&c.t<K.strike*.5){ c.hit=true; const fx=Math.sin(c.h), fz=Math.cos(c.h), front=(dx*fx+dz*fz)/(d||1)>.3; if(d<K.reach&&front) hurtPlayer(K.dmg,c.pos);
+    if(!c.hit&&c.gk!=='shaman'&&c.t<K.strike*.5){ c.hit=true; const fx=Math.sin(c.h), fz=Math.cos(c.h), front=(dx*fx+dz*fz)/(d||1)>.3; if(d<K.reach&&front&&!player.iframe){ if(!(c.gk==='grunt'&&Math.random()<MOVE('grunt').steal_chance&&goblinSteal(c))){ const bash=c.atk==='shield'; if(hurtPlayer(bash?BAL.creatures.guard.attacks.shield:K.dmg,c.pos,K.min)&&bash&&d>.1){ const P=MOVE('guard').shield_push_m; player.pos.x+=dx/d*P; player.pos.z+=dz/d*P; } } }   // the guard's shield pushes you back (10.11)
       if(c.gk==='boss'){ const p=c.pos.clone().add(V3(fx*1.6,.15,fz*1.6)); p.y=hAt(p.x,p.z)+.15; SHAKE=Math.max(SHAKE,dxz(player.pos,p)<10?.7:.2); sparks(p,12,0x9aff5a,4); } }
     if(c.t<=0){ c.state='recover'; c.t=c.gk==='boss'?.7:.4; c.cd=K.cd+RS(0,.6); } }
+  else if(c.state==='cwind'){ face(); if(c.t<=0){ c.state='charge'; c.t=(c.gk==='boss'?MOVE('boss').dive:MOVE('spear').charge).time_s; c.hit=false; c.cdir=V3(Math.sin(c.h),0,Math.cos(c.h)); gobYell(c); } }   // the spearman lowers his spear 0.6 s, then runs in a straight line : roll aside (10.11)
+  else if(c.state==='charge'){ const boss=c.gk==='boss', M=boss?MOVE('boss').dive:MOVE('spear').charge; moveCreature(c,c.cdir.x,c.cdir.z,M.speed_mps,dt,K.rad); speed=M.speed_mps; if(!c.hit&&d<(boss?1.9:1.4)){ c.hit=true; hurtPlayer(boss?BAL.creatures.boss.attacks.dive:M.damage,c.pos,boss?BAL.creatures.boss.minimum.dive:0); if(boss){ SHAKE=Math.max(SHAKE,.8); } } if(c.t<=0){ c.state='recover'; c.t=.6; c.cd=K.cd; } }   // the spear charge, and the King's big dive : 150, he throws all his weight at you
   else if(c.state==='recover'){ if(c.t<=0) c.state=canSee?'chase':'wander'; }
   else if(canSee&&(c.state==='chase'||d<K.sight*.8)){ if(c.state!=='chase'){ c.state='chase'; c.seen=true; gobYell(c); }
     if(c.gk==='shaman'){ if(d<K.keep-2){ moveCreature(c,-dx,-dz,K.chase,dt,K.rad); speed=K.chase; } else if(d>K.keep+3){ moveCreature(c,dx,dz,K.chase,dt,K.rad); speed=K.chase; } else face();
       if(c.cd<=0&&d<K.keep+7){ c.state='wind'; c.t=K.wind; u.swingT=u.swingD=K.wind+.2; } }
-    else if(d>K.reach*.8){ moveCreature(c,dx,dz,K.chase,dt,K.rad); speed=K.chase; } else { face(); if(c.cd<=0){ c.state='wind'; c.t=K.wind; u.swingT=u.swingD=K.wind+K.strike; } } }
+    else if((c.gk==='spear'||c.gk==='boss')&&c.cd<=0&&((c.ccd=(c.ccd||0)-dt)<=0)&&(()=>{ const M=c.gk==='boss'?MOVE('boss').dive:MOVE('spear').charge; return d>M.range_m[0]&&d<M.range_m[1]; })()){ const M=c.gk==='boss'?MOVE('boss').dive:MOVE('spear').charge; c.state='cwind'; c.t=M.wind_s; c.ccd=M.cooldown_s; u.swingT=u.swingD=c.t+.3; }
+    else if(d>K.reach*.8){ moveCreature(c,dx,dz,K.chase,dt,K.rad); speed=K.chase; } else { face(); if(c.cd<=0){ c.state='wind'; c.t=K.wind; c.atk=c.gk==='guard'&&Math.random()<MOVE('guard').shield_share?'shield':'hit'; u.swingT=u.swingD=K.wind+K.strike; } } }
   else { c.state='wander'; if(!c.tgt||c.t<=0||dxz(c.pos,c.tgt)<1){ c.tgt=V3(c.home.x+RS(-7,7),0,c.home.z+RS(-7,7)); c.t=RS(3,8); }
     const tx=c.tgt.x-c.pos.x, tz=c.tgt.z-c.pos.z; if(Math.hypot(tx,tz)>1&&c.t<5.5){ moveCreature(c,tx,tz,K.walk,dt,K.rad); speed=K.walk; } }
-  const pr=K.rad+.45; if(!player.inCar&&d<pr&&d>0){ player.pos.x+=dx/d*(pr-d)*.5; player.pos.z+=dz/d*(pr-d)*.5; }
+  const pr=K.rad+.45; if(d<pr&&d>0){ player.pos.x+=dx/d*(pr-d)*.5; player.pos.z+=dz/d*(pr-d)*.5; }
   c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); g.rotation.y=c.h; animHuman(g,speed,dt,t); }
-function hitGoblin(c,dx,dz,d,dmg){ const u=c.g.userData; u.hurtT=.45; const nx=dx/(d||1), nz=dz/(d||1);
+function hitGoblin(c,dx,dz,d,dmg){ const u=c.g.userData; u.hurtT=.45; const nx=dx/(d||1)*(c.gk==='guard'?.35:1), nz=dz/(d||1)*(c.gk==='guard'?.35:1);
   if(c.gk==='boss'){ c.staggerAcc+=dmg; if(c.staggerAcc>=c.K.poise){ c.staggerAcc=0; c.state='hurt'; c.t=.6; c.vel.set(nx*3,0,nz*3); gobYell(c); } }
   else if(c.state!=='strike'){ c.state='hurt'; c.t=.32; c.vel.set(nx*7,0,nz*7); } }
 function killGoblin(c){ humDie(c.g); c.respawn=70; c.g.userData.swingT=0; if(dxz(c.pos,player.pos)<30){ beep(c.gk==='boss'?140:900,.3,'square',.04,0,.4); beep(c.gk==='boss'?90:600,.35,'sawtooth',.03,.12,.3); }
   for(let i=0;i<c.K.drop;i++) dropLoot(c.pos.clone().add(V3(i?RS(-1.4,1.4):0,0,i?RS(-1.4,1.4):0)),'spore');
+  if(c.stolen) for(const k of c.stolen.splice(0)) dropLoot(c.pos.clone().add(V3(RS(-1.2,1.2),0,RS(-1.2,1.2))),k);   // what the thief took
   burst(c.pos.clone().add(V3(0,1,0)),0x9a5aff,50,5,1); if(c.gk==='boss') msg('The goblin boss goes down. The camp goes quiet.',3); }
 // shaman orbs : slow, a little homing, a roll goes through them
 const ORBS=[], ORB_M=new THREE.MeshBasicMaterial({color:new THREE.Color(0xd070ff).multiplyScalar(3)});
@@ -2744,7 +4269,7 @@ function castOrb(c){ const p=new THREE.Vector3(); (c.g.userData.staff?c.g.userDa
 function updateOrbs(dt){ for(let i=ORBS.length-1;i>=0;i--){ const o=ORBS[i]; o.life-=dt; const p=o.m.position; p.addScaledVector(o.v,dt);
     const tx=player.pos.x-p.x, ty=player.pos.y+1.1-p.y, tz=player.pos.z-p.z, td=Math.hypot(tx,ty,tz); if(td>2.5){ o.v.x+=tx/td*dt*4; o.v.y+=ty/td*dt*4; o.v.z+=tz/td*dt*4; o.v.setLength(9); }
     GLOWP.spawn(p.x,p.y,p.z,RS(-.3,.3),RS(-.3,.3),RS(-.3,.3),.45,.24,COL(0xd070ff).multiplyScalar(2.2),1,0,0,.96);
-    let end=o.life<=0||p.y<hAt(p.x,p.z)+.05||solidAt(p.x,p.z,.1)&&p.y<hAt(p.x,p.z)+3; if(td<.85&&!player.dead&&player.rollT<=0){ hurtPlayer(o.dmg,p); end=true; }
+    let end=o.life<=0||p.y<hAt(p.x,p.z)+.05||solidAt(p.x,p.z,.1)&&p.y<hAt(p.x,p.z)+3; if(td<.85&&!player.dead&&!player.iframe){ hurtPlayer(o.dmg,p); end=true; }
     if(end){ burst(p.clone(),0xd070ff,40,4,.7); scene.remove(o.m); ORBS.splice(i,1); } } }
 // ---------- the dwarves of Ironroot Hold
 const DWARVES=[];
@@ -2762,7 +4287,7 @@ for(const d of DWARVES) addInteract({pos:d.pos,r:d.role==='thane'?3.4:2.4,label:
 function talkThane(){ const hood=S.pieces.find(p=>p.id==='ghood'&&!p.given);
   if(S.dw>=2){ say('Thane Gorrim',[pickS(['Ironroot forges for SDF. Hit them with the runes, tall one.','When your banner rises in the square, Ironroot will stand under it.','Warm. Warmer than any helm.'])]); return; }
   if(S.dw===0){ say('Thane Gorrim',['Hold there, tall one. This is Ironroot. The gate does not open for rags.','…Rags. Hm. You sewed those yourself?','The goblins of the Glimmerhollow steal our crystal and grow fat on mushroom felt.','Bring three Glowcap felt. Sew me a hood fit for a Thane, and Ironroot will forge for you.'],
-    ()=>{ S.dw=1; renderGoals(); msg('Glowcap felt : goblins of the Glimmerhollow, north of Blackwood.',3.4); }); return; }
+    ()=>{ S.dw=1; renderGoals(); msg('Glowcap felt : goblins wear it. In the sunken Glimmerhollow, north of the castle, and deep in Blackwood.',3.4); }); return; }
   if(!hood){ say('Thane Gorrim',[(S.mat.spore||0)>=3?'You have the felt. Now sew. At your bench, not at my gate.':`Three Glowcap felt. You have ${S.mat.spore||0}. The goblins have the rest.`]); return; }
   document.body.classList.add('cine'); const p=THANE.pos; cine(V3(p.x+3.2,p.y+2.2,p.z+5.5),V3(p.x,p.y+1.1,p.z),1.4);
   say('Thane Gorrim',['A hood. Purple. Glowing. Hm.','<i>You put the Glowcap Hood on Thane Gorrim.</i>'],()=>{ hood.given=true; glowHood(THANE.g); SFX.mythic(); burst(p.clone().add(V3(0,1.4,0)),0xc070ff,90,5,1.4);
@@ -2771,7 +4296,7 @@ function talkThane(){ const hood=S.pieces.find(p=>p.id==='ghood'&&!p.given);
 function glowHood(g){ const u=g.userData; u.hairG.visible=true; buildHat(u.hat,'hood',0x6a3a9a,null,u); const m=new THREE.MeshLambertMaterial({map:fabTex('spore',0x6a3a9a,true),emissive:new THREE.Color(0xb060ff),emissiveMap:fabTex('spore',0x6a3a9a,true),emissiveIntensity:.9,side:THREE.DoubleSide});
   u.hat.traverse(o=>{ if(o.isMesh) o.material=m; }); }
 const KN_M=new THREE.MeshBasicMaterial({color:new THREE.Color(0xc070ff).multiplyScalar(2.6)}), KN_BASE=KN_M.color.clone(), KNUCKLES=[];
-function giveKnuckles(){ S.knuckles=true; for(const h of player.g.userData.hands) for(const y of[-.05,-.095]){ const r=part(G('knuck',()=>new THREE.TorusGeometry(.048,.012,4,10)),KN_M,0,y,.005,h,false); r.rotation.x=Math.PI/2; KNUCKLES.push(r); } }
+function giveKnuckles(){ S.knuckles=true; holdWeapon('rune_knuckles'); for(const h of player.g.userData.hands) for(const y of[-.05,-.095]){ const r=part(G('knuck',()=>new THREE.TorusGeometry(.048,.012,4,10)),KN_M,0,y,.005,h,false); r.rotation.x=Math.PI/2; KNUCKLES.push(r); } }
 // the finale : if Ironroot joined, the Thane and his dwarves stand in the square too
 { const _rb=raiseBanner; raiseBanner=function(){ _rb(); if(S.dw<2) return; DWARVES.filter(d=>d.role!=='smith').slice(0,4).forEach((d,i)=>{ const a=.95+i*.38; d.pos.set(POLE.x+Math.sin(a)*7.5,0,POLE.z+Math.cos(a)*7.5); d.pos.y=hAt(d.pos.x,d.pos.z); d.h=Math.atan2(POLE.x-d.pos.x,POLE.z-d.pos.z); d.square=true; }); }; }
 function updateDwarves(dt,t){ for(const d of DWARVES){ const g=d.g, u=g.userData, cd=dxz(d.pos,camera.position); g.visible=cd<110; if(cd>110) continue; u.lod=cd>30&&!cam.cine; let speed=0;
@@ -2779,7 +4304,7 @@ function updateDwarves(dt,t){ for(const d of DWARVES){ const g=d.g, u=g.userData
     if(d.role==='thane'||(d.role==='guard'&&pd<4)){ const want=pd<7?Math.atan2(player.pos.x-d.pos.x,player.pos.z-d.pos.z):d.h0; d.h+=angDiff(want,d.h)*Math.min(1,dt*3); u.talk=!!(UI.dlg&&UI.dlg.who===d.name); }
     else if(d.role==='smith'&&!d.square){ d.t-=dt; if(d.t<=0){ d.t=1.2; u.swingT=u.swingD=.5; d.imp=.42; } if(d.imp>0){ d.imp-=dt; if(d.imp<=0&&cd<60){ sparks(MYTH.anvil.clone(),16,0xffa040,4.5); if(pd<26) SFX.forge(); } } }
     else if(d.role==='miner'&&!d.square){ d.t-=dt; if(!d.tgt&&d.t<=0) d.tgt=V3(d.home.x+RS(-4,4),0,d.home.z+RS(-5,5)); if(d.tgt){ const tx=d.tgt.x-d.pos.x, tz=d.tgt.z-d.pos.z, l=Math.hypot(tx,tz); if(l<.5){ d.tgt=null; d.t=RS(2,6); } else { speed=1.2; d.pos.x+=tx/l*speed*dt; d.pos.z+=tz/l*speed*dt; d.h+=angDiff(Math.atan2(tx,tz),d.h)*Math.min(1,dt*6); collide(d.pos,.35); } } }
-    if(!player.inCar&&pd<.8&&pd>0){ player.pos.x-=(d.pos.x-player.pos.x)/pd*(.8-pd); player.pos.z-=(d.pos.z-player.pos.z)/pd*(.8-pd); }
+    if(pd<.8&&pd>0){ player.pos.x-=(d.pos.x-player.pos.x)/pd*(.8-pd); player.pos.z-=(d.pos.z-player.pos.z)/pd*(.8-pd); }
     d.pos.y=hAt(d.pos.x,d.pos.z); g.position.copy(d.pos); g.rotation.y=d.h; (u.hum?animHuman:animFolk)(g,speed,dt,t); } }
 // ---------- per-frame : islands, the heart, runes, green fire, cauldron, spores, orbs, dwarves, the trip and the zone moods
 const TRIP_FOG=new THREE.Color(0x7a2a9a), TRIP_SKY=new THREE.Color(0xd080ff), FORGE_FOG=new THREE.Color(0x7a3a24);
@@ -2805,15 +4330,14 @@ MYTH.update=function(dt,t,focus,raw){
     else if(zn==='IRONROOT HOLD') msg('<b>Ironroot Hold</b><br>Hammers ring inside the mountain.',3.4); } } };
 
 // ----- 09_main.js
-// ===================== 09 MAIN : time of day (mauve dusk -> violet night), light pool, title, loop
+// ===================== 09 MAIN : time of day (mauve dusk -> violet night), light pool, title, loop (it is started in 99_start.js)
 { // better quest pointer : mantle in hand -> Old Moss, fur in hand -> bench
   QUEST.list=function(){ const L=_ql(); const by=id=>L.find(g=>g.id===id); const set=g=>{ L.forEach(x=>x.cur=false); g.cur=true; };
     const mantleHeld=S.pieces.some(p=>p.id==='mantle'&&!p.given);
     if(mantleHeld&&!S.mossJoined) set(by('moss'));
     else if(S.mat.fur>=1&&!by('mantle').done) set(by('mantle'));
     else if(S.mat.fur>=1&&by('mantle').done&&!by('hoodie').done) set(by('hoodie'));
-    return L; };
-  QUEST.at=(f=>function(){ const c=this.cur(); if(c&&(c.id==='mantle'||c.id==='hoodie')) return BENCH; return f.call(this); })(QUEST.at); }
+    return L; }; }   // (no objective marker on the map any more, 00.11 : QUEST.at is only read by the demo code now)
 const DIR_DUSK=V3(-1,.2,-.42).normalize(), DIR_NIGHT=V3(.38,.72,-.58).normalize();
 const _ca=new THREE.Color(), _cb=new THREE.Color(), _dir=V3();
 function mixC(a,b,k){ return _ca.set(a).lerp(_cb.set(b),k); }
@@ -2840,29 +4364,35 @@ function updateLights(dt,focus){ poolT-=dt; if(poolT<=0){ poolT=.25; near8.lengt
   const nk=.35+.65*smooth(S.nightK);
   LPOOL.forEach((l,i)=>{ const s=near8[i]; if(!s){ l.intensity=0; return; } l.position.copy(s.pos); l.color.copy(s.color); l.distance=s.flicker>2?24:s.power>50?30:16;
     const fl=s.flicker>=1?1-.18*s.flicker*.5*(.5+.5*Math.sin(GAME.t*13+s.ph)*Math.sin(GAME.t*7.3+s.ph*2)):1; l.intensity=s.power*fl*nk; }); }
-// ---------- title + start
-$('start').onclick=()=>{ initAudio(); SFX.good(); $('title').classList.add('off'); document.body.classList.remove('title'); GAME.state='cards';
-  cards(['This is <b>Dunmere</b>.<br>The bottom of the hill is called <b>the Low</b>.','Up there, the Lord. Banners, blue fire, a gate nobody opens.<br>Down here, rags.','You sew.<br>And in <b>Blackwood</b>, things with fur nobody has ever worn are waiting.','Make pieces nobody else has. Make people want them.<br>Turn Dunmere into <b>SDF Kingdom</b>.'],()=>{
-    GAME.state='play'; cam.yaw=player.h; cam.pos.set(player.pos.x-Math.sin(cam.yaw)*8,player.pos.y+5,player.pos.z-Math.cos(cam.yaw)*8); cam.look.copy(player.pos);
-    renderGoals(); renderInv(); renderLife(); setTimeout(()=>say('You',['Two rolls of linen and my two fists. That\'s the whole business.','Blackwood is west. Something in there has the fur I need.']),900); }); };
+// ---------- title + start   (the hero never speaks, design document 00.1 : what he does is written in parentheses, with no name above)
+$('start').onclick=()=>{ if(GAME.state!=='title') return; $('start').blur();   // (the button keeps the keyboard after the click : without this, Enter pressed it again in the middle of the game)
+  initAudio(); SFX.good(); $('title').classList.add('off'); document.body.classList.remove('title');
+  scene1(); };   // the opening scene, the truck to the Low and up to your cave (15_start.js)
 $('again').onclick=()=>{ $('end').classList.remove('on'); endCine(); };
+// the demo creature kinds. Each goes through a fresh call so a later wrapper of updateHound (13b...) is still the one that runs.
+// A new kind : CREATURE_UPDATE.mykind=(c,dt,t)=>{...} in its own file (any file, any time before the first frame)
+for(const [k,f] of [['hound',(c,dt,t)=>updateHound(c,dt,t)],['beast',(c,dt,t)=>updateBeast(c,dt,t)],['goblin',(c,dt,t)=>updateGoblin(c,dt,t)],['dummy',(c,dt,t)=>updateDummy(c,dt,t)],['rider',(c,dt,t)=>updateRider(c,dt,t)]]) if(!CREATURE_UPDATE[k]) CREATURE_UPDATE[k]=f;
 // far hounds are not drawn at all (each sits in its own wrapper so death fades keep working)
 for(const c of CREATURES) if(c.kind==='hound'||c.kind==='beast'){ const w=new THREE.Group(); scene.add(w); w.add(c.g); c.wrap=w; }
 // ---------- dynamic resolution : drop pixels when the frame rate falls, give them back when there is room
 const DYN={max:Math.min(devicePixelRatio,1.5),pr:Math.min(devicePixelRatio,1),acc:0,n:0,cool:2,ceil:9,ceilT:0};
 function setPR(pr){ DYN.pr=pr; renderer.setPixelRatio(pr); composer.setPixelRatio(pr); const sc=innerHeight*pr*.5; for(const p of[GLOWP,SMOKEP]) p.mat.uniforms.scale.value=sc; scene.traverse(o=>{ if(o.isPoints&&o.material.uniforms&&o.material.uniforms.scale) o.material.uniforms.scale.value=sc; }); }
-setPR(DYN.pr); addEventListener('resize',()=>setPR(DYN.pr));
-function dynRes(raw){ if(GAME.state==='title'&&GAME.t<3) return; DYN.acc+=raw; DYN.n++; DYN.cool-=raw; DYN.ceilT-=raw; if(DYN.ceilT<=0) DYN.ceil=9; if(DYN.acc<1.2) return; const fps=DYN.n/DYN.acc; DYN.acc=0; DYN.n=0; if(DYN.cool>0) return;
+// the real PS2 picture (design document 00.10 and 16.2) : draw only 448 lines and let the screen stretch them. Key F2, or ?448 at the end of the address
+const PS2={on:new URLSearchParams(location.search).has('448'),lines:448,keep:DYN.pr};
+function setPS2(on){ if(on&&!PS2.on) PS2.keep=DYN.pr; PS2.on=on; setPR(on?Math.min(DYN.max,PS2.lines/innerHeight):PS2.keep); }
+setPR(PS2.on?Math.min(DYN.max,PS2.lines/innerHeight):DYN.pr); addEventListener('resize',()=>setPR(PS2.on?Math.min(DYN.max,PS2.lines/innerHeight):DYN.pr));
+function dynRes(raw){ if(PS2.on||GAME.state==='title'&&GAME.t<3) return; DYN.acc+=raw; DYN.n++; DYN.cool-=raw; DYN.ceilT-=raw; if(DYN.ceilT<=0) DYN.ceil=9; if(DYN.acc<1.2) return; const fps=DYN.n/DYN.acc; DYN.acc=0; DYN.n=0; if(DYN.cool>0) return;
   if(fps<47&&DYN.pr>.6){ DYN.ceil=DYN.pr; DYN.ceilT=25; setPR(Math.max(.6,DYN.pr-(fps<35?.25:.12))); DYN.cool=1.5; }
   else if(fps>57.5&&DYN.pr<DYN.max&&DYN.pr+.1<DYN.ceil){ setPR(Math.min(DYN.max,DYN.pr+.1)); DYN.cool=3; } }
 // ---------- loop
-const clock=new THREE.Clock(); let fpsN=0, fpsT=0, mapT=0;
-function loop(){ requestAnimationFrame(loop);
-  const raw=Math.min(clock.getDelta(),.05); GAME.t+=raw; let dt=raw; if(HITSTOP>0){ HITSTOP-=raw; dt=raw*.05; }
+const clock=new THREE.Clock(); let fpsN=0, fpsT=0, mapT=0, cullT=0;
+function tick(raw){ // one image of the game : everything except drawing it. During a hit-stop the hero freezes and the rest crawls
+  GAME.t+=raw; let dt=raw, frozen=false; if(HITSTOP>0){ HITSTOP-=raw; dt=raw*.05; frozen=true; }
   if(GAME.state==='play') GAME.playT+=raw;
-  const focus=GAME.state==='title'?V3(0,20,20):(player.inCar?CAR.pos:player.pos);
-  updatePlayer(dt,GAME.t); updateCar(dt);
-  for(const c of CREATURES) c.kind==='hound'?updateHound(c,dt,GAME.t):c.kind==='beast'?updateBeast(c,dt,GAME.t):c.kind==='goblin'?updateGoblin(c,dt,GAME.t):updateRider(c,dt,GAME.t);
+  const focus=GAME.state==='title'?V3(0,20,20):player.pos;
+  updatePlayer(frozen?0:dt,GAME.t);
+  for(const c of CREATURES){ const f=CREATURE_UPDATE[c.kind]; if(f) f(c,dt,GAME.t); }   // one update per kind (01e_map.js) ; an unknown kind just stands still
+  for(const c of CREATURES) creatureNet(c);   // nobody falls out of the world
   if(GAME.state==='play'&&dt>0) for(const c of CREATURES) if(c.kind==='hound'&&c.state==='wind') c.g.userData.body.position.y-=.18;
   for(const c of CREATURES) if(c.wrap) c.wrap.visible=dxz(c.pos,camera.position)<105;
   for(const v of FOLK) updateFolk(v,dt,GAME.t);
@@ -2870,23 +4400,786 @@ function loop(){ requestAnimationFrame(loop);
   if(mossStand>0&&mossStand<1){ mossStand=Math.min(1,mossStand+dt*.45); sitMoss(MOSS_G,1-smooth(mossStand)); }
   MOSS_G.userData.head.rotation.x=Math.sin(GAME.t*.8)*.05; MOSS_G.userData.body.scale.y=1+Math.sin(GAME.t*1.1)*.012;
   updateLoot(dt);
+  updateShots(dt); if(GAME.state==='play') tickBlackwood(dt); tickBlobs(raw); if(GAME.state==='play') tickEffects(dt);
   updateCamera(raw);
+  if((cullT-=raw)<=0||cam.cine){ cullT=.25; farCullTick(camera.position); }   // far terrain chunks, static cells and groves (01e_map.js)
   updateTime(raw,focus); MYTH.update(dt,GAME.t,focus,raw); updateLights(raw,focus);
   // little living details
   GRASS_U.value=GAME.t; for(const m of GHOSTS) m.uniforms.t.value=GAME.t;
   if(POLE_FLAG){ const p=POLE_FLAG.geometry.attributes.position, b=POLE_FLAG.userData.base; for(let i=0;i<p.count;i++){ const x=b[i*3]+.8; p.setZ(i,Math.sin(x*2.2-GAME.t*4)*x*.12); } p.needsUpdate=true; }
-  SCREEN_MAT.color.setScalar(Math.random()<.04?.2:1.5+Math.random()*.4); for(const s of SCREENS) s.visible=Math.sin(GAME.t*.7+s.userData.ph)>-.85;
   if(GATE_FIELD) GATE_FIELD.material.opacity=.2+Math.sin(GAME.t*2.3)*.06+Math.random()*.03;
-  { BLADE_LIGHT.position.set(player.pos.x+Math.sin(player.h)*1.1,player.pos.y+2.7,player.pos.z+Math.cos(player.h)*1.1); BLADE_LIGHT.intensity=(player.inCar?0:(.3+3.2*smooth(S.nightK)))*(1+Math.max(0,player.g.userData.swingT||0)*3); }
+  { BLADE_LIGHT.position.set(player.pos.x+Math.sin(player.h)*1.1,player.pos.y+2.7,player.pos.z+Math.cos(player.h)*1.1); BLADE_LIGHT.intensity=(.3+3.2*smooth(S.nightK))*(1+Math.max(0,player.g.userData.swingT||0)*3); }
   FLIES.update(GAME.t,smooth(S.nightK)); updateEmitters(raw,focus); GLOWP.update(dt); SMOKEP.update(dt);
   // HUD
-  tickUI(raw); tickDmg(raw);
+  tickUI(raw); tickDmg(raw); tickCombatHUD(raw);
   if(GAME.state==='play'){ const L=cam.cine||UI.dlg||UI.sewOpen?[]:interactions(); CUR_I=L[0]||null; const pr=$('prompt');
     if(CUR_I){ pr.innerHTML=`<kbd>${CUR_I.key||'E'}</kbd> ${CUR_I.label}`; pr.classList.add('on'); } else pr.classList.remove('on');
-    mapT-=raw; if(mapT<=0){ mapT=.05; drawMinimap(focus,cam.yaw); $('zone').textContent=zoneName(focus); $('tod').textContent=S.nightK>.5?'violet night':'mauve dusk'; } }
-  composer.render(); dynRes(raw);
+    mapT-=raw; if(mapT<=0){ mapT=.05; drawMinimap(focus,cam.yaw); $('zone').textContent=zoneName(focus); $('tod').textContent=S.nightK>.5?'violet night':'mauve dusk'; renderSky(); } }
+}
+function loop(){ requestAnimationFrame(loop); const raw=Math.min(clock.getDelta(),.05); if(!GAME.hold) tick(raw);
+  composer.render(); if(!GAME.hold) dynRes(raw);
   fpsN++; fpsT+=raw; if(fpsT>=1){ $('fps').textContent=fpsN+' fps · '+DYN.pr.toFixed(2)+'x'; fpsN=0; fpsT=0; }
 }
+
+// ----- 10_combat.js
+// ===================== 10 COMBAT : the hero's controller, the fists, the roll and its i-frames, the stamina, the lock-on, the camera
+// Design document, sections 10.9 and 00.12. Every number comes from data/combat.json : change the feel there, not here.
+// The hero's logic runs at a fixed 60 steps per second (stepPlayer), so an i-frame window is the same on every computer.
+const CB=DATA.combat, STEP=1/CB.tick_rate_hz, ST=CB.stamina, MV=CB.movement, LK=CB.lock_on, HR=CB.hit_reactions, HF=CB.hit_feel, HERO_R=CB.capsule.radius_m;
+// one punch = startup, active, recovery (10.9.5). With the fists' attack speed of 2.0 : 9 + 5 + 16 = 30 frames
+const PUNCH=(()=>{ const P=CB.attack_phases_pct, total=Math.round(60/CB.fists.attack_speed), startup=Math.round(total*P.startup/100), active=Math.round(total*P.active/100), recovery=total-startup-active;
+  return {total,startup,active,recovery,chain:startup+active,rollCancel:startup+active+Math.round(recovery*P.roll_cancel_from_recovery_pct/100)}; })();
+// a hit lasts 60 / attack speed frames (10.9.3) : the weapon and the clothes change it (section 10.1)
+function setPunchSpeed(va){ const P=CB.attack_phases_pct, total=Math.round(60/Math.max(.3,va)), startup=Math.round(total*P.startup/100), active=Math.max(1,Math.round(total*P.active/100)), recovery=total-startup-active;
+  Object.assign(PUNCH,{total,startup,active,recovery,chain:startup+active,rollCancel:startup+active+Math.round(recovery*P.roll_cancel_from_recovery_pct/100)}); }
+const JUMP_N=Math.round(MV.jump_air_time_s*CB.tick_rate_hz);   // a jump lasts 36 frames (10.9.4)
+// the charged hit (hold the click 1 s, 10.9.5) : 6 frames startup, 8 active, 40 recovery. No chaining out of it, a roll after 20 frames of recovery
+const CH=CB.charged_attack, CHARGED={total:CH.startup+CH.active+CH.recovery,startup:CH.startup,active:CH.active,recovery:CH.recovery,chain:CH.startup+CH.active,
+  rollCancel:CH.startup+CH.active+CH.roll_cancel_after_recovery_frames,chainFrom:CH.startup+CH.active+CH.roll_cancel_after_recovery_frames};
+// st : 'free' | 'roll' | 'atk' | 'flinch' | 'jump' | 'charge'   hold : the left click ('down', 'up' = just let go, 'drag' = it was a camera drag)   f : frames spent in that state   buf : the last key pressed, kept a few frames   airF : frames in the air (0 = on the ground)
+Object.assign(player,{st:'free',f:0,stam:ST.max,stamWait:0,exhausted:false,iframe:false,roll:null,rdx:0,rdz:0,swing:null,buf:null,vx:0,vz:0,back:false,hop:0,airF:0,jsp:0,combo:0,hold:null,heldF:0,
+  lock:null,lockLost:0,prev:player.pos.clone(),vis:player.pos.clone(),safe:player.pos.clone(),safeF:0,hitTimes:[],fightT:0,acc:0});
+const SAFETY_LOG=[];
+const _lp=V3(), _lq=V3(), _ct=V3(), _cl=V3();
+
+// ---------- stamina (10.9.1) : an action starts as long as there is some left ; at 0 you are winded until a little comes back
+function spendStamina(n){ player.stam-=n; player.stamWait=ST.regen_delay_frames;
+  if(player.stam<=0){ player.stam=0; player.exhausted=true; player.stamWait=ST.exhausted_delay_frames; } }
+function canAct(){ return player.stam>0&&!player.exhausted&&!heroStopped(); }
+function rollKind(){ const pct=heroSpeedPct(); for(const k of['light','normal','heavy']) if(pct>=CB.roll[k].min_speed_pct) return CB.roll[k]; return CB.roll.heavy; }
+
+// ---------- input : a press is remembered for 12 frames, so a roll or a punch asked a little early still comes out (10.9.2)
+function heroBusy(){ return !!(UI.dlg||UI.sewOpen||cam.cine)||GAME.state!=='play'; }
+function pressAttack(){ if(heroBusy()||player.dead) return; initAudio(); player.buf={a:'atk',f:CB.input_buffer_frames}; }
+function pressRoll(){ if(heroBusy()||player.dead) return; initAudio(); player.buf={a:'roll',f:CB.input_buffer_frames}; }
+function pressJump(){ if(heroBusy()||player.dead) return; initAudio(); player.buf={a:'jump',f:CB.input_buffer_frames}; }
+let wQuiet=0, wArm=false;   // time of the last wheel event, or of the last lock ; wArm : this wheel gesture can still change target
+{ const cv=renderer.domElement; let lx=0, ly=0, fAcc=0, fWin=0, fLast=0, wLast=0;
+  cv.addEventListener('mousedown',e=>{ initAudio();
+    if(e.button===1){ e.preventDefault(); if(!heroBusy()) toggleLock(); return; }   // wheel click : lock on / let go
+    cam.dragging=true; cam.moved=0; lx=e.clientX; ly=e.clientY; if(e.button===0){ player.hold='down'; player.heldF=0; } });
+  addEventListener('blur',()=>{ player.hold=null; cam.dragging=false; });
+  cv.addEventListener('auxclick',e=>e.preventDefault());
+  addEventListener('mousemove',e=>{ if(!cam.dragging) return; const dx=e.clientX-lx, dy=e.clientY-ly; lx=e.clientX; ly=e.clientY; cam.moved+=Math.abs(dx)+Math.abs(dy);
+    if(player.hold==='down'&&cam.moved>=(player.st==='charge'?60:6)) player.hold='drag';   // the mouse moved : it is a camera drag, not a held click
+    if(player.lock){ // locked : the mouse does not turn the camera, but a sharp flick left or right changes target
+      const now=performance.now(); if(now-fWin>100){ fWin=now; fAcc=0; } fAcc+=dx;
+      if(Math.abs(fAcc)>LK.flick_threshold_px_per_s*.1&&now-fLast>350){ fLast=now; switchLock(fAcc>0?1:-1); fAcc=0; } return; }
+    cam.yaw-=dx*.0055; cam.pitch=clamp(cam.pitch+dy*.004,-.05,1.1); cam.lastDrag=GAME.t; });
+  addEventListener('mouseup',e=>{ if(e.button===0){ if(cam.dragging&&cam.moved<6&&GAME.state==='play'&&player.st!=='charge') pressAttack(); player.hold=player.hold==='down'?'up':null; } cam.dragging=false; });
+  cv.addEventListener('wheel',e=>{ if(player.lock){ const now=performance.now(); if(now-wQuiet>160) wArm=true; wQuiet=now;   // one wheel gesture = one change : a trackpad keeps sending wheel events for a second, and its first one is often too small to count
+      if(wArm&&now-wLast>280&&Math.abs(e.deltaY)>2){ wArm=false; wLast=now; switchLock(e.deltaY<0?1:-1); } return; }
+    cam.dist=clamp(cam.dist+e.deltaY*.006,3.2,13); },{passive:true}); }
+function onKey(code){ initAudio();
+  if(code==='KeyI'){ toggleStats(); return; }
+  if(code==='KeyH'){ useBandage(); return; }
+  if(code==='F3'){ setLook(!LOOK.on); msg(LOOK.on?'Old PS2 materials · round shadows':'Modern materials · soft shadows',1.6); return; }
+  if(code==='F2'){ setPS2(!PS2.on); msg(PS2.on?'PS2 picture · 448 lines':'Sharp picture',1.6); return; }
+  if(GAME.state==='cards') return;
+  if(code==='KeyT'){ S.nightTarget=S.nightTarget>.5?0:1; S.autoNight=false; msg(S.nightTarget?'Night falls…':'Back to mauve dusk.',1.4); return; }
+  if(GAME.state!=='play') return;
+  if(UI.dlg){ if(code==='KeyE'||code==='Space'||code==='Enter') nextLine(); return; }
+  if(UI.sewOpen){ if(code==='Escape'||code==='KeyE') closeSew(); if(code==='Digit1') sew(0); if(code==='Digit2') sew(1); if(code==='Digit3') sew(2); if(code==='Digit4') sew(3); if(code==='Digit5') sew(4); if(code==='Digit6') sew(5); return; }
+  if(cam.cine) return;
+  if(code==='KeyE'&&CUR_I){ CUR_I.act(); return; }
+  if(code==='Space') pressJump();
+  if(code==='KeyQ') pressRoll();
+  if(code==='KeyX') toggleLock(); }
+
+// ---------- starting a roll, a jump or a punch (returns false when the hero is out of breath)
+function startAction(a,I){ if(player.airF>0) return false;   // in the air nothing starts, even after a hit taken during the jump : no roll, no punch, no invincibility up there (10.9.4)
+  const u=player.g.userData; player.buf=null;
+  if(!canAct()){ if(GAME.t-(player.windedT||-9)>.5){ player.windedT=GAME.t; beep(140,.09,'sine',.03,0,.7); } return false; }
+  if(a==='roll'){
+    if(I.ml>0){ const R=rollKind(); player.roll=R; player.rdx=I.mx; player.rdz=I.mz; player.h=Math.atan2(I.mx,I.mz); spendStamina(R.stamina); u.rollD=R.total_frames*STEP; u.rT=null; u.rollT=u.rollD; }
+    else { // no direction : a short hop back, still facing the same way
+      player.roll={...CB.roll.backstep,hop:.16}; player.rdx=-Math.sin(player.h); player.rdz=-Math.cos(player.h); spendStamina(ST.cost_backstep); u.rollT=0; }
+    player.st='roll'; player.f=0; player.swing=null; u.swingT=0; u.atkT=null; noiseBurst(.15,.08,600); }
+  else if(a==='jump'){ if(player.airF>0) return false;   // 1.2 m high, 0.6 s in the air, no invincibility (10.9.4)
+    spendStamina(ST.cost_jump); player.st='jump'; player.f=0; player.airF=1; player.jsp=Math.hypot(player.vx,player.vz); player.swing=null; u.swingT=0; u.atkT=null; u.rollT=0; noiseBurst(.06,.05,900); }
+  else { // a normal attack is a chain of 3 hits : the 3rd does 130 %. A hit thrown while getting up from a roll does 120 % (10.3)
+    const from=player.st, n=from==='atk'?player.combo%CB.combo.hits+1:1, mult=n===CB.combo.hits?CB.combo.third_hit_mult:from==='roll'?CB.combo.roll_attack_mult:1; player.combo=n;
+    spendStamina(ST.cost_light_attack.fists); player.st='atk'; player.f=0; player.swing={hit:new Set(),mult,big:n===CB.combo.hits,roll:from==='roll'}; u.swingT=u.swingD=PUNCH.total*STEP/1.55; SFX.punch(); }
+  return true; }
+function startCharged(){ const u=player.g.userData; if(!canAct()) return; spendStamina(ST.cost_charged_attack); player.st='atk'; player.f=0; player.combo=0;
+  player.swing={hit:new Set(),mult:CH.damage_mult,big:true,charged:true,P:CHARGED}; u.swingT=u.swingD=Math.round((CH.startup+2)/.31)*STEP/1.55; SFX.punch(); noiseBurst(.12,.07,300); }
+// the fist gathers embers while the click is held ; brighter when the charge is ready
+function chargeFx(full){ const u=player.g.userData; if(!u.hands||Math.random()>(full?.85:.3)) return; u.hands[1].getWorldPosition(_lq);
+  GLOWP.spawn(_lq.x+RS(-.12,.12),_lq.y+RS(-.1,.1),_lq.z+RS(-.12,.12),RS(-.3,.3),RS(.2,.7),RS(-.3,.3),.35,full?.085:.05,COL(full?0xffe0a0:0xc89a5a).multiplyScalar(full?2.2:1.3),1,0,0,1); }
+// small steps, so a fast move (the roll) never goes through a thin wall ; the sea stops you.
+// Step 4 (design document 00.12) : ground steeper than 45 degrees cannot be climbed, but a step of 0.3 m or less can.
+// A refused step tries its x part, then its z part, so the hero slides along a slope instead of sticking to it
+const SLOPE_MAX=Math.tan((MV.slope_max_deg??45)*Math.PI/180), STEP_MAX=MV.step_max_m??.3;   // rise per metre ; the highest step climbed without a slope (data/combat.json)
+function slopeOK(x0,z0,x1,z1){ const h0=hAt(x0,z0), run=Math.hypot(x1-x0,z1-z0); if(run<1e-6||hAt(x1,z1)-h0<=run*SLOPE_MAX) return true;
+  const k=.6/run; return hAt(x0+(x1-x0)*k,z0+(z1-z0)*k)-h0<=STEP_MAX; }
+function moveHero(dx,dz){ const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.2)), sx=dx/n, sz=dz/n;
+  for(let i=0;i<n;i++){ const ox=player.pos.x, oz=player.pos.z;
+    let mx=sx, mz=sz; if(!slopeOK(ox,oz,ox+mx,oz+mz)){ if(sx&&slopeOK(ox,oz,ox+sx,oz)) mz=0; else if(sz&&slopeOK(ox,oz,ox,oz+sz)) mx=0; else continue; }
+    player.pos.x+=mx; player.pos.z+=mz; collide(player.pos,HERO_R);
+    if(hAt(player.pos.x,player.pos.z)<-.35){ player.pos.x=ox; player.pos.z=oz; } } }
+// The same net for the creatures (design document, section 00) : a creature that leaves the world, or whose position breaks (NaN), goes back to where it was born.
+function creatureNet(c){ const p=c.pos; if(c.dead) return; if(!c.netHome){ if(Number.isFinite(p.x+p.y+p.z)) c.netHome=p.clone(); return; }
+  if(p.x>WX0+2&&p.x<WX1-2&&p.z>WZ0+2&&p.z<WZ1-2&&Number.isFinite(p.y)) return;   // a NaN fails these tests, so it is caught too
+  console.warn('[SDF safety net] a '+(c.bk||c.kind)+' left the world : it is put back where it was born'); SAFETY_LOG.push({t:GAME.t,why:'creature '+(c.bk||c.kind),x:p.x,z:p.z});
+  p.copy(c.netHome); p.y=hAt(p.x,p.z); if(c.vel) c.vel.set(0,0,0); if(!Number.isFinite(c.h)) c.h=0; if(!Number.isFinite(c.speed)) c.speed=0; c.g.position.copy(p); }
+function safetyNet(why){ console.warn('[SDF safety net] '+why+' : the hero is put back at his last safe spot'); SAFETY_LOG.push({t:GAME.t,why,x:player.pos.x,z:player.pos.z});
+  player.pos.copy(player.safe); player.prev.copy(player.safe); player.vx=player.vz=0; player.st='free'; player.f=0; }
+
+// ---------- one step of the hero : 1/60 s
+function stepPlayer(){ const u=player.g.userData, dt=STEP; player.prev.copy(player.pos);
+  if(player.stamWait>0) player.stamWait--; else if(player.stam<ST.max) player.stam=Math.min(ST.max,player.stam+ST.regen_per_s*dt);
+  if(player.exhausted&&player.stam>=ST.exhausted_recover_at) player.exhausted=false;
+  if(player.fightT>0) player.fightT-=dt;
+  if(player.dead){ Object.assign(player,{st:'free',f:0,iframe:false,buf:null,vx:0,vz:0,speed:0,swing:null,back:false,hop:0,airF:0,hold:null,heldF:0,stam:ST.max,stamWait:0,exhausted:false}); u.rollT=0; u.rT=null; u.charge=false; if(player.lock) setLock(null); return; }
+  if(player.airF>0&&++player.airF>JUMP_N){ player.airF=0; if(player.st==='jump'){ player.st='free'; player.f=0; } noiseBurst(.07,.06,240); }   // he lands
+  const busy=heroBusy(); let ix=0, iz=0;
+  if(busy) player.buf=player.hold=null; else if(player.hold==='down'&&(player.st==='free'||player.st==='charge')) player.heldF++;   // the held click only counts while he stands free or charges
+  if(player.hold==='up'&&player.st!=='charge') player.hold=null;
+  if(!busy){ if(K('KeyW')||K('ArrowUp')) iz+=1; if(K('KeyS')||K('ArrowDown')) iz-=1; if(K('KeyA')) ix+=1; if(K('KeyD')) ix-=1; }
+  stepLock(dt);
+  // the stick : seen from the camera, or around the target when locked (W = towards it, A and D = circle it)
+  const T=player.lock; let tx=0, tz=0;
+  if(T){ tx=T.pos.x-player.pos.x; tz=T.pos.z-player.pos.z; const d=Math.hypot(tx,tz); if(d>1e-3){ tx/=d; tz/=d; } else { tx=Math.sin(player.h); tz=Math.cos(player.h); } }
+  const fx=T?tx:Math.sin(cam.yaw), fz=T?tz:Math.cos(cam.yaw);
+  let mx=fx*iz+fz*ix, mz=fz*iz-fx*ix; const ml=Math.hypot(mx,mz); if(ml>0){ mx/=ml; mz/=ml; }
+  const I={mx,mz,ml};
+  let b=player.buf; if(b&&--b.f<0) b=player.buf=null;
+  player.f++; player.iframe=false; player.back=false; player.hop=0;
+  let want=0, face=null, steer=1;
+  if(player.st==='roll'){ const R=player.roll, f=player.f, mvF=R.cancel_frame?R.cancel_frame-1:R.total_frames-4, ease=k=>1-(1-k)*(1-k);
+    player.iframe=f>=R.iframes_start&&f<R.iframes_start+R.iframes_count;                     // the hits go through him
+    const ds=R.distance_m*(ease(Math.min(1,f/mvF))-ease(Math.min(1,(f-1)/mvF)));
+    moveHero(player.rdx*ds,player.rdz*ds); player.vx=player.rdx*ds/dt; player.vz=player.rdz*ds/dt;
+    if(R.hop) player.hop=Math.sin(Math.min(1,f/R.total_frames)*Math.PI)*R.hop;
+    u.rollT=R.hop?0:Math.max(0,(R.total_frames-f)*dt);
+    if(b&&f>=(R.cancel_frame||R.total_frames)&&startAction(b.a,I)){ /* chained : another roll or a punch */ }
+    else if(f>=R.total_frames){ player.st='free'; player.f=0; player.vx=player.vz=0; } }
+  else if(player.st==='atk'){ const f=player.f, P=player.swing.P||PUNCH;                                     // a punch commits you : you stay planted
+    if(f<=P.startup){ if(T) face=Math.atan2(tx,tz); else if(ml>0) face=Math.atan2(mx,mz); }
+    else if(f<=P.chain) strike(player.swing);
+    if(b&&f>(P.chainFrom||P.chain)&&(b.a==='atk'||f>=P.rollCancel)) startAction(b.a,I);
+    if(player.st==='atk'&&player.f>=P.total){ player.st='free'; player.f=0; } }
+  else if(player.st==='flinch'){ if(b&&b.a==='roll'&&player.f>=HR.flinch_roll_cancel_frame) startAction('roll',I);
+    if(player.st==='flinch'&&player.f>=HR.flinch_frames){ player.st='free'; player.f=0; } }
+  else if(player.st==='jump'){ /* in the air : nothing starts, a press waits for the landing */ }
+  else if(player.st==='charge'){ // the click is held : he winds up, planted. A roll cancels it. Let go after 1 s = the charged hit, sooner = a normal punch
+    if(T) face=Math.atan2(tx,tz); else if(ml>0) face=Math.atan2(mx,mz);
+    if(b&&b.a==='roll'){ if(startAction('roll',I)) player.heldF=0; }   // the roll cancels the charge : it starts again from zero
+    else if(player.hold==='down'){ const full=player.heldF>=CH.hold_frames; chargeFx(full); if(player.heldF===CH.hold_frames){ beep(740,.09,'triangle',.03); beep(1110,.12,'triangle',.02,.05); } }
+    else { const tap=player.hold==='up', full=tap&&player.heldF>=CH.hold_frames; player.hold=null; player.st='free'; player.f=0; if(full) startCharged(); else if(tap) startAction('atk',I); } }
+  else if(player.hold==='down'&&player.heldF>=CH.windup_after_frames&&canAct()&&!b&&player.airF===0){ player.st='charge'; player.f=0; player.heldF=CH.windup_after_frames; }
+  else if(!(b&&startAction(b.a,I))){ const vit=heroSpeedPct()/100, sprint=ml>0&&(K('ShiftLeft')||K('ShiftRight'))&&canAct();
+    if(ml>0){ const mAng=Math.atan2(mx,mz);
+      if(sprint){ want=MV.run_mps*vit; face=mAng; spendStamina(ST.cost_sprint_per_s*dt); }   // running breaks the face-off
+      else if(T){ const tAng=Math.atan2(tx,tz), off=angDiff(mAng,tAng), fwd=mx*tx+mz*tz; player.back=fwd<-.5;
+        want=MV.walk_mps*vit*(fwd>.7?1:LK.strafe_speed_pct/100);
+        face=tAng+(player.back?(off>0?off-Math.PI:off+Math.PI):off)*.4; }                    // he faces the target, the hips turn a little into the step
+      else { want=MV.walk_mps*vit; face=mAng; } }
+    else if(T) face=Math.atan2(tx,tz); }
+  if(player.airF>0&&player.st!=='flinch'){ // in the air he keeps the speed he took off with (none left after a hit), and steers with 30 % of the control he has on the ground
+    if(ml>0){ want=Math.max(player.jsp,MV.walk_mps*.5); face=Math.atan2(mx,mz); steer=MV.air_control_pct/100; } else steer=0; }
+  if(player.airF>0){ const k=player.airF/JUMP_N; player.hop=4*MV.jump_height_m*k*(1-k); }
+  // velocity : full speed in 0.15 s, stopped in 0.10 s, so the hero never slides
+  if(player.st!=='roll'){ if(steer>0){ const tvx=mx*want, tvz=mz*want, sp=Math.hypot(player.vx,player.vz), braking=want<=0||player.vx*tvx+player.vz*tvz<0;
+      const rate=(braking?MV.run_mps/(MV.decel_time_s*60):Math.max(want,sp)/(MV.accel_time_s*60))*steer;
+      const dvx=tvx-player.vx, dvz=tvz-player.vz, dl=Math.hypot(dvx,dvz);
+      if(dl<=rate){ player.vx=tvx; player.vz=tvz; } else { player.vx+=dvx/dl*rate; player.vz+=dvz/dl*rate; } }
+    if(player.vx||player.vz) moveHero(player.vx*dt,player.vz*dt); }
+  if(face!=null){ const turn=MV.turn_speed_deg_per_s*Math.PI/180*dt*steer; player.h+=clamp(angDiff(face,player.h),-turn,turn); }
+  // the world always wins : walls push back (also after a creature shoved him), the edge of the map, the ground
+  collide(player.pos,HERO_R);
+  player.pos.x=clamp(player.pos.x,WX0+8,WX1-8); player.pos.z=clamp(player.pos.z,WZ0+8,WZ1-8);
+  if(!(isFinite(player.pos.x)&&isFinite(player.pos.z))) safetyNet('his position is not a number');
+  player.pos.y=Math.max(hAt(player.pos.x,player.pos.z),-.35);
+  // the animation follows the real speed (blocked by a wall = he stops walking), so the feet do not slide
+  player.speed=Math.min(Math.hypot(player.pos.x-player.prev.x,player.pos.z-player.prev.z)/dt,Math.hypot(player.vx,player.vz));
+  if(++player.safeF>=30){ player.safeF=0; if(hAt(player.pos.x,player.pos.z)>-.2&&!solidAt(player.pos.x,player.pos.z,HERO_R*.9)) player.safe.copy(player.pos); } }
+
+// ---------- the hero, once per image : run the steps that are due, then show him between the last two (smooth on any screen)
+function updatePlayer(dt,t){ const u=player.g.userData;
+  // A true accumulator : 60 steps a second on every screen (60, 75, 120, 144 Hz...). The snap is hair-thin (2 %) on purpose : it only keeps a 60 Hz screen at exactly one step per image.
+  // (It was 25 % at first : a 144 Hz screen then gave 72 steps a second, a hero 20 % too fast. Found by the code review, see BUGS.md.)
+  if(dt>0){ player.acc+=dt; if(Math.abs(player.acc-STEP)<STEP*.02) player.acc=STEP;
+    let n=0; while(player.acc>=STEP-1e-9&&n<5){ stepPlayer(); player.acc-=STEP; n++; } if(n>=5) player.acc=0; }
+  if(player.prev.distanceToSquared(player.pos)>9) player.prev.copy(player.pos);              // a teleport (waking up in the Low) is not smoothed
+  player.vis.lerpVectors(player.prev,player.pos,clamp(player.acc/STEP,0,1));
+  player.g.position.copy(player.vis); player.g.position.y+=player.hop; player.g.rotation.y=player.h;
+  u.back=player.back; u.air=player.airF>0; u.charge=player.st==='charge'&&!player.dead; animFolk(player.g,player.dead||player.st==='roll'?0:player.speed,dt,t);
+  if(!u.hum&&player.st==='roll'&&!player.roll.hop){ const k=player.f/player.roll.total_frames; u.body.rotation.x=k*Math.PI*2; u.body.position.y=.35*Math.sin(k*Math.PI); }
+  // out of a fight (no hit given or taken for 6 s) the life comes back, 10 a second (10.6)
+  if(!player.dead&&player.fightT<=0&&!(BAL.effects.regen_paused_by_damage_over_time&&S.dot>0)&&S.hp<heroMaxHp()){ S.hp=Math.min(heroMaxHp(),S.hp+dt*CB.heal.out_of_combat_per_s); renderLife(); }
+  // the rune knuckles hum (after the dwarves forge them)
+  if(S.knuckles&&Math.random()<dt*10){ const p=new THREE.Vector3(); u.hands[Math.random()<.5?0:1].getWorldPosition(p); GLOWP.spawn(p.x,p.y,p.z,RS(-.2,.2),RS(.1,.5),RS(-.2,.2),.4,.06,COL(0xc070ff).multiplyScalar(2),1,0,0,1); } }
+
+// ---------- the fists : the hit zone is live only during the active frames, and one punch never hits the same creature twice
+// Poise (10.9.6) : every hit fills the big one's poise (a normal hit 10, a hit out of a roll 15, a charged hit 35) and it empties by 10 a second once he has not been hit for 2 s.
+// Full, he is off balance for 2 s and the next hit does x 1.5. Before that, a big one only flinches to a charged hit. Used by the Bog Brute.
+function poiseNow(c){ const P=CB.poise; return Math.max(0,(c.poise||0)-P.decay_per_s*Math.max(0,GAME.t-(c.poiseT??GAME.t)-P.decay_after_s)); }
+function addPoise(c,sw,max){ const P=CB.poise; c.poise=poiseNow(c)+(sw.charged?P.add_charged:sw.roll?P.add_roll_attack:P.add_light); c.poiseT=GAME.t;
+  if(c.poise<max) return false; c.poise=0; c.offBal=true; return true; }
+function strike(sw){ const fx=Math.sin(player.h), fz=Math.cos(player.h), F=CB.fists, arc=Math.cos(F.arc_deg*Math.PI/180); let any=false;
+  for(const c of CREATURES){ if(c.dead||sw.hit.has(c)||(c.kind==='rider'&&c.vis<.5)) continue;
+    const dx=c.pos.x-player.pos.x, dz=c.pos.z-player.pos.z, d=Math.hypot(dx,dz), reach=c.kind==='rider'||c.bk==='brute'?F.reach_big_m:F.reach_m;
+    if(d>reach) continue; if((dx*fx+dz*fz)/(d||1)<arc&&d>1.2) continue;
+    sw.hit.add(c); any=true; const crit=Math.random()<heroCritChance(), dmg=heroHitDamage(c,crit,sw.mult*(c.offBal?CB.poise.stagger_damage_mult:1)), heavy=crit||sw.big||!!c.offBal; c.hp-=dmg; c.offBal=false; if(c.kind!=='dummy') heroLifesteal(dmg);
+    const hp=lockPoint(c,V3()), dummy=c.kind==='dummy';
+    sparks(hp,crit?34:20,S.knuckles?0xc070ff:dummy?0xd8c090:c.kind==='rider'?0x9af0ff:0xffd8a0,crit?9:6);
+    bloodPuff(hp,dummy?0x6a5a3a:c.kind==='rider'?0x1a3a5a:c.bk==='imp'?0x3a0806:c.bk==='brute'?0x1a2a08:0x2a1838); dmgNum(hp,crit?dmg+'!':dmg,crit?'crit':'');
+    HITSTOP=(heavy?HF.hitstop_crit_frames:HF.hitstop_frames)*STEP; SHAKE=Math.max(SHAKE,heavy?HF.shake_crit:HF.shake); SFX.hit(); flashCreature(c);
+    const nx=dx/(d||1), nz=dz/(d||1);
+    if(dummy){ c.wa=Math.atan2(nx,nz); c.wv+=crit?9:5.5; c.hp=c.max; }
+    else if(c.mother){ c.seen=true; if(addPoise(c,sw,CB.poise.very_rare)){ c.state='hurt'; c.t=CB.poise.stagger_s; c.vel.set(nx*2,0,nz*2); SFX.growl(); msg('Off balance !',1.2); } }   // the Pack Mother : very rare, poise 100 (10.9.6)
+    else if(c.kind==='hound'){ c.seen=true; if(c.state==='lunge'){ c.vel.set(nx*2,0,nz*2); } else { c.hits=(GAME.t-(c.lastHit||0)<2.2?(c.hits||0):0)+1; c.lastHit=GAME.t; c.vel.set(nx*7,0,nz*7); c.state='hurt'; c.t=.28; if(c.hits>=2){ c.hits=0; c.vel.set(nx*14,0,nz*14); c.t=.55; SFX.growl(); } } }
+    else if(c.kind==='beast'){ c.seen=true; c.g.userData.hurtT=1;
+      if(c.bk==='imp'){ if(c.state!=='strike'){ c.state='hurt'; c.t=.3; c.vel.set(nx*8,0,nz*8); } }
+      else if(addPoise(c,sw,CB.poise.very_rare)){ c.state='hurt'; c.down=true; c.t=CB.poise.stagger_s; c.vel.set(nx*3,0,nz*3); SFX.growl(); msg('Off balance !',1.2); } }
+    else if(c.kind==='goblin'){ c.seen=true; if(c.gk==='boss'){ c.g.userData.hurtT=.45; if(addPoise(c,sw,CB.poise.faction_chief)){ c.state='hurt'; c.t=CB.poise.stagger_s; c.vel.set(nx*3,0,nz*3); gobYell(c); msg('Off balance !',1.2); } } else hitGoblin(c,dx,dz,d,dmg); }   // the goblin chief : the poise of a faction chief (10.9.6)
+    else if(addPoise(c,sw,CB.poise.very_rare)){ c.state='rear'; c.t=CB.poise.stagger_s; c.tele=c.hitT=null; SFX.shriek(); msg('Off balance !',1.2); }   // the Hollow Rider : very rare, poise 100 (10.9.6). With his 7 000 Life of section 10.10 he lives long enough for it now
+    if(sw.charged&&c.hp>0){ // the charged fist is an uppercut : it throws small creatures back 2 m, and it is the one hit that makes a big one flinch
+      if((c.kind==='hound'&&!c.mother)||c.bk==='imp'){ c.state='hurt'; c.t=.45; c.vel.set(nx*9.5,0,nz*9.5); } else if(c.bk==='brute'&&c.state!=='hurt'){ c.state='hurt'; c.t=.75; c.vel.set(nx*3,0,nz*3); SFX.growl(); } }
+    if(c.hp<=0) killCreature(c); }
+  if(any){ player.fightT=CB.heal.out_of_combat_delay_s; if(S.knuckles) for(const r of KNUCKLES) r.material.color.setRGB(9,6,12); } }
+// a white flash on what you hit (00.12). Each creature gets its own copy of its materials the first time, so only it flashes
+const FLASHING=[];
+// A material whose glow comes from a picture (the imps' embers, the Brute's moss) cannot flash through its glow : the picture is black almost everywhere. Its skin colour is pushed up instead.
+function flashCreature(c){ if(!c.flashM){ c.flashM=[]; c.g.traverse(o=>{ if(!o.isMesh||!o.material||!o.material.emissive) return; const m=o.material.clone(); o.material=m; c.flashM.push({m,e:m.emissive.clone(),i:m.emissiveIntensity,map:!!m.emissiveMap,col:m.color.clone()}); }); }
+  c.flashF=HF.flash_frames; for(const f of c.flashM){ if(f.map) f.m.color.copy(f.col).multiplyScalar(HF.flash_skin_mult); else { f.m.emissive.setRGB(1,1,1); f.m.emissiveIntensity=HF.flash_strength; } } if(!FLASHING.includes(c)) FLASHING.push(c); }
+function tickFlash(dt){ for(let i=FLASHING.length-1;i>=0;i--){ const c=FLASHING[i]; c.flashF-=dt*60; if(c.flashF<=0){ for(const f of c.flashM){ f.m.emissive.copy(f.e); f.m.emissiveIntensity=f.i; f.m.color.copy(f.col); } FLASHING.splice(i,1); } } }
+
+// ---------- getting hit (10.9.6) : not during the i-frames, never more than 3 times a second, and a hit makes you flinch
+function hurtPlayer(n,from,min){ if(player.dead||player.iframe||cam.cine||UI.dlg||UI.sewOpen||GAME.state!=='play') return false;
+  const now=GAME.t; player.hitTimes=player.hitTimes.filter(t=>now-t<1); if(player.hitTimes.length>=HR.max_boss_hits_per_s) return false; player.hitTimes.push(now);
+  const u=player.g.userData; n=heroDamageTaken(n,from,min); S.hp-=n; S.hurtT=.5; player.lastHurt=now; player.fightT=CB.heal.out_of_combat_delay_s; u.hurtT=.3; SHAKE=Math.max(SHAKE,.9); SFX.hurt(); dmgNum(player.pos.clone().add(V3(0,2,0)),'-'+n,'hurt');
+  // he does not flinch while he charges a hit, nor during the charged hit itself : he takes the damage and finishes his blow (10.9.6)
+  const armor=player.st==='charge'||player.st==='atk'&&player.swing&&player.swing.charged&&player.f<=CHARGED.chain;
+  if(!armor){ if(from){ const dx=player.pos.x-from.x, dz=player.pos.z-from.z, l=Math.hypot(dx,dz)||1; moveHero(dx/l*.9,dz/l*.9); }
+    player.st='flinch'; player.f=0; player.swing=null; player.buf=null; player.vx=player.vz=0; player.jsp=0; u.swingT=0; u.atkT=null; u.rollT=0; u.rT=null; }   // (u.rT : the roll clip is cut, or it would hide the flinch)
+  renderLife(); if(S.hp<=0) die(); return true; }
+
+// ---------- lock-on (10.9.3) : wheel click or X. The nearest enemy to the middle of the screen, 20 m or less, not behind a wall
+function lockPoint(c,out){ out.copy(c.pos); out.y+=c.lockY??(c.kind==='rider'?2.2:c.kind==='beast'?c.K.h*.6:c.kind==='goblin'?(c.gk==='boss'?1.05:.72):c.kind==='dummy'?1.2:.85); return out; }
+function lockable(c){ return !c.dead&&c.hp>0&&!c.calm&&(c.kind!=='rider'||c.vis>.5); }
+function seesTarget(c){ lockPoint(c,_lq); const o=camera.position, dx=_lq.x-o.x, dy=_lq.y-o.y, dz=_lq.z-o.z, L=Math.hypot(dx,dy,dz);
+  for(let s=1;s<L-.8;s+=.5) if(insideSolid(o.x+dx*s/L,o.y+dy*s/L,o.z+dz*s/L)) return false; return true; }
+function lockCandidates(range){ const out=[]; for(const c of CREATURES){ if(!lockable(c)||dxz(c.pos,player.pos)>range) continue;
+    lockPoint(c,_lp).project(camera); const x=_lp.x, y=_lp.y; if(_lp.z>1||Math.abs(x)>1.05||Math.abs(y)>1.05||!seesTarget(c)) continue; out.push({c,x,y}); } return out; }
+function setLock(c){ if(c===player.lock) return; if(!player.lock||!c) cam.lockDist=null;   // the camera distance starts again only when a lock begins or ends, not when it changes target
+  player.lock=c; player.lockLost=0; wQuiet=performance.now(); wArm=false; $('lock').classList.toggle('on',!!c); beep(c?880:520,.05,'triangle',.025); }
+function toggleLock(){ if(player.dead) return; if(player.lock){ setLock(null); return; }
+  const L=lockCandidates(LK.acquire_range_m); if(!L.length){ cam.recenter=.25; return; }     // nobody : the camera comes back behind the hero
+  L.sort((a,b)=>Math.hypot(a.x,a.y)-Math.hypot(b.x,b.y)); setLock(L[0].c); }
+function switchLock(dir){ const cur=player.lock; if(!cur) return; lockPoint(cur,_lp).project(camera); const cx=_lp.x; let best=null, bd=9;
+  for(const k of lockCandidates(LK.acquire_range_m)){ if(k.c===cur) continue; const d=(k.x-cx)*dir; if(d>0&&d<bd){ bd=d; best=k.c; } } if(best) setLock(best); }
+function stepLock(dt){ const c=player.lock; if(!c) return; if(GAME.state!=='play'){ setLock(null); return; }
+  if(!lockable(c)){ // the target fell : jump to another enemy 10 m or less away, or let go
+    let best=null, bd=LK.auto_switch_range_m; for(const o of CREATURES){ if(o===c||!lockable(o)||o.kind==='dummy') continue; const od=dxz(o.pos,player.pos); if(od<=bd){ bd=od; best=o; } } setLock(best); return; }
+  if(dxz(c.pos,player.pos)>LK.break_range_m){ setLock(null); return; }
+  if(seesTarget(c)) player.lockLost=0; else if((player.lockLost+=dt)>LK.lost_sight_break_s) setLock(null); }
+
+// ---------- camera : orbit behind the hero (drag to turn, wheel to zoom) ; locked, it keeps the hero and the target on screen
+function updateCamera(dt){
+  if(cam.cine){ const c=cam.cine; c.t+=dt; const k=smooth(c.t/c.dur); cam.pos.lerpVectors(c.p0,c.p1,k); cam.look.lerpVectors(c.l0,c.l1,k); camera.position.copy(cam.pos); camera.lookAt(cam.look); return; }
+  if(GAME.state==='title'){ const a=GAME.t*.045; cam.pos.set(Math.sin(a)*95,58+Math.sin(a*.7)*8,40+Math.cos(a)*95); cam.look.set(0,30,-70); camera.position.copy(cam.pos); camera.lookAt(cam.look); return; }
+  const tgt=_ct.copy(player.vis); tgt.y+=1.55; const T=player.lock; let dist=cam.dist, look=tgt, raise=0;
+  if(T){ lockPoint(T,_lp); const dx=_lp.x-player.vis.x, dz=_lp.z-player.vis.z, d=Math.hypot(dx,dz), a=1-Math.exp(-dt/LK.camera_smoothing_s), big=(T.tall||0)>LK.big_boss_height_m;
+    if(d>.7) cam.yaw+=angDiff(Math.atan2(dx,dz),cam.yaw)*a;
+    cam.pitch+=((big?.4:.3)-cam.pitch)*a; cam.lockDist=lerp(cam.lockDist??cam.dist,big?LK.big_boss_camera_distance_m:LK.camera_distance_m,a); dist=cam.lockDist; if(big) raise=LK.big_boss_camera_raise_m;
+    const k=Math.min(.5,3.2/Math.max(d,.01)); look=_cl.set(player.vis.x+dx*k,lerp(tgt.y,_lp.y,.3),player.vis.z+dz*k); }
+  else { if(cam.recenter>0){ cam.recenter-=dt; cam.yaw+=angDiff(player.h,cam.yaw)*(1-Math.exp(-dt/.05)); }
+    else if(player.speed>.5&&GAME.t-cam.lastDrag>1.6) cam.yaw+=angDiff(player.h,cam.yaw)*Math.min(1,dt*1.1);
+    if(K('ArrowLeft')) cam.yaw+=dt*2; if(K('ArrowRight')) cam.yaw-=dt*2; }
+  const cp=Math.cos(cam.pitch), want=V3(tgt.x-Math.sin(cam.yaw)*cp*dist,tgt.y+Math.sin(cam.pitch)*dist+.4+raise,tgt.z-Math.cos(cam.yaw)*cp*dist);
+  want.y=Math.max(want.y,hAt(want.x,want.z)+.7);
+  let occl=false; { const dx=want.x-tgt.x, dy=want.y-tgt.y, dz=want.z-tgt.z, L=Math.hypot(dx,dy,dz); for(let s=.8;s<L;s+=.35){ if(insideSolid(tgt.x+dx*s/L,tgt.y+dy*s/L,tgt.z+dz*s/L)){ const k=Math.max(.9,s-.45)/L; want.set(tgt.x+dx*k,tgt.y+dy*k,tgt.z+dz*k); occl=true; break; } } }
+  cam.pos.lerp(want,occl?Math.min(1,dt*30):Math.min(1,dt*9)); cam.look.lerp(look,Math.min(1,dt*14));
+  camera.position.copy(cam.pos); if(SHAKE>0){ camera.position.x+=RS(-1,1)*SHAKE*.25; camera.position.y+=RS(-1,1)*SHAKE*.25; SHAKE=Math.max(0,SHAKE-dt*3); }
+  camera.lookAt(cam.look); camera.updateMatrixWorld(); }   // up to date now, so the lock ring is drawn where the target is this image, not the last one
+
+// ---------- HUD : the green stamina bar (only in a fight or when it is not full) and the white stitched ring on the locked target
+let _stW=-1, _stOn=null, _stOut=null;
+function tickCombatHUD(dt){ tickFlash(dt);
+  const on=GAME.state==='play'&&!cam.cine&&(player.stam<ST.max-.5||player.fightT>0||!!player.lock), w=Math.round(player.stam/ST.max*200)/2;
+  if(on!==_stOn){ _stOn=on; $('stw').classList.toggle('on',on); } if(w!==_stW){ _stW=w; $('stbar').firstElementChild.style.width=w+'%'; }
+  if(player.exhausted!==_stOut){ _stOut=player.exhausted; $('stbar').classList.toggle('out',_stOut); }
+  const T=player.lock, el=$('lock'); if(T){ lockPoint(T,_lp).project(camera); const ok=_lp.z<1&&!cam.cine; el.style.opacity=ok?1:0; if(ok){ el.style.left=((_lp.x*.5+.5)*innerWidth)+'px'; el.style.top=((-_lp.y*.5+.5)*innerHeight)+'px'; } } }
+
+// ---------- the rag dummy : a sack on a post outside your cave, to learn the fists, the roll and the lock-on. It never breaks
+const DUMMY=(()=>{ const g=new THREE.Group(), sw=new THREE.Group(); g.add(sw);
+  const jute=SM({map:clothTex(0x7a6844).map,roughness:1}), dark=SM({map:clothTex(0x5a4a30).map,roughness:1});
+  const m=(geo,mat,x,y,z)=>{ const me=new THREE.Mesh(geo,mat); me.position.set(x,y,z); me.castShadow=true; sw.add(me); return me; };
+  m(new THREE.CylinderGeometry(.06,.085,1.9,6),MAT.beam,0,.95,0); m(boxGeo(1.25,.09,.09,0),MAT.beam,0,1.42,0);
+  m(new THREE.CylinderGeometry(.3,.24,.78,7),jute,0,1.1,0); m(new THREE.CylinderGeometry(.2,.3,.16,7),jute,0,1.56,0);
+  const head=m(new THREE.SphereGeometry(.2,6,5),dark,0,1.84,0); head.scale.set(1,1.12,1);
+  const rope=m(new THREE.TorusGeometry(.16,.022,4,8),MC(0x9a8458),0,1.66,0); rope.rotation.x=Math.PI/2;
+  for(const s of[-1,1]){ const h=m(new THREE.CylinderGeometry(.07,.05,.3,5),dark,s*.6,1.3,0); h.rotation.z=s*.25; }
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(.34,.4,.12,7),MAT.beam); base.position.y=.06; base.castShadow=true; g.add(base);
+  // step 4 : on the apron outside your cave's mouth (the first spot that is free)
+  let x=0, z=0; for(const [ac,dp] of [[4,-7],[-4,-7],[5,-4],[-5,-4],[0,-9]]){ const q=caveAt(ac,dp); x=q.x; z=q.z; if(!solidAt(x,z,1.1)) break; }
+  g.position.set(x,hAt(x,z),z); scene.add(g); addSolid(x,z,.5,.5,0,hAt(x,z)+1.9);
+  const c={kind:'dummy',g,sw,pos:g.position.clone(),hp:9999,max:9999,dead:false,seen:false,state:'idle',t:0,cd:0,vel:V3(),wob:0,wv:0,wa:0,tall:1.9};
+  CREATURES.push(c); return c; })();
+function updateDummy(c,dt){ c.wv+=(-c.wob*70-c.wv*5)*dt; c.wob+=c.wv*dt; c.sw.rotation.set(Math.cos(c.wa)*c.wob*.12,0,-Math.sin(c.wa)*c.wob*.12); }
+
+// ----- 11_stats.js
+// ===================== 11 STATS : step 2 of the design document (section 10). The hero's stats come from what he wears and his weapon,
+// the hits follow the formula of 10.3, the creatures get the stats of 10.4 and 10.10, the effects of 10.5. Every number is in data/balance.json
+const BAL=DATA.balance;
+S.worn={}; S.weapon='bare_fists'; S.fx={};   // what he wears, by slot ; his weapon ; the effects on him now
+// ---------- the hero's stats (10.1 and 10.2)
+function heroStats(){ const H=BAL.hero, C=BAL.caps, w=BAL.weapons[S.weapon]||BAL.weapons.bare_fists;
+  const s={health:H.health,defense:H.defense,attack:H.attack,speed_pct:H.speed_pct,attack_speed_pct:0,crit:H.crit,lifesteal:H.lifesteal,poison_res:H.poison_res,cold_res:H.cold_res,damage_reduction:H.damage_reduction,damage_bonus:0,style:H.style};
+  for(const p of Object.values(S.worn)){ const P=BAL.pieces[p.id]; if(!P) continue; const q=p.q||1;   // 10.8 : every stat of a piece x its quality
+    for(const k of['health','defense','attack','crit','lifesteal','poison_res','cold_res','damage_reduction','damage_bonus','style']) if(P[k]) s[k]+=P[k]*q;
+    if(P.speed_pct) s.speed_pct+=P.speed_pct*q; if(P.attack_speed_pct) s.attack_speed_pct+=P.attack_speed_pct*q; }
+  s.attack+=w.attack; s.weapon=w.name; s.attack_speed=w.attack_speed*(1+s.attack_speed_pct/100);
+  if(S.fx.slow) s.speed_pct-=S.fx.slow.pct, s.attack_speed*=1-S.fx.slow.pct/100;
+  if(S.fx.armor) s.defense*=1-S.fx.armor.pct*S.fx.armor.n/100;
+  s.speed_pct=clamp(s.speed_pct,C.speed_min_pct,C.speed_max_pct); s.crit=Math.min(C.crit_max,s.crit); s.lifesteal=Math.min(C.lifesteal_max,s.lifesteal);
+  s.damage_reduction=Math.min(C.damage_reduction_max,s.damage_reduction); s.poison_res=Math.min(C.res_max,s.poison_res); s.cold_res=Math.min(C.res_max,s.cold_res);
+  s.health=Math.round(s.health); s.defense=Math.round(s.defense); s.attack=Math.round(s.attack); return s; }
+function heroSpeedPct(){ return heroStats().speed_pct; }       // it picks the light, normal or heavy roll and scales walking and running
+function heroMaxHp(){ return heroStats().health; }
+function heroCritChance(){ return heroStats().crit; }
+// ---------- the damage of a hit (10.3) : Att x hit multiplier x 100 / (100 + Def of the target) x 2 if critical x random 0.9-1.1 x (1 - Red of the target)
+function rollDamage(att,mult,def,crit,red){ const D=BAL.damage; return att*mult*100/(100+Math.max(0,def))*(crit?BAL.hero.crit_mult:1)*RS(D.random_min,D.random_max)*(1-(red||0)); }
+function heroHitDamage(c,crit,mult=1){ const s=heroStats(), w=BAL.weapons[S.weapon]||{};
+  const n=rollDamage(s.attack,mult,c.def||0,crit,c.red)*(1+s.damage_bonus)*(1+(w.fist_damage_bonus||0));
+  return Math.max(1,Math.round(n)); }
+// a creature's attack : its fixed damage, lowered by the hero's Defense, never under the boss minimum (10.11)
+function heroDamageTaken(n,from,min){ const s=heroStats(); let d=rollDamage(n,1,s.defense,false,s.damage_reduction); if(min) d=Math.max(min,d); return Math.max(1,Math.round(d)); }
+// life stolen back on each hit (10.1), half while he bleeds (10.5)
+function heroLifesteal(dmg){ const s=heroStats(); if(!s.lifesteal||player.dead) return; const k=S.fx.bleed?BAL.damage.lifesteal_while_bleeding:1; S.hp=Math.min(s.health,S.hp+dmg*s.lifesteal*k); renderLife(); }
+// ---------- wearing a piece and holding a weapon
+function wearStats(p){ const P=BAL.pieces[p.id]; if(!P) return; S.worn[P.slot]=p; const m=heroMaxHp(); if(S.hp>m) S.hp=m; renderLife(); renderStats(); }
+function holdWeapon(id){ S.weapon=id; setPunchSpeed(heroStats().attack_speed); renderStats(); }
+// ---------- the creatures (10.4 and 10.10)
+function creatureKey(c){ return c.kind==='hound'?(c.mother?'packmother':'hound'):c.kind==='beast'?c.bk:c.kind==='goblin'?c.gk:c.kind==='rider'?'rider':null; }
+function creatureStats(key){ const B=BAL.creatures[key]; if(!B) return null; const F=BAL.formula, n=B.difficulty;
+  if(B.health) return {health:B.health,attack:B.attack,defense:B.defense,rank:B.rank};
+  const r=B.rank==='more_rare'?F.more_rare:{health:1,attack:1,defense:1};
+  return {health:Math.round((F.health[0]+F.health[1]*n)*r.health),attack:Math.round((F.attack[0]+F.attack[1]*n)*r.attack),defense:Math.round((F.defense[0]+F.defense[1]*n)*r.defense),rank:B.rank}; }
+const BOSS_RANKS=['chief','very_rare','king'];
+function applyBalance(){ const B=BAL.creatures;
+  BEAST_K.imp.dmg=B.imp.attacks.claws; BEAST_K.brute.dmg=B.brute.attacks.ground_slam;
+  GOB_K.grunt.dmg=B.grunt.attacks.knife; GOB_K.spear.dmg=B.spear.attacks.spear; GOB_K.shaman.dmg=B.shaman.attacks.orb; GOB_K.boss.dmg=B.boss.attacks.belly; GOB_K.boss.min=B.boss.minimum.belly; GOB_K.guard.dmg=B.guard.attacks.axe;
+  RIDER_K.damage=B.rider.attacks.sword; RIDER_K.min=B.rider.minimum.sword;
+  for(const c of CREATURES){ const k=creatureKey(c), st=k&&creatureStats(k); if(!st) continue; c.hp=c.max=st.health; c.def=st.defense; c.rank=st.rank; c.boss=BOSS_RANKS.includes(st.rank); c.bname=B[k].name; } }
+const HOUND_LEAP=()=>BAL.creatures.hound.attacks.leap;
+// ---------- the effects (10.5) on the hero. Damage over time is a fixed number per second ; freeze, shock and stun stop him
+function addEffect(kind,o={}){ const E=BAL.effects, f=S.fx;
+  if(kind==='armor'){ const a=f.armor||{n:0,pct:o.pct||20}; a.n=Math.min(E.armor_break_max_stacks,a.n+1); a.t=o.s||E.armor_break_s; f.armor=a; }
+  else f[kind]={t:o.s||E[kind+'_s']||1,dps:o.dps||0,pct:o.pct||0}; renderEffects(); }
+function heroStopped(){ return !!(S.fx.freeze||S.fx.shock||S.fx.stun||S.fx.grab); }
+let _zoneTick=0;
+function tickEffects(dt){ if(player.dead){ if(Object.keys(S.fx).length){ S.fx={}; renderEffects(); } return; }
+  const s=heroStats(); let dot=0, changed=false;
+  for(const [k,e] of Object.entries(S.fx)){ e.t-=dt; if(e.dps) dot+=k==='poison'?e.dps*(1-s.poison_res/100):e.dps; if(e.t<=0){ delete S.fx[k]; changed=true; } }
+  // the poison of the Glimmerhollow (10.5) : (poison - RPoi) x 0.1 Life per second, stronger towards the Crystal Heart
+  const Z=BAL.zones.glimmerhollow_poison, hk=hollowK(player.pos.x,player.pos.z);
+  S.zonePoison=hk>.35?Math.round(lerp(Z.edge,Z.heart,clamp((hk-.35)/.6,0,1))):0;
+  if(S.zonePoison>s.poison_res&&GAME.state==='play'&&!cam.cine) dot+=(S.zonePoison-s.poison_res)*Z.per_point_per_s;
+  S.dot=dot; if(dot>0){ S.hp-=dot*dt; _zoneTick-=dt; if(_zoneTick<=0){ _zoneTick=1; dmgNum(player.pos.clone().add(V3(0,2.1,0)),'-'+(Math.round(dot*10)/10),'poison'); } renderLife(); if(S.hp<=0) die(); }
+  tickHeal(dt); if(changed) renderEffects(); }
+// ---------- bandages (10.6) : 1 linen = 3 bandages, at the bench. H : 80 Life in 2 seconds. 5 at most. They work in a fight
+S.bandages=0; S.heal=null;
+function sewBandages(r){ const B=BAL.bandage; if(!canSew(r)||(S.bandages||0)>=B.max){ SFX.blip(); return; } for(const [k,n] of Object.entries(r.need)) S.mat[k]-=n;
+  S.bandages=Math.min(B.max,S.bandages+B.per_linen); SFX.sew(); SFX.loot(); toast(0,r.n,'H to use one : '+B.heal+' Life in '+B.heal_s+' s.'); renderInv(); renderSew(); }
+function useBandage(){ const B=BAL.bandage; if(player.dead||GAME.state!=='play'||UI.sewOpen||UI.dlg) return;
+  if(!S.bandages){ msg('No bandages. Sew some at your bench (1 linen = 3).',1.8); SFX.blip(); return; }
+  if(S.heal){ return; } if(S.hp>=heroMaxHp()){ msg('You are not hurt.',1.2); return; }
+  S.bandages--; S.heal={t:B.heal_s,per:B.heal/B.heal_s}; SFX.sew(); msg('Bandage',1); renderInv(); }
+function tickHeal(dt){ const h=S.heal; if(!h) return; if(player.dead){ S.heal=null; return; } const k=Math.min(dt,h.t); h.t-=dt; S.hp=Math.min(heroMaxHp(),S.hp+h.per*k); renderLife(); if(h.t<=0) S.heal=null; }
+// ---------- the HUD : the effects under the life bar, the stats panel (I, design document 3.9)
+function renderEffects(){ const e=$('fx'); if(!e) return; const N={poison:'Poisoned',bleed:'Bleeding',burn:'Burning',slow:'Slowed',freeze:'Frozen',shock:'Shocked',stun:'Stunned',armor:'Armor broken',grab:'Grabbed'};
+  e.innerHTML=Object.keys(S.fx).map(k=>`<span class="fx-${k}">${N[k]||k}${k==='armor'&&S.fx.armor.n>1?' ×'+S.fx.armor.n:''}</span>`).join('')+(S.zonePoison>0?`<span class="fx-poison">Spore poison ${S.zonePoison}</span>`:''); }
+function renderStats(){ const e=$('stats'); if(!e) return; const s=heroStats(), pct=x=>Math.round(x*100)+' %';
+  const worn=Object.entries(S.worn).map(([sl,p])=>`<div class="wr"><b>${sl}</b> ${p.name||p.id}</div>`).join('')||'<div class="wr dim">Nothing sewn yet. Rags.</div>';
+  e.innerHTML=`<h3>${s.weapon}</h3>${worn}<table>
+    <tr><td>Life</td><td>${s.health}</td><td>Defense</td><td>${s.defense}</td></tr>
+    <tr><td>Attack</td><td>${s.attack}</td><td>Speed</td><td>${Math.round(s.speed_pct)} %</td></tr>
+    <tr><td>Attack speed</td><td>${s.attack_speed.toFixed(2)} /s</td><td>Crit</td><td>${pct(s.crit)}</td></tr>
+    <tr><td>Lifesteal</td><td>${pct(s.lifesteal)}</td><td>Damage cut</td><td>${pct(s.damage_reduction)}</td></tr>
+    <tr><td>Poison res.</td><td>${s.poison_res}</td><td>Cold res.</td><td>${s.cold_res}</td></tr></table>
+    <div class="dim">What you sew, you wear. <kbd>I</kbd> to close</div>`; }
+function toggleStats(on){ const e=$('stats'); if(!e) return; on=on??!e.classList.contains('on'); if(on) renderStats(); e.classList.toggle('on',on); }
+applyBalance(); STATS_READY=true; S.hp=heroMaxHp(); renderLife();
+
+// ----- 12_look.js
+// ===================== 12 LOOK : the old-PS2 materials and the round shadows (design document 00.10 and 16.2, step 0 of 00.6)
+// "No normal maps, no PBR, no soft shadows. Round shadows under the characters and the creatures." Key F3 switches it, to compare with the old look.
+const LOOK={on:!new URLSearchParams(location.search).has('modern'), mats:new WeakMap(), back:new WeakMap()};
+const _plainOBC=THREE.Material.prototype.onBeforeCompile;   // a material with its own shader patch (the waving grass) is left alone
+// a modern (PBR) material becomes a plain lit one : same picture and colours, no normal map, no roughness or metal. Made once and shared, like the original.
+function ps2Mat(m){ let l=LOOK.mats.get(m); if(l) return l;
+  l=new THREE.MeshLambertMaterial({map:m.map,vertexColors:m.vertexColors,emissiveMap:m.emissiveMap,emissiveIntensity:m.emissiveIntensity,side:m.side,
+    transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest,alphaMap:m.alphaMap,aoMap:m.aoMap,aoMapIntensity:m.aoMapIntensity,depthWrite:m.depthWrite,fog:m.fog,flatShading:m.flatShading,
+    polygonOffset:m.polygonOffset,polygonOffsetFactor:m.polygonOffsetFactor,polygonOffsetUnits:m.polygonOffsetUnits});
+  // the colours stay the SAME objects, so a hit flash or a lit window changes both looks. Metal keeps a darker colour (it had almost no diffuse light)
+  if(m.metalness>.05) l.color.copy(m.color).multiplyScalar(1-m.metalness*.6); else l.color=m.color;
+  l.emissive=m.emissive; l.name=m.name; l.userData=m.userData;
+  LOOK.mats.set(m,l); LOOK.back.set(l,m); return l; }
+// the characters and the creatures : they get a round shadow and stop drawing into the shadow map
+function lookActors(all){ const a=[player.g,...GUARDS]; for(const v of FOLK) a.push(v.g); for(const c of CREATURES) if(all||!c.dead&&(!c.wrap||c.wrap.visible)) a.push(c.g); for(const d of DWARVES) a.push(d.g); for(const n of DUNMERE.list) if(!n.off) a.push(n.g); return a; }
+const BLOB=(()=>{ const cv=document.createElement('canvas'); cv.width=cv.height=64; const x=cv.getContext('2d'), gr=x.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,'rgba(0,0,0,.85)'); gr.addColorStop(.5,'rgba(0,0,0,.6)'); gr.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=gr; x.fillRect(0,0,64,64);
+  const geo=new THREE.PlaneGeometry(1,1); geo.rotateX(-Math.PI/2);
+  const mat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),color:0x000000,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
+  const m=new THREE.InstancedMesh(geo,mat,256); m.frustumCulled=false; m.renderOrder=1; m.count=0; scene.add(m); return m; })();
+const _bm=new THREE.Matrix4(), _bq=new THREE.Quaternion(), _bs=new THREE.Vector3(), _bp=new THREE.Vector3(), _bb=new THREE.Box3();
+function blobR(g){ let r=g.userData.blobR; if(r==null){ _bb.setFromObject(g); const w=Math.max(_bb.max.x-_bb.min.x,_bb.max.z-_bb.min.z); r=g.userData.blobR=clamp(isFinite(w)?w*.75:.65,.62,3.4); } return r; }
+// some pieces are added to the world after the start (the town fills in while you play) : every 2 s, the new ones get the same materials
+let _lookT=0;
+function lookSweep(){ scene.traverse(o=>{ if(!o.isMesh) return; const m=o.material; if(m&&m.isMeshStandardMaterial&&m.onBeforeCompile===_plainOBC) o.material=ps2Mat(m); else if(Array.isArray(m)) o.material=m.map(x=>x&&x.isMeshStandardMaterial&&x.onBeforeCompile===_plainOBC?ps2Mat(x):x); }); }
+function tickBlobs(raw=0){ if(!LOOK.on){ BLOB.count=0; return; } let n=0; _lookT-=raw; if(_lookT<=0){ _lookT=2; lookSweep(); }
+  for(const g of lookActors()){ if(n>=256) break; if(!g||!g.parent||!g.visible) continue;
+    g.getWorldPosition(_bp); if(_bp.distanceToSquared(camera.position)>70*70) continue;
+    const r=blobR(g)*2; _bp.y=hAt(_bp.x,_bp.z)+.04; _bs.set(r,1,r); _bm.compose(_bp,_bq,_bs); BLOB.setMatrixAt(n++,_bm); }
+  BLOB.count=n; BLOB.instanceMatrix.needsUpdate=true; }
+function setLook(on){ LOOK.on=on;
+  const swap=m=>{ if(!m) return m; if(on) return (m.isMeshStandardMaterial&&m.onBeforeCompile===_plainOBC)?ps2Mat(m):m; return LOOK.back.get(m)||m; };
+  scene.traverse(o=>{ if(!o.isMesh) return; o.material=Array.isArray(o.material)?o.material.map(swap):swap(o.material); });
+  for(const g of lookActors(true)) g&&g.traverse(o=>{ if(!o.isMesh||o===BLOB) return; if(o.userData.castKeep==null) o.userData.castKeep=o.castShadow; o.castShadow=on?false:o.userData.castKeep; });
+  renderer.shadowMap.type=on?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;   // hard edges : no soft shadows
+  scene.traverse(o=>{ if(!o.material) return; for(const m of [].concat(o.material)) m.needsUpdate=true; });
+  if(!on) BLOB.count=0; }
+setLook(LOOK.on);
+
+// ----- 13_attacks.js
+// ===================== 13 ATTACKS : step 3 of the design document. The demo creatures get the attacks of section 10.11 they were missing,
+// each one announced (10.9.7 : at least 0.4 s, 0.8 s for a heavy one), each one taking a fixed number of Life. The numbers are in data/balance.json
+const MOVE=k=>BAL.creatures[k].moves;
+// ---------- thrown things : the imps' embers, the Brute's stones. They fly in an arc and a roll goes through them
+const SHOTS=[];
+const SHOT_G=new THREE.IcosahedronGeometry(1,0);
+function throwShot(from,o){ const to=player.pos.clone().add(V3(player.vel?player.vel.x*.3:0,1,player.vel?player.vel.z*.3:0)); const dx=to.x-from.x, dz=to.z-from.z, d=Math.hypot(dx,dz)||1, T=d/o.speed;
+  const m=new THREE.Mesh(SHOT_G,new THREE.MeshBasicMaterial({color:new THREE.Color(o.color).multiplyScalar(o.glow||1)})); m.scale.setScalar(o.size); m.position.copy(from); scene.add(m);
+  SHOTS.push({m,v:V3(dx/T,(to.y-from.y)/T+4.9*T,dz/T),life:T+1.2,o}); }
+function updateShots(dt){ for(let i=SHOTS.length-1;i>=0;i--){ const s=SHOTS[i], p=s.m.position; s.life-=dt; s.v.y-=9.8*dt; p.addScaledVector(s.v,dt); s.m.rotation.x+=dt*7; s.m.rotation.y+=dt*5;
+    if(s.o.trail) GLOWP.spawn(p.x,p.y,p.z,RS(-.3,.3),RS(0,.4),RS(-.3,.3),.35,.14,COL(s.o.color).multiplyScalar(2),1,0,0,.95);
+    const td=Math.hypot(player.pos.x-p.x,player.pos.y+1-p.y,player.pos.z-p.z); let end=s.life<=0||p.y<hAt(p.x,p.z)+.05||solidAt(p.x,p.z,.1)&&p.y<hAt(p.x,p.z)+3;
+    if(!end&&td<.8+s.o.size&&!player.dead&&!player.iframe){ if(hurtPlayer(s.o.dmg,p,s.o.min||0)&&s.o.burn) addEffect('burn',{dps:s.o.burn,s:s.o.burn_s}); end=true; }
+    if(end){ burst(p.clone(),s.o.color,s.o.size>.25?30:18,3,.6); if(s.o.size>.25){ SHAKE=Math.max(SHAKE,dxz(player.pos,p)<8?.5:.1); } scene.remove(s.m); s.m.material.dispose(); SHOTS.splice(i,1); } } }
+function emberThrow(c){ const M=MOVE('imp').ember, p=c.pos.clone().add(V3(Math.sin(c.h)*.5,1.1,Math.cos(c.h)*.5)); throwShot(p,{speed:13,dmg:M.damage,burn:M.burn_per_s,burn_s:M.burn_s,color:0xff6a1a,glow:3,size:.14,trail:true}); SFX.slash(); }
+function stoneThrow(c){ const M=MOVE('brute').stone, p=c.pos.clone().add(V3(Math.sin(c.h)*1.2,2.8,Math.cos(c.h)*1.2)); throwShot(p,{speed:15,dmg:M.damage,color:0x5a5248,size:.42}); SFX.growl(); }
+// ---------- the goblin thief : no damage, he takes one fabric and keeps it until he dies (10.11, Blackwood)
+const STEAL_ORDER=['silk','spore','hide','fur','cotton'];
+function goblinSteal(c){ const k=STEAL_ORDER.find(k=>(S.mat[k]||0)>0); if(!k) return false; S.mat[k]--; (c.stolen=c.stolen||[]).push(k); renderInv(); renderGoals();
+  msg('A goblin thief snatches your '+FABRICS[k].n+' ! Kill him to get it back.',2.6); beep(1300,.12,'square',.04); beep(900,.16,'square',.03,.08); return true; }
+// ---------- the Hollow Rider's icy cry : no damage, you are slowed 3 s (10.11, The Moor)
+function riderCry(c){ const M=MOVE('rider').cry; addEffect('slow',{pct:M.slow_pct,s:M.slow_s}); msg('An icy cry. Your legs go heavy.',2); SFX.shriek(); for(let i=0;i<30;i++) GLOWP.spawn(c.pos.x+RS(-1,1),c.pos.y+2.2,c.pos.z+RS(-1,1),RS(-4,4),RS(0,1),RS(-4,4),1.1,.3,COL(0x9af0ff).multiplyScalar(2),1,0,0,.92); }
+
+// ----- 13b_blackwood.js
+// ===================== 13b BLACKWOOD : step 3 of the design document, the creatures of Blackwood (section 7.1) the demo was missing.
+// The Pack Mother and her pack (some nights only), the 4 Pocket Guards of the goblin camp, the shaman's heal, the Pocket King's thrown junk and his reinforcements,
+// and the money the goblins carry. The numbers are in data/balance.json
+function setCreatureStats(c){ const k=creatureKey(c), st=k&&creatureStats(k); if(!st) return c; c.hp=c.max=st.health; c.def=st.defense; c.rank=st.rank; c.boss=BOSS_RANKS.includes(st.rank); c.bname=BAL.creatures[k].name; return c; }
+function wrapCreature(c){ const w=new THREE.Group(); scene.add(w); w.add(c.g); c.wrap=w; return c; }
+// ---------- The Pack Mother : a giant Gloomhound, 2.4 m at the shoulder, almost black with grey streaks. 1 night in 6, with 4 Gloomhounds (7.1)
+const PACK={out:false,wasNight:false,mother:null,escorts:[],force:new URLSearchParams(location.search).has('packmother')};
+const PACK_DEN=(()=>{ let b=HOUND_HOMES[0], bd=1e9; for(const h of HOUND_HOMES){ const d=Math.hypot(h[0]-GCAMP.x,h[1]-GCAMP.z); if(d<bd){ bd=d; b=h; } } return [b[0],b[1]]; })();   // the den closest to the goblin camp : the back of Blackwood
+function hidePack(c){ c.dead=true; c.state='dead'; c.g.visible=false; c.respawn=1e9; }
+{ const m=wrapCreature(spawnHound(PACK_DEN)); m.mother=true; m.g.scale.setScalar(1.1*2.4/1.12); setCreatureStats(m);
+  m.g.traverse(o=>{ if(o.isMesh&&o.material&&o.material.color&&!o.material.emissive?.getHex?.()){ o.material=o.material.clone(); o.material.color.multiplyScalar(.55); } });   // darker fur
+  PACK.mother=m; hidePack(m);
+  for(let i=0;i<BAL.creatures.packmother.moves.escort;i++){ const e=wrapCreature(spawnHound([PACK_DEN[0]+RS(-5,5),PACK_DEN[1]+RS(-5,5)])); e.escort=true; setCreatureStats(e); hidePack(e); PACK.escorts.push(e); } }
+function bringOut(c,x,z){ Object.assign(c,{dead:false,hp:c.max,state:'wander',seen:false,howled:false,poise:0,t:0,cd:1,tgt:null}); c.pos.set(x,0,z); c.pos.y=hAt(x,z); c.g.rotation.z=0; c.g.position.copy(c.pos); c.g.visible=true; }
+function packOut(){ PACK.out=true; bringOut(PACK.mother,PACK_DEN[0],PACK_DEN[1]); for(const e of PACK.escorts) bringOut(e,PACK_DEN[0]+RS(-6,6),PACK_DEN[1]+RS(-6,6));
+  SFX.howl(); setTimeout(()=>SFX.howl(),900); msg('A long howl rolls over the whole island. The Pack Mother is out tonight.',4); }
+function packIn(){ PACK.out=false; hidePack(PACK.mother); for(const e of PACK.escorts) hidePack(e); }
+function killMother(c){ c.g.userData.bite=false; c.respawn=1e9; const n=BAL.creatures.packmother.loot.pelt;
+  for(let i=0;i<n;i++) dropLoot(c.pos.clone().add(V3(i?RS(-2,2):0,0,i?RS(-2,2):0)),'pelt');
+  burst(c.pos.clone().add(V3(0,1.6,0)),0x4af0ff,160,9,1.6); msg('The Pack Mother goes down. Her pelt is almost black.',3.5); }
+// the howl : once, under half her Life, 2 more Gloomhounds come
+function motherHowl(m){ m.howled=true; const M=BAL.creatures.packmother.moves; let n=0;
+  for(const e of PACK.escorts) if(e.dead&&n<M.howl_calls){ bringOut(e,m.pos.x+RS(-8,8),m.pos.z+RS(-8,8)); e.state='chase'; n++; }
+  while(n<M.howl_calls){ const e=wrapCreature(spawnHound([m.pos.x+RS(-8,8),m.pos.z+RS(-8,8)])); e.escort=true; setCreatureStats(e); e.state='chase'; PACK.escorts.push(e); n++; }
+  SFX.howl(); msg('The Pack Mother howls. Two more hounds answer.',2.5); }
+// ---------- the 4 Pocket Guards of the camp (7.1)
+if(HUM_OK) for(let i=0;i<4;i++){ const a=i/4*6.28+.4; setCreatureStats(spawnGoblin('guard',GCAMP.x+3+Math.sin(a)*5,GCAMP.z+3+Math.cos(a)*5)); }
+// ---------- the Pocket King : junk thrown 3 in a row, and 2 goblin thieves every 20 s (10.11)
+const JUNK=[0x8a7a5a,0x5a6a7a,0x7a3a2a,0xa8a090,0x3a5a3a];
+function junkThrow(c){ const p=new THREE.Vector3(); c.g.userData.hands[1].getWorldPosition(p); const B=BAL.creatures.boss;
+  throwShot(p,{speed:14,dmg:B.attacks.throw,min:B.minimum.throw,color:JUNK[Math.floor(Math.random()*JUNK.length)],size:.2}); }
+function kingMoves(c,dt){ const M=MOVE('boss'), d=dxz(c.pos,player.pos);
+  if(c.kq&&c.kq.length){ c.kt+=dt; while(c.kq.length&&c.kt>=c.kq[0]){ c.kq.shift(); junkThrow(c); } }
+  c.tcd=(c.tcd??3)-dt;
+  if(c.state==='chase'&&c.tcd<=0&&c.cd<=0&&d>M.throw.range_m[0]&&d<M.throw.range_m[1]){ const T=M.throw; c.tcd=T.cooldown_s; c.state='recover'; c.t=T.wind_s+T.gap_s*T.count+.4; c.kt=0;
+    c.kq=Array.from({length:T.count},(_,i)=>T.wind_s+i*T.gap_s); c.g.userData.swingT=c.g.userData.swingD=c.t; gobYell(c); }   // he digs in his pockets (the wind-up), then throws
+  if(c.seen&&c.state!=='wander'&&d<30){ c.callT=(c.callT??M.call.every_s)-dt;
+    if(c.callT<=0){ c.callT=M.call.every_s; const mine=CREATURES.filter(g=>g.called&&!g.dead).length; let n=Math.min(M.call.count,M.call.max_alive-mine);
+      for(const g of CREATURES) if(n>0&&g.called&&g.dead&&g.respawn>0){ Object.assign(g,{dead:false,hp:g.max,state:'chase',seen:true,staggerAcc:0,stolen:null}); g.pos.set(c.pos.x+RS(-4,4),0,c.pos.z+RS(-4,4)); g.pos.y=hAt(g.pos.x,g.pos.z); humRevive(g.g); g.g.visible=true; n--; }
+      while(n-->0){ const g=setCreatureStats(spawnGoblin('grunt',c.pos.x+RS(-4,4),c.pos.z+RS(-4,4))); g.called=true; g.state='chase'; g.seen=true; g.home=GCAMP; }
+      beep(1700,.1,'square',.03); beep(2100,.14,'square',.03,.12); msg('The Pocket King whistles. Two thieves come running.',2.2); } } }
+// ---------- the shaman heals the goblins around him : 15 Life every 8 s (7.1)
+function shamanHeal(c,dt){ if(!c.seen||c.state==='wander') return; const M=MOVE('shaman'); c.healT=(c.healT??M.heal_every_s)-dt; if(c.healT>0) return; c.healT=M.heal_every_s;
+  for(const g of CREATURES){ if(g.kind!=='goblin'||g.dead||g.hp>=g.max||dxz(g.pos,c.pos)>M.heal_radius_m) continue; g.hp=Math.min(g.max,g.hp+M.heal);
+    dmgNum(g.pos.clone().add(V3(0,1.5,0)),'+'+M.heal,'poison'); for(let i=0;i<10;i++) GLOWP.spawn(g.pos.x+RS(-.4,.4),g.pos.y+RS(.3,1.4),g.pos.z+RS(-.4,.4),0,RS(.6,1.4),0,.5,.12,COL(0x6aff5a).multiplyScalar(2),1,0,0,.95); } }
+{ const _ug=updateGoblin; updateGoblin=function(c,dt,t){ if(!c.dead&&GAME.state==='play'){ if(c.gk==='boss') kingMoves(c,dt); else if(c.gk==='shaman') shamanHeal(c,dt); } _ug(c,dt,t); }; }
+// ---------- what the goblins carry : money (and the guards' Imp hide)
+{ const _kg=killGoblin; killGoblin=function(c){ _kg(c); const L=BAL.creatures[c.gk]?.loot; if(!L) return;
+  if(L.money){ const n=L.money[0]+Math.floor(Math.random()*(L.money[1]-L.money[0]+1)); S.money+=n; renderMoney(); dmgNum(c.pos.clone().add(V3(0,1.7,0)),'+'+n+' $',''); }
+  if(L.hide) for(let i=0;i<L.hide;i++) dropLoot(c.pos.clone().add(V3(RS(-1.2,1.2),0,RS(-1.2,1.2))),'hide'); }; }
+// ---------- each frame
+function tickBlackwood(dt){ const night=S.nightK>.55;
+  if(night&&!PACK.wasNight&&(PACK.force||Math.random()<BAL.creatures.packmother.moves.night_chance)) packOut();
+  if(!night&&PACK.wasNight&&PACK.out) packIn(); PACK.wasNight=night;
+  const m=PACK.mother; if(PACK.out&&!m.dead&&!m.howled&&m.hp<m.max*BAL.creatures.packmother.moves.howl_below) motherHowl(m); }
+
+// ----- 14_valley_flow.js
+// ===================== 14 VALLEY FLOW : the start of the game (design document 00.7, steps 1 and 2 ; the lines : 15.5)
+// The machine from Gideon's stall, Mother Agathe's bins, Hobb Garrow and his Ember Coat, the journal (J), the members counter.
+// The places are built elsewhere : the Low (04d_dunmere.js), your cave (04e_cave.js), the barrier and Hobb (04f_exit.js), Blackwood (04g).
+// The numbers are in data/balance.json, block "valley". The opening scene is 15_start.js.
+const VAL=()=>(DATA.balance&&DATA.balance.valley)||{};
+const VPRICE=()=>(VAL().machine||{}).treadle_price??40;
+const VBIN=()=>(VAL().bins||{}).rag||{price:3,odds:[.8,.18,.02],pool:[['cotton','twill','oldfur'],['flannel','corduroy','fleece'],['denim']]};
+S.money=VAL().start_money??S.money;
+const FLOW={knock:null,lastCur:null,goalsKey:'',goalsT:0,journal:false,shown:false};
+const hasPiece=id=>S.pieces.some(p=>p.id===id);
+const coatMade=()=>hasPiece('ember');
+const hobbMission=()=>S.st.hobb>=1&&!S.st.gateOpen;
+
+// ---------- Gideon Thrupp's Machine Stall (11.3 : the Treadle Machine, 40 $). It goes in your bag ; you set it up in your cave
+function buyMachine(){ const G='Gideon Thrupp';
+  if(S.st.machine!=='none'){ say(G,[pickS(['Pedal, wheel, needle. Older than me and it still runs. Mind your fingers.','She runs on oil and patience. Mostly patience.','Eh? You again. The machine treating you right?'])]); return; }
+  const price=VPRICE(), pay=Math.min(price,S.money), short=pay<price;
+  S.money-=pay; S.st.machine='bag'; renderMoney(); SFX.loot(); renderGoals();
+  say(G,short?['A Treadle Machine. Forty.','<i>(You empty your pockets on the counter : '+pay+' $.)</i>','...Short. Take her anyway. You look like you need it more than I need '+(price-pay)+' dollars.','Pedal, wheel, needle. Older than me and it still runs. Mind your fingers.']
+    :['A Treadle Machine. Forty.','<i>(You count forty dollars onto the counter.)</i>','Pedal, wheel, needle. Older than me and it still runs. Mind your fingers.'],
+    ()=>{ toast(0,'Treadle Machine','In your bag. Set it up in your cave.'); renderGoals(); }); }
+{ const n=DUNMERE.npcs.gideon, sp=DUNMERE.spots.treadle;
+  if(n){ n.talk.label=()=>S.st.machine==='none'?`Buy a Treadle Machine · ${VPRICE()} $`:'Talk to Gideon Thrupp'; n.talk.act=buyMachine; }
+  if(sp){ sp.label=()=>`Treadle Machine · ${VPRICE()} $`; sp.act=buyMachine; sp.when=()=>S.st.machine==='none'; } }
+
+// ---------- Mother Agathe's bins (9.5 : the Rag Bin, 3 $ a dig, 80 / 18 / 2 Common / Uncommon / Rare)
+// Two guards against a dead end : the first dig during Hobb's mission always gives Old Fur, and if you are broke she throws you one, once.
+function digBin(){ const A='Mother Agathe', B=VBIN();
+  if(!S.st.binSpins&&!FLOW.metAgathe){ FLOW.metAgathe=true; say(A,["BINS! Three a dig! Nobody cries at Agathe's!",'<i>(Three big wooden bins, full to the brim. Something smells of wet dog.)</i>'],digBin); return; }
+  const needFur=hobbMission()&&!(S.mat.oldfur>0)&&!coatMade();
+  if(S.money<B.price){
+    if(needFur&&!S.st.agatheGift){ S.st.agatheGift=true; S.mat.oldfur=(S.mat.oldfur||0)+1; renderInv(); renderGoals();
+      say(A,['No money? Hmph.','<i>(She pulls a stiff old fur from the bottom of a bin and throws it at your face.)</i>','Take it. It stinks anyway. Next time you pay.'],()=>{ const f=FABRICS.oldfur; toast(f.r,f.n,f.say); SFX.loot(); }); return; }
+    say(A,[`${B.price} a dig. No money, no dig.`]); return; }
+  S.money-=B.price; S.st.binSpins=(S.st.binSpins||0)+1; renderMoney();
+  let k;
+  if(needFur&&!S.st.firstFurOk){ k='oldfur'; S.st.firstFurOk=true; }
+  else { const o=B.odds, r=Math.random(), tier=r<o[0]?0:r<o[0]+o[1]?1:2; k=pickS(B.pool[tier]); }
+  if(!FABRICS[k]) k='cotton';
+  S.mat[k]=(S.mat[k]||0)+1; const f=FABRICS[k]; SFX.blip(); setTimeout(()=>{ toast(f.r,f.n,f.say||'From the bottom of the bin. Still yours now.'); f.r>=2?SFX.mythic():SFX.loot(); },250);
+  msg(`<i>(You dig through the bin. ${B.price} $.)</i>`,1.6); renderInv(); renderGoals(); }
+{ const n=DUNMERE.npcs.agathe;
+  if(n){ n.talk.label=()=>`Dig in Agathe's bins · ${VBIN().price} $`; n.talk.act=digBin; n.talk.r=2.6; } }
+
+// ---------- Hobb Garrow at the barrier (8.2, 15.5). The Ember Coat : 3 Ember Crystals sewn into Old Fur (the recipe : 01e_map.js)
+function hobbName(){ return S.st.hobb>=1?'Hobb Garrow':'The guard'; }
+function talkHobb(){ const st=S.st, coat=S.pieces.find(p=>p.id==='ember'&&!p.given);
+  if(st.gateOpen){ const first=!FLOW.hobbThanks; FLOW.hobbThanks=true;
+    say('Hobb Garrow',first?['Still warm.','The King has his tailors, but they sew for the pretty ones. You sew for the ones who freeze.']:[pickS(['Still warm.','Mind the dogs out there. They do not mind you.','If anybody asks, you jumped the fence.'])]); return; }
+  if(coat){ giveCoat(coat); return; }
+  if(st.hobb<1){
+    say('The guard',['Halt. King\'s orders : nobody from Dunmere goes past the barrier. Nobody.','<i>(his teeth chatter)</i> ...Three weeks it\'s been raining inside my armour.','I know you. You\'re the one who sews rags.','...Listen. Make me a piece. Something warm. Really warm. And maybe I\'ll look the other way.',
+      'Down in the caves there are red crystals that keep the heat, like embers. Sew them into fur.','I\'m out here all day. In the rain. All. Day.'],
+      ()=>{ st.hobb=1; st.patterns.ember=true; toast(0,'Ember Coat pattern','Wet paper, drawn in charcoal.'); SFX.good(); renderGoals(); }); return; }
+  const need=VAL().hobb||{ember:3,oldfur:1}, hint=[];
+  if((S.mat.ember||0)<need.ember) hint.push('Red crystals. Down in the caves. Like embers.');
+  if((S.mat.oldfur||0)<need.oldfur) hint.push('And fur. Old Agathe in the Low sells anything that ever had a smell.');
+  say('Hobb Garrow',['No coat, no crossing. And hurry up, my moustache is freezing.',...hint.slice(0,1)]); }
+function giveCoat(coat){ const H=HOBB, a=H.home, p=H.pos, look=V3(p.x,p.y+.5,p.z);
+  document.body.classList.add('cine'); cine(V3(p.x+Math.sin(a)*3.6+Math.cos(a)*1.4,p.y+.9,p.z+Math.cos(a)*3.6-Math.sin(a)*1.4),look,1.4);
+  say('',['<i>(You hold out the Ember Coat. The crystals glow in the rain.)</i>'],()=>{ coat.given=true; hobbWarm(); SFX.sew(); burst(look.clone().add(V3(0,.4,0)),0xff6a2a,70,4,1.2);
+    say('Hobb Garrow',['...Oh. Oh, that\'s warm.','<i>(He closes his eyes.)</i>','...Fine. Go. And if anybody asks, you jumped the fence.'],()=>{ S.st.hobb=2; S.st.gateOpen=true; FLOW.hobbThanks=true;
+      cine(V3(BARRIER.x+Math.sin(a)*9,p.y+3.2,BARRIER.z+Math.cos(a)*9),V3(BARRIER.x,p.y+1,BARRIER.z),2.4);
+      setTimeout(()=>{ endCine(); toast(1,'The barrier is open','The old road goes on to Blackwood.'); SFX.fanfare(); renderGoals(); },2600); }); }); }
+if(HOBB&&HOBB.talk){ HOBB.talk.label=()=>{ if(S.st.gateOpen) return 'Talk to Hobb Garrow'; if(S.pieces.some(p=>p.id==='ember'&&!p.given)) return 'Give the Ember Coat to Hobb Garrow'; return S.st.hobb>=1?'Talk to Hobb Garrow':'Talk to the guard'; };
+  HOBB.talk.act=talkHobb; }
+// hit him and he puts you down with one swing of his sword's shaft : no damage, about a second on the ground, two metres back (exit.md)
+function hobbKnock(){ if(FLOW.knock||!HOBB) return; const u=HOBB.g.userData; u.swingT=u.swingD=.42;
+  const dx=player.pos.x-HOBB.pos.x, dz=player.pos.z-HOBB.pos.z, l=Math.hypot(dx,dz)||1;
+  FLOW.knock={t:0,nx:dx/l,nz:dz/l,pushed:0}; addEffect('stun',{s:1.2}); humDie(player.g); player.vx=player.vz=0;   // (the punch in progress just ends : stun stops the next one)
+  SFX.punch(); SFX.hurt(); SHAKE=Math.max(SHAKE,1.3); HITSTOP=4*STEP; }
+function knockTick(dt){ const K=FLOW.knock; if(!K) return; K.t+=dt;
+  if(K.pushed<2.2){ const s=Math.min(2.2-K.pushed,dt*9); moveHero(K.nx*s,K.nz*s); K.pushed+=s; }
+  if(K.t>=1.2&&!K.up){ K.up=true; humRevive(player.g); }
+  if(K.t>=1.35){ FLOW.knock=null; if(GAME.state==='play') say(hobbName(),S.st.gateOpen?['Easy. Still warm, but not that warm.']:['No coat, no crossing. And no funny business either.']); } }
+{ const _strike=strike; strike=function(sw){ const r=_strike(sw);
+  if(sw&&!sw.hobb&&HOBB&&GAME.state==='play'&&!player.dead){ const dx=HOBB.pos.x-player.pos.x, dz=HOBB.pos.z-player.pos.z, d=Math.hypot(dx,dz);
+    if(d<1.9&&(dx*Math.sin(player.h)+dz*Math.cos(player.h))/(d||1)>.3){ sw.hobb=true; hobbKnock(); } }
+  return r; }; }
+
+// ---------- the other people of the Low say a little more now that you live here
+{ const L=(id,lines)=>{ const n=DUNMERE.npcs[id]; if(n) n.talk.act=()=>say(n.name,[pickS(lines)]); };
+  L('vendor',["Carrots don't sell themselves. Neither do rags.","Still alive? The dogs must not like the taste of you.","Up the hill, the cave by the falls. I'd sooner sleep in a bin."]);
+  L('tobin',['Grey wool my whole life. How much?','Grey wool. Grey wool. You ever wear grey wool for thirty years?']); }
+
+// ---------- the journal (J) : what you are doing now, what you did. No marker on the map (00.11)
+// Step 1 first (00.7) ; the demo's goals (Blackwood, Old Moss, the members, the dwarves) come once the barrier is open.
+{ const _base=QUEST.list.bind(QUEST);
+  QUEST.list=function(){ const st=S.st, need=VAL().hobb||{ember:3,oldfur:1}, coat=coatMade(), L=[];
+    const add=(id,t,s,done,soft)=>L.push({id,t,s,done:!!done,soft:!!soft});
+    add('m1','Fetch your sewing machine',`Gideon Thrupp's Machine Stall, in the Low market. A Treadle Machine costs ${VPRICE()} $.`,st.machine!=='none');
+    add('m2','Set the machine up in your cave','The flat rock with the chalk outline, at the back of your cave.',st.machine==='placed');
+    if(st.machine==='placed') add('m3',"Optional · Dig in Mother Agathe's bins",`Behind the Hoard House, in the Low. ${VBIN().price} $ a dig. Fabric to sew with.`,st.binSpins>0,true);
+    add('m4','Find a way out of the valley','The old road leaves the High Street and climbs to Blackwood. Somebody guards it.',st.hobb>=1);
+    if(st.hobb>=1){
+      add('m5',`Ember Crystals (${Math.min(need.ember,S.mat.ember||0)}/${need.ember})`,'Red light in the rock : the low room at the back of your cave. Strike them loose.',coat||(S.mat.ember||0)>=need.ember);
+      add('m6','Old Fur',`Mother Agathe's bins, in the Low. ${VBIN().price} $ a dig.`,coat||(S.mat.oldfur||0)>=need.oldfur);
+      add('m7','Sew the Ember Coat','At your machine.',coat);
+      add('m8','Give the Ember Coat to Hobb Garrow','The barrier on the old road. He is freezing.',st.gateOpen); }
+    if(st.gateOpen){ for(const g of _base()){ if((g.id==='recruit'||g.id==='banner')&&!st.cultOpen) continue; g.soft=g.id==='rider'||g.id.startsWith('dw'); L.push(g); } }
+    if(st.thornFound||st.thornhollowFound) add('thorn','Thornhollow Cottage',`Somebody owns this land. The Land Office on the High Street (${(VAL().thornhollow_price??1200).toLocaleString('en').replace(',',' ')} $).`,false,true);
+    if(st.bramNote) add('bram',"Bram Ashfell went to the goblin camp","His last page : \"If I don't come back, it's the camp.\"",false,true);
+    // the current goal : the demo's own pick once it is your turn, otherwise the first one not done
+    let cur=L.find(g=>g.cur&&!g.done&&!g.soft)||L.find(g=>!g.done&&!g.soft)||L.find(g=>!g.done); L.forEach(g=>g.cur=g===cur);
+    // no spoilers : what you did, what you do now, and the side things you already know about
+    return L.filter(g=>g.done||g.cur||g.soft); }; }
+{ const _rg=renderGoals; renderGoals=function(){ _rg(); const c=QUEST.cur();
+  if(c&&c.id!==FLOW.lastCur&&GAME.state==='play'){ if(FLOW.lastCur!==null) msg(`<small style="font-size:12px;letter-spacing:.3em;color:#ffcf7a">NEW GOAL</small><br>${c.t}`,3.2); }
+  if(GAME.state==='play') FLOW.lastCur=c?c.id:''; }; }
+function setJournal(on){ FLOW.journal=on; $('goals').classList.toggle('shut',!on); }
+{ const st=document.createElement('style'); st.textContent=
+    '#goals.shut{width:auto;padding:7px 12px}#goals.shut h3{margin:0}#goals.shut #glist{display:none}#goals h3 kbd{font:600 10px Spectral,serif;letter-spacing:0;opacity:.7;margin-left:8px}'+
+    // the cinema bars : 2.35:1 (section 15)
+    'body.cine #bars:before,body.cine #bars:after{height:max(0px,calc((100vh - 100vw / 2.35) / 2))}';
+  document.head.appendChild(st);
+  const g=$('goals'); if(g){ g.querySelector('h3').innerHTML='JOURNAL<kbd>J</kbd>'; setJournal(false); }
+  const f=$('fol'); if(f) f.style.display='none'; }
+
+// ---------- keys : J opens the journal, 7 to 9 sew the recipes past the sixth (the Ember Coat is the 7th)
+{ const _ok=onKey; onKey=function(code,e){
+  if(GAME.state==='intro'){ if(UI.dlg&&(code==='KeyE'||code==='Space'||code==='Enter')) nextLine(); return; }   // the opening scene (15_start.js)
+  if(code==='KeyJ'&&GAME.state==='play'&&!UI.dlg){ setJournal(!FLOW.journal); SFX.blip(); return; }
+  if(UI.sewOpen&&GAME.state==='play'&&/^Digit[789]$/.test(code)){ sew(+code.slice(5)-1); return; }
+  return _ok(code,e); }; }
+
+// ---------- every frame : Hobb's knock-down, the cult counter once Old Moss joins, the journal kept fresh
+function flowTick(dt){ if(GAME.state!=='play') return; knockTick(dt);
+  if(S.mossJoined&&!S.st.cultOpen){ S.st.cultOpen=true; const f=$('fol'); if(f) f.style.display=''; renderLife(); }
+  if((FLOW.goalsT-=dt)<=0){ FLOW.goalsT=.5; const L=QUEST.list(), key=L.map(g=>g.id+(g.done?1:0)+(g.cur?'*':'')+g.t).join('|'); if(key!==FLOW.goalsKey){ FLOW.goalsKey=key; renderGoals(); } } }
+{ const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); flowTick(dt); }; }
+
+// ----- 15_start.js
+// ===================== 15 START : scene 1, "the descent" (design document 15.4 #1). Hold Esc 1 s to skip it.
+// A convoy truck on the snowy coast road, a worker's card thrown overboard, the kingdom at sunset, the truck leaves you at the Low market
+// with a bag and 50 $, the vegetable seller (15.5), night falls, you climb to your cave and get the control. First goal : the machine (14_valley_flow.js).
+// The whole scene runs on game time (one tick = one step), so __sdf.sim(n) plays it too. ?play and __sdf.play() skip it.
+
+// ---------- the grey banner of the King on the highest tower (15.4 #1 : "sur la plus haute tour du château, une bannière grise")
+const KING_FLAG=(()=>{ const top=V3(CASTLE.x+9,43.5+62.5,CASTLE.z-14);   // the great tower of 04_town.js buildCastle : gt(9,kz-8,6,40,22), its spire tip
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.09,.11,7,6),MAT.iron); pole.position.set(top.x,top.y+3.2,top.z); scene.add(pole);
+  const geo=new THREE.PlaneGeometry(4.2,2.4,10,4); geo.translate(2.1,0,0);
+  const f=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:0x8e8c8a,side:THREE.DoubleSide})); f.position.set(top.x+.1,top.y+5.4,top.z); f.rotation.y=Math.PI/2; scene.add(f);
+  return {f,base:Float32Array.from(geo.attributes.position.array)}; })();
+function kingFlagTick(){ const F=KING_FLAG, p=F.f.geometry.attributes.position; if(dxz(camera.position,F.f.position)>520) return;
+  for(let i=0;i<p.count;i++){ const x=F.base[i*3]; p.setZ(i,Math.sin(x*1.6-GAME.t*3.4)*x*.09); } p.needsUpdate=true; }
+
+// ---------- the convoy truck : a cab, a canvas-covered box full of people fleeing the Cold, six wheels
+const S1_TRUCK=(()=>{ const g=new THREE.Group(), M=c=>new THREE.MeshLambertMaterial({color:c}), add=(geo,m,x,y,z)=>{ const o=new THREE.Mesh(geo,m); o.position.set(x,y,z); o.castShadow=true; g.add(o); return o; };
+  add(new THREE.BoxGeometry(2.3,.35,6.4),M(0x1e1c1a),0,.78,0);
+  add(new THREE.BoxGeometry(2.2,1.6,1.8),M(0x4a5a4e),0,1.75,2.2); add(new THREE.BoxGeometry(2.0,.6,.05),M(0x1a2228),0,2.1,3.12);   // the cab, its windscreen
+  add(new THREE.BoxGeometry(2.35,2.1,4.3),M(0x6a6452),0,2.05,-1.0);                                                                 // the canvas box
+  for(const z of[-2.4,-1.0,.4]) add(new THREE.BoxGeometry(2.42,.08,.08),M(0x2a2622),0,3.12,z);                                     // its hoops
+  add(new THREE.BoxGeometry(2.2,1.2,.04),M(0x14120f),0,1.65,-3.16);                                                                // the open back : dark
+  const wg=new THREE.CylinderGeometry(.46,.46,.34,10); wg.rotateZ(Math.PI/2); for(const z of[2.1,-1.6,-2.6]) for(const s of[-1,1]) add(wg,M(0x121212),s*1.08,.46,z);
+  const hl=new THREE.MeshBasicMaterial({color:0xffe2a0}), tl=new THREE.MeshBasicMaterial({color:0xff2a1a});
+  for(const s of[-1,1]){ add(new THREE.BoxGeometry(.3,.2,.05),hl,s*.8,1.1,3.12); add(new THREE.BoxGeometry(.2,.14,.05),tl,s*.95,.95,-3.22); }
+  g.visible=false; scene.add(g); return g; })();
+// the worker's card he throws overboard
+const S1_CARD=(()=>{ const t=canvasTex(160,100,(c,W,H)=>{ c.fillStyle='#e9e4d6'; c.fillRect(0,0,W,H); c.fillStyle='#3a5a8a'; c.fillRect(0,0,W,18);
+    c.fillStyle='#efe9df'; c.font='bold 11px sans-serif'; c.fillText('NORTH LINE WORKS · EMPLOYEE',8,13); c.fillStyle='#8a8478'; c.fillRect(10,28,44,56);
+    c.fillStyle='#2a2622'; c.font='10px sans-serif'; c.fillText('No. 04417',64,40); c.fillText('Shift : nights',64,56); c.fillText('Section : cold store',64,72); c.fillStyle='#c0392b'; c.fillText('VOID',112,92); });
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(.34,.21),new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide})); m.visible=false; scene.add(m); return m; })();
+
+// ---------- the overlay : captions on black, the stretched name, the skip hint
+{ const st=document.createElement('style'); st.textContent=
+  '#s1cap{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:720px;text-align:center;font:italic 400 24px Spectral,serif;line-height:1.5;color:var(--cream);opacity:0;transition:opacity 1s;z-index:16;pointer-events:none}#s1cap.on{opacity:1}'+
+  '#s1name{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%) scaleX(1.55);font:700 64px Tinos,"Times New Roman",serif;letter-spacing:.12em;color:#efe9df;text-shadow:0 2px 18px rgba(0,0,0,.6);opacity:0;transition:opacity 1.6s;z-index:16;pointer-events:none;white-space:nowrap}#s1name.on{opacity:1}'+
+  '#s1skip{position:fixed;right:24px;bottom:20px;font:13px Cinzel,serif;letter-spacing:.2em;color:rgba(239,233,223,.55);z-index:16;display:none;pointer-events:none}#s1skip i{display:block;height:2px;margin-top:5px;background:#efe9df;width:0}';
+  document.head.appendChild(st);
+  for(const id of['s1cap','s1name','s1skip']){ const e=document.createElement('div'); e.id=id; document.body.appendChild(e); }
+  $('s1skip').innerHTML='HOLD ESC · SKIP<i></i>'; }
+const s1cap=h=>{ const e=$('s1cap'); if(h){ e.innerHTML=h; e.classList.add('on'); } else e.classList.remove('on'); };
+
+// ---------- the scene
+const SC={on:false,ph:'',t:0,esc:0,stop:0,u:0,card:null};
+function s1Path(u){ const P=SHOREPATH.pts, f=clamp(u*SC.stop,0,P.length-1.001), i=Math.floor(f), k=f-i, a=P[i], b=P[i+1];
+  const x=lerp(a.x,b.x,k), z=lerp(a.z,b.z,k); return {x,z,y:hAt(x,z),h:Math.atan2(b.x-a.x,b.z-a.z)}; }
+function s1Truck(u){ const p=s1Path(u); SC.u=u; S1_TRUCK.position.set(p.x,p.y,p.z); S1_TRUCK.rotation.y=p.h; return p; }
+function s1Cam(P,L){ cam.cine={t:0,dur:1e-4,p0:P.clone(),l0:L.clone(),p1:P.clone(),l1:L.clone()}; }
+function s1Go(ph){ SC.ph=ph; SC.t=0; }
+function scene1(){ GAME.state='intro'; Object.assign(SC,{on:true,esc:0,card:null,off:false,money:false,talk:false,cap:false,mute:false}); document.body.classList.add('cine'); fade(true); $('s1skip').style.display='block';
+  { let bi=0,bd=1e9; SHOREPATH.pts.forEach((p,i)=>{ const d=Math.hypot(p.x-DUNMERE.pos.vendorStall.x,p.z-DUNMERE.pos.vendorStall.z); if(d<bd){ bd=d; bi=i; } }); SC.stop=bi; }
+  S.nightTarget=0; S.nightK=0; S.autoNight=false; S1_TRUCK.visible=true; s1Truck(0); player.g.visible=false;
+  for(let i=0;i<4;i++) noiseBurst(2.6,.05,380,i*2.2,.5);   // the wind
+  s1Go('black'); }
+function sceneTick(dt){ if(!SC.on) return; SC.t+=dt; const t=SC.t;
+  // hold Esc one second to skip (15.4)
+  SC.esc=K('Escape')?SC.esc+dt:0; $('s1skip').lastChild.style.width=Math.min(100,SC.esc*100)+'%'; if(SC.esc>=1){ s1Finish(true); return; }
+  const T=S1_TRUCK, fw=()=>V3(Math.sin(T.rotation.y),0,Math.cos(T.rotation.y));
+  if(SC.ph==='black'){ if(t>1.4){ fade(false); s1Go('road'); } return; }
+  if(SC.ph==='road'){ // wide shot of the truck from behind, snow on the coast road (it thins out : the snow becomes rain, then sun)
+    const p=s1Truck(.5*smooth(t/6.6)+.05*t/6.6), f=fw(); s1Cam(V3(p.x-f.x*11,p.y+4.2,p.z-f.z*11),V3(p.x+f.x*4,p.y+1.8,p.z+f.z*4));
+    if(Math.random()<dt*60*(1-t/7)) for(let i=0;i<4;i++){ const c=camera.position; GLOWP.spawn(c.x+RS(-12,12),c.y+RS(2,7),c.z+RS(-12,12),RS(-.6,.2),RS(-1.8,-1.1),RS(-.3,.3),3.2,.07,COL(0xffffff).multiplyScalar(1.3),.9,0,0,1); }
+    if(t>3.4&&!SC.card){ const b=T.position.clone().addScaledVector(f,-3.3); b.y+=2.1; SC.card={p:b,v:f.clone().multiplyScalar(-2.4).add(V3(RS(-.5,.5),2.6,0)),r:V3(0,0,0)}; S1_CARD.visible=true; SFX.blip(); }
+    if(SC.card) s1CardMove(dt);
+    if(t>4.6){ s1Go('card'); } return; }
+  if(SC.ph==='card'){ // close on the card turning in the wind
+    s1Truck(Math.min(.62,SC.u+dt*.06)); s1CardMove(dt); const c=SC.card.p; s1Cam(V3(c.x+1.1,c.y+.25,c.z+1.1),c);
+    if(t>2.6){ S1_CARD.visible=false; s1Go('pano');
+      cine(V3(58,96,236),V3(170,24,-600),9,V3(-24,92,232),V3(-470,96,-140)); }   // the slow pan, left to right : the Peak, the castle, Blackwood
+    return; }
+  if(SC.ph==='pano'){ if(t>1.6&&t<7.6) $('s1name').classList.add('on'); else $('s1name').classList.remove('on');
+    if(t>8.4){ fade(true); s1Go('fadeA'); } return; }
+  if(SC.ph==='fadeA'){ if(t>1){ s1Truck(.78); s1Go('drop'); fade(false); } return; }
+  if(SC.ph==='drop'){ // the truck stops at the Low market and you get off
+    const p=s1Truck(Math.min(1,.78+.22*smooth(t/2.4))), f=fw(), V=DUNMERE.pos.vendorStall;
+    const hx=lerp(p.x,V.x,.45), hz=lerp(p.z,V.z,.45);
+    if(!SC.off&&t>2.5){ SC.off=true; player.pos.set(hx,hAt(hx,hz),hz); player.prev.copy(player.pos); player.h=Math.atan2(V.x-hx,V.z-hz); player.g.visible=true; SFX.punch(); }
+    if(!SC.off) s1Cam(V3(p.x+f.z*9-f.x*6,p.y+3.4,p.z-f.x*9-f.z*6),V3(p.x,p.y+1.6,p.z));
+    else { const M=V3((hx+V.x)/2,player.pos.y+1.5,(hz+V.z)/2), dx=V.x-hx, dz=V.z-hz, l=Math.hypot(dx,dz)||1;
+      s1Cam(clearShot(M,[V3(M.x-dz/l*5,M.y+.8,M.z+dx/l*5),V3(M.x+dz/l*5,M.y+.8,M.z-dx/l*5),V3(M.x-dx/l*5,M.y+1.6,M.z-dz/l*5),V3(M.x,M.y+5,M.z+5)]),M); }
+    if(SC.off&&t>3.2&&!SC.money){ SC.money=true; msg('<i>(A bag, and '+S.money+' $. That is all.)</i>',3); renderMoney(); }
+    if(SC.off&&t>5&&!SC.talk){ SC.talk=true; s1Vendor(()=>s1Go('leave')); }
+    return; }
+  if(SC.ph==='leave'){ // the truck goes on along the coast, night falls
+    if(t<.1){ S.nightTarget=1; } s1Truck(1+.35*smooth(t/4)); if(t>3.6){ fade(true); s1Go('climb'); } return; }
+  if(SC.ph==='climb'){ // black : no room, no friend ; you climb the valley along Glimmerhollow to the foot of the Peak
+    if(t>.9&&!SC.cap){ SC.cap=true; S1_TRUCK.visible=false; spawnPlayer(); player.prev.copy(player.pos); S.nightK=1;
+      s1cap('(Night falls. No room, no friend.)<br><br>(You climb the valley by the path along Glimmerhollow, to the foot of the Peak. A cave.)'); }
+    if(t>6.2){ s1cap(null); fade(false); s1Go('cave');
+      cine(caveAt(-1.2,6.6,1.7),caveAt(-4.4,11.6,.4),4.4,caveAt(1.6,2.6,2.1),caveAt(-1.6,10.4,.6)); }
+    return; }
+  if(SC.ph==='cave'){ if(t>4.6&&!SC.mute){ SC.mute=true;
+      say('',['<i>(Water running down the rock. An old hearth. A pallet of fir branches.)</i>','<i>(It is disgusting. It is yours.)</i>'],()=>s1Finish(false)); } return; } }
+function s1CardMove(dt){ const C=SC.card; C.v.y-=1.4*dt; C.v.multiplyScalar(1-dt*.25); C.p.addScaledVector(C.v,dt); C.r.x+=dt*5.2; C.r.y+=dt*3.1;
+  S1_CARD.position.copy(C.p); S1_CARD.rotation.set(C.r.x,C.r.y,0); }
+// the vegetable seller of the Low (15.5) : the hero answers with his hands only
+function s1Vendor(done){ const n=DUNMERE.npcs.vendor, V=n?n.name:'Vegetable seller';
+  const seq=[[V,'You took the convoy all the way here for... what, exactly?'],['','<i>(You rub your thumb against your fingers : money.)</i>'],[V,'Doing what job?'],['','<i>(You shrug.)</i>'],
+    [V,'And where are you staying?'],['','<i>(You point up the hill, at the foot of the Peak.)</i>'],[V,'...There? Good luck with the dogs.']];
+  let i=0; const next=()=>{ if(!SC.on) return; if(i>=seq.length){ done(); return; } const [w,l]=seq[i++]; say(w,[l],next); }; next(); }
+function s1Finish(skip){ if(!SC.on) return; SC.on=false;
+  if(UI.dlg){ UI.dlg=null; $('dlg').classList.remove('on'); }
+  s1cap(null); $('s1name').classList.remove('on'); $('s1skip').style.display='none'; S1_TRUCK.visible=false; S1_CARD.visible=false;
+  if(skip||!SC.cap){ spawnPlayer(); player.prev.copy(player.pos); }
+  S.nightTarget=1; S.nightK=Math.max(S.nightK,skip?1:S.nightK); S.autoNight=false; player.g.visible=true; S.st.scene=true;
+  endCine(); fade(false); GAME.state='play'; cam.yaw=player.h; cam.pos.set(player.pos.x-Math.sin(cam.yaw)*6,player.pos.y+3,player.pos.z-Math.cos(cam.yaw)*6); cam.look.copy(player.pos);
+  renderGoals(); renderInv(); renderLife(); renderMoney();
+  setTimeout(()=>msg('<small style="font-size:12px;letter-spacing:.3em;color:#ffcf7a">FIRST GOAL</small><br>Fetch your sewing machine.<br><small style="font-size:12px;opacity:.7">J · journal</small>',4.5),skip?900:300); }
+{ const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); sceneTick(dt); kingFlagTick(); }; }
+
+// ----- 99_start.js
+// ===================== 99 START : always the last file. Everything above is loaded, so the loop can start
 const nMerged=sFlush(); console.log('kingdom ready · merged meshes',nMerged,'· lights',LIGHT_SRC.length,'· solids',SOLIDS.length);
-window.__sdf={ev:s=>eval(s)};
+// hooks for the browser console (F12) and for automatic tests :
+//   __sdf.ev("code")   runs code inside the game            __sdf.play()   skips the title and the cards (or open the page with ?play)
+//   __sdf.hold(true)   freezes the game                     __sdf.sim(n)   then plays n images of 1/60 s by hand, exactly
+//   __sdf.draw()       draws the current image right now (a hidden browser tab does not draw by itself)
+window.__sdf={ev:s=>eval(s),
+  play(){ $('title').classList.add('off'); document.body.classList.remove('title'); $('cards').classList.remove('on'); GAME.state='play'; cam.yaw=player.h;
+    cam.pos.set(player.pos.x-Math.sin(cam.yaw)*8,player.pos.y+5,player.pos.z-Math.cos(cam.yaw)*8); cam.look.copy(player.pos); renderGoals(); renderInv(); renderLife(); renderMoney(); },
+  hold(on=true){ GAME.hold=!!on; },
+  sim(n=1){ for(let i=0;i<n;i++) tick(STEP); return GAME.t; },
+  draw(){ composer.render(); }};
+BOOTED=true;
+if(new URLSearchParams(location.search).has('play')) __sdf.play();
 loop();

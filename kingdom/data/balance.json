@@ -1,0 +1,59 @@
+{
+  "_about": "Step 2 of the design document (section 10) : the hero's stats, what the gear gives, the damage formula, the creatures' stats and the effects. All [PROPOSÉ] starting values from the document, to be tuned by playing. Change the numbers here, not in the code.",
+  "hero": { "health": 100, "defense": 0, "attack": 0, "speed_pct": 100, "crit": 0.05, "crit_mult": 2.0, "lifesteal": 0, "poison_res": 0, "cold_res": 0, "damage_reduction": 0, "style": 0 },
+  "caps": { "speed_min_pct": 60, "speed_max_pct": 160, "crit_max": 0.60, "lifesteal_max": 0.30, "damage_reduction_max": 0.50, "res_max": 100 },
+  "damage": { "random_min": 0.9, "random_max": 1.1, "boss_min_fraction": 0.25, "lifesteal_while_bleeding": 0.5 },
+  "_weapons": "Section 12, the weapons table : Att, attack speed (hits per second), special",
+  "weapons": {
+    "bare_fists":    { "name": "Bare Fists",    "attack": 5,  "attack_speed": 2.0 },
+    "rune_knuckles": { "name": "Rune knuckles", "attack": 22, "attack_speed": 1.8, "fist_damage_bonus": 0.5 }
+  },
+  "_pieces": "Section 12, the pieces table (stats x quality 0.8 to 1.2). The demo pieces have no quality yet : 1.0. slot = where it is worn",
+  "pieces": {
+    "hoodie": { "slot": "torso", "health": 25, "defense": 5, "attack": 3 },
+    "bala":   { "slot": "head",  "defense": 6, "damage_reduction": 0.15 },
+    "tuque":  { "slot": "head",  "health": 50, "defense": 25, "attack": 15, "damage_bonus": 0.10 },
+    "ghood":  { "slot": "head",  "health": 20, "defense": 10 }
+  },
+  "_creatures": "Section 10.4 : Vie(n) = 50 + 10n, Att(n) = 4 + 1.6n, Def(n) = 2 + 1.2n ; more rare x3 / x1.5 / x1.25. Chiefs and very rare : their own numbers (section 10.10). The attacks : fixed damage before the hero's Defense (section 10.11)",
+  "formula": { "health": [50, 10], "attack": [4, 1.6], "defense": [2, 1.2], "more_rare": { "health": 3, "attack": 1.5, "defense": 1.25 } },
+  "creatures": {
+    "hound":   { "name": "Gloomhound",      "rank": "common",    "difficulty": 4,  "attacks": { "leap": 26, "bite": 18 }, "moves": { "bite_wind_s": 0.4, "leap_wind_s": 0.5, "bite_reach_m": 2.3, "bite_share": 0.5 }, "loot": { "fur": [1, 2] } },
+    "packmother": { "name": "The Pack Mother", "rank": "very_rare", "difficulty": 25, "health": 3000, "attack": 90, "defense": 35, "attacks": { "bite": 90, "charge": 160, "throat": 225 }, "minimum": { "bite": 22, "charge": 40, "throat": 56 }, "moves": { "bite_wind_s": 0.5, "charge_wind_s": 0.8, "throat_wind_s": 1.0, "bite_reach_m": 3.8, "share": [0.5, 0.3, 0.2], "night_chance": 0.1667, "escort": 4, "howl_calls": 2, "howl_below": 0.5 }, "loot": { "pelt": 3 } },
+    "imp":     { "name": "Cinder Imp",      "rank": "common",    "difficulty": 5,  "attacks": { "claws": 14 }, "moves": { "ember": { "damage": 10, "burn_per_s": 3, "burn_s": 2, "wind_s": 0.5, "range_m": [5, 12], "cooldown_s": 4 } } },
+    "brute":   { "name": "Bog Brute",       "rank": "common",    "difficulty": 30, "attacks": { "ground_slam": 110, "punch": 86 }, "moves": { "punch_wind_s": 0.5, "slam_share": 0.5, "stone": { "damage": 74, "wind_s": 0.8, "range_m": [8, 18], "cooldown_s": 5 } } },
+    "grunt":   { "name": "Goblin Thief",    "rank": "common",    "difficulty": 6,  "attacks": { "knife": 17 }, "moves": { "steal_chance": 0.25 }, "loot": { "money": [1, 5] } },
+    "spear":   { "name": "Goblin Spearman", "rank": "common",    "difficulty": 8,  "attacks": { "spear": 25 }, "moves": { "charge": { "damage": 36, "wind_s": 0.6, "speed_mps": 11, "time_s": 0.9, "range_m": [4, 9], "cooldown_s": 6 } }, "loot": { "money": [3, 10] } },
+    "shaman":  { "name": "Goblin Shaman",   "rank": "more_rare", "difficulty": 13, "attacks": { "orb": 50 }, "moves": { "heal": 15, "heal_every_s": 8, "heal_radius_m": 8 } },
+    "guard":   { "name": "Pocket Guard",    "rank": "more_rare", "difficulty": 16, "attacks": { "axe": 59, "shield": 27 }, "moves": { "shield_share": 0.33, "shield_push_m": 3 }, "loot": { "money": [10, 25], "hide": 1 } },
+    "boss":    { "name": "The Pocket King", "rank": "chief",     "difficulty": 18, "health": 1800, "attack": 60, "defense": 25, "attacks": { "belly": 84, "throw": 54, "dive": 150 }, "minimum": { "belly": 21, "throw": 14, "dive": 38 }, "moves": { "throw": { "count": 3, "gap_s": 0.3, "wind_s": 0.6, "range_m": [5, 14], "cooldown_s": 7 }, "dive": { "wind_s": 0.8, "speed_mps": 12, "time_s": 0.6, "range_m": [4, 9], "cooldown_s": 9 }, "call": { "every_s": 20, "count": 2, "max_alive": 4 } } },
+    "rider":   { "name": "The Hollow Rider","rank": "very_rare", "difficulty": 65, "health": 7000, "attack": 215, "defense": 90, "attacks": { "sword": 320 }, "minimum": { "sword": 80 }, "moves": { "cry": { "slow_pct": 30, "slow_s": 3, "every_s": 14 } } },
+    "_valley": "Step 4 (06c_valley_creatures.js). Loot : a number = that many, [a, b] = a to b, { chance } = one with that chance. Times in s, distances in m",
+    "sporeling": { "name": "Sporeling",     "rank": "common",    "difficulty": 15, "attacks": { "bite": 25 }, "moves": { "bite_wind_s": 0.45, "bite_reach_m": 1.4, "speed_mps": 4.2, "wake_m": 8, "sight_m": 16, "leash_m": 28, "group": [5, 8], "cloud": { "poison_per_s": 5, "poison_s": 4, "radius_m": 2.6, "lasts_s": 1.6 } }, "loot": { "sporefelt": { "chance": 0.5 } }, "respawn_s": 90 },
+    "prowler": { "name": "Crystal Prowler", "rank": "common",    "difficulty": 17, "attacks": { "claws": 45 }, "moves": { "claws_wind_s": 0.45, "claws_reach_m": 2.1, "speed_mps": 6.5, "pounce": { "wind_s": 0.5, "range_m": 9, "speed_mps": 13, "time_s": 0.55 }, "shard": { "damage": 41, "wind_s": 0.6, "range_m": [6, 14], "cooldown_s": 5 }, "sight_m": 20, "leash_m": 35 }, "loot": { "shard": [1, 2], "spore": { "chance": 0.2 } }, "respawn_s": 120 },
+    "greatcap": { "name": "Great Cap",      "rank": "more_rare", "difficulty": 23, "attacks": { "cap": 140, "roots": 84 }, "moves": { "wake_m": 10, "sight_m": 20, "leash_m": 30, "speed_mps": 1.3, "cap": { "wind_s": 1.0, "radius_m": 4.2, "range_m": 5.8, "cooldown_s": 2.5 }, "rain": { "poison_per_s": 5, "poison_s": 5, "radius_m": 8, "wind_s": 1.2, "cooldown_s": 10 }, "roots": { "wind_s": 0.9, "radius_m": 1.9, "range_m": [4, 16], "cooldown_s": 6 } }, "loot": { "spore": 3, "capwood": 1 }, "respawn_s": 300 },
+    "straydog": { "name": "Stray Dog",      "rank": "common",    "difficulty": 2,  "attacks": { "bite": 6 }, "moves": { "bite_wind_s": 0.45, "bite_reach_m": 1.5, "speed_mps": 5, "sight_m": 9, "leash_m": 22, "flee_s": 6, "shy_s": 20 }, "loot": {}, "respawn_s": 60 },
+    "sharter": { "name": "Sharter",         "rank": "common",    "difficulty": 4,  "attacks": { "knife": 18, "push": 7 }, "moves": { "knife_wind_s": 0.45, "push_wind_s": 0.5, "push_fall_s": 1, "steal_pct": 5, "steal_wind_s": 0.4, "steal_share": 0.34, "push_share": 0.4, "run_s": [1.5, 2.5], "speed_mps": 4.6, "sight_m": 12, "leash_m": 30 }, "loot": { "money": [5, 30], "holedcoin": { "chance": 0.1 }, "cotton": { "chance": 0.15 } }, "respawn_s": 120 },
+    "caverat": { "name": "Cave Rat",        "rank": "common",    "difficulty": 6,  "attacks": { "bite": 12 }, "moves": { "bite_wind_s": 0.45, "bite_reach_m": 1.2, "speed_mps": 4.5, "room_depth_m": [15, 29], "room_across_m": 5.5, "aggro_depth_m": 13.5 }, "loot": {}, "respawn_s": 90 }
+  },
+  "_effects": "Section 10.5. Damage over time is a fixed number per second. Bosses can be frozen, shocked or stunned once every 15 s",
+  "effects": {
+    "boss_cc_cooldown_s": 15,
+    "bleed_s": 4, "burn_s": 2.5, "slow_s": 3, "stun_s": 1, "armor_break_s": 5, "armor_break_max_stacks": 3,
+    "regen_paused_by_damage_over_time": true
+  },
+  "bandage": { "per_linen": 3, "heal": 80, "heal_s": 2, "max": 5 },
+  "zones": {
+    "glimmerhollow_poison": { "edge": 20, "heart": 40, "per_point_per_s": 0.1 }
+  },
+  "_cave": "Your cave (6.1, 7.14) : hits to strike an Ember Crystal loose, seconds before it grows back, seconds to full Life inside, metres between lantern posts on the cave path.",
+  "cave": { "ember_hits": 3, "ember_respawn_s": 600, "heal_s": 3, "lamp_spacing_m": 28 },
+  "_valley": "The start of the game (00.7 steps 1 and 2). Prices in $. bins.rag : the Rag Bin (9.5, level 1) : one spin, its odds per rarity (Common, Uncommon, Rare) and the Low's pool for each rarity. hobb : what the Ember Coat needs (8.2).",
+  "valley": {
+    "start_money": 50,
+    "machine": { "treadle_price": 40 },
+    "bins": { "rag": { "price": 3, "odds": [0.80, 0.18, 0.02], "pool": [["cotton", "cotton", "twill", "twill", "oldfur"], ["flannel", "corduroy", "fleece"], ["denim"]] } },
+    "hobb": { "ember": 3, "oldfur": 1 },
+    "thornhollow_price": 1200
+  }
+}
