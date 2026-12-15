@@ -1,86 +1,485 @@
 {
-  "_about": "Step 6 of the build order : the SDF cult (design document section 4, renames of section 20). Every number here is [PROPOSÉ] unless its _about says [DÉCIDÉ]. Change the numbers here, not in the code. Defaults chosen while the document is silent are listed in BUGS.md (E6-...).",
-  "town": {
-    "_about": "4.16. Town % = human members / inhabitants. [DÉCIDÉ] creatures do not count, 99 % locks while the King lives. Guards are left out of the count (E6-1).",
-    "population": { "low": 100, "square": 120, "high": 80 },
-    "guards": 40, "guards_in_denominator": false,
-    "lock_pct": 99, "banner_count": 40, "banner_step_pct": 2.5
+ "_about": "Step 6 of the build order : the SDF cult (design document section 4, renames of section 20). Every number here is [PROPOSÉ] unless its _about says [DÉCIDÉ]. Change the numbers here, not in the code. Defaults chosen while the document is silent are listed in BUGS.md (E6-...).",
+ "town": {
+  "_about": "4.16. Town % = human members / inhabitants. [DÉCIDÉ] creatures do not count, 99 % locks while the King lives. Guards are left out of the count (E6-1).",
+  "population": {
+   "low": 100,
+   "square": 120,
+   "high": 80
   },
-  "classes": {
-    "_about": "4.1 [PROPOSÉ] budgets per purchase in $, what each class wants, and the price ratio at which nobody buys (4.9).",
-    "poor": { "district": "low", "budget": [5, 30], "wants": "warm", "zero_ratio": 1.3 },
-    "mid": { "district": "square", "budget": [20, 120], "wants": "either", "zero_ratio": 1.6 },
-    "rich": { "district": "high", "budget": [100, 2000], "wants": "style", "zero_ratio": 2.0 }
+  "guards": 40,
+  "guards_in_denominator": false,
+  "lock_pct": 99,
+  "banner_count": 40,
+  "banner_step_pct": 2.5
+ },
+ "classes": {
+  "_about": "4.1 [PROPOSÉ] budgets per purchase in $, what each class wants, and the price ratio at which nobody buys (4.9).",
+  "poor": {
+   "district": "low",
+   "budget": [
+    5,
+    30
+   ],
+   "wants": "warm",
+   "zero_ratio": 1.3
   },
-  "selling": {
-    "_about": "4.9. value = rarity base x quality x 1.2 with the SDF logo. Chance : 100 % up to full_ratio, 0 % at the class zero_ratio, a straight line between (E6-4), x likes_mult if the piece pleases him.",
-    "rarity_base": [7, 25, 200, 750, 2100, 5600],
-    "logo_mult": 1.2, "full_ratio": 0.8, "likes_mult": 1.3,
-    "mythic_worn_price_bonus": 0.15, "price_step": 0.1,
-    "seller_penalty": 0.9, "seller_perk_price": 0.10
+  "mid": {
+   "district": "square",
+   "budget": [
+    20,
+    120
+   ],
+   "wants": "either",
+   "zero_ratio": 1.6
   },
-  "likes_avg_by_rarity": {
-    "_about": "4.1 : a piece pleases the poor when Health + Defense + Cold Res is above the average of its rarity, the rich when its Style is. Averages per rarity until step 5 gives the clothes table.",
-    "warm": [10, 18, 30, 45, 70, 100],
-    "style": [5, 10, 18, 28, 40, 60]
-  },
-  "join": {
-    "_about": "4.2. gain per sale = (base + per_rank x rarity) x likes x (1 + style worn / style_div) x quality.",
-    "base": 4, "per_rank": 6, "likes_mult": 1.5, "style_div": 100,
-    "gift_factor": 0.5, "talent_mult": 0.5, "leave_loss_nearby": 10, "leave_radius_m": 30
-  },
-  "trust": {
-    "_about": "4.5. [DÉCIDÉ] the order of the tiers ; the numbers are [PROPOSÉ].",
-    "tiers": [ { "min": 0, "key": "favours" }, { "min": 25, "key": "money" }, { "min": 50, "key": "orders" }, { "min": 75, "key": "workshop" }, { "min": 100, "key": "all" } ],
-    "donation_pct_at_25": 5, "donation_pct_at_75": 25,
-    "too_much_base": 50, "too_much_per5": 5, "too_much_loss": 10,
-    "doubt_clear_days": 3,
-    "gift_by_rarity": [5, 8, 12, 16, 20, 20],
-    "bail": 50, "bail_unpaid_loss": 15
-  },
-  "staff": { "_about": "6.1 and 6.3 : the staff limit in the cave is 3 (+2 per chapel level, step 7).", "start_limit": 3, "per_chapel_level": 2 },
-  "jobs": {
-    "_about": "4.4 and 4.5.1. min trust [PROPOSÉ] ; Guard and Gatherer have none in the doc : 0 (E6-6). needs : what the base must have.",
-    "seller":    { "name": "Seller",    "min_trust": 0,  "where": "The Low market", "sales_per_day_hour": 1, "day_from": 6, "day_to": 22 },
-    "recruiter": { "name": "Recruiter", "min_trust": 20, "where": "The square", "per_day": 2 },
-    "tailor":    { "name": "Tailor",    "min_trust": 75, "where": "Your workshop", "needs": "workshop" },
-    "driver":    { "name": "Driver",    "min_trust": 50, "where": "The roads", "needs": "mount" },
-    "thief":     { "name": "Thief",     "min_trust": 65, "where": "The Low at night", "base": 50, "trust_div": 4, "arrest_days": 2, "loot": [5, 40] },
-    "guard":     { "name": "Guard",     "min_trust": 0,  "where": "Your cave" },
-    "gatherer":  { "name": "Gatherer",  "min_trust": 0,  "where": "A biome", "needs": "biome_building" }
-  },
-  "clock": { "_about": "3.1 : 1 game hour = 30 s, the day starts at 6 h. Used only by the cult jobs until a real clock exists (E6-3).", "hour_s": 30, "start_hour": 8 },
-  "xp": { "_about": "4.10", "sale_base": 5, "sale_pct": 0.02, "interested": 10, "member": 50 },
-  "talent": { "_about": "4.5.1 : 1 person in 50 is a talent (+30 on one stat, Join bar half as fast).", "chance": 0.02, "bonus": 30 },
-  "stats_by_district": { "_about": "4.5.1 : 5 to 20 in the Low ; the Square and the High Street a little more. Humans get +20 Selling.", "low": [5, 20], "square": [8, 26], "high": [10, 32], "human_selling": 20 },
-  "events": {
-    "_about": "4.16 [PROPOSÉ] what happens at each town %. 50 % is the Rag Edict (the Guard reads it), 75 % the raid (step 7, scene 10), 99 % the lock [DÉCIDÉ].",
-    "list": [
-      { "pct": 5,  "key": "tuques", "line": "SDF tuques in the Low. People ask where to buy them." },
-      { "pct": 10, "key": "sharters", "line": "The Sharters have noticed your sellers." },
-      { "pct": 25, "key": "criers", "line": "The King's criers say your name on the square." },
-      { "pct": 50, "key": "ragEdict", "line": "THE RAG EDICT : SDF is forbidden on the High Street and at the castle." },
-      { "pct": 75, "key": "raid", "line": "The Guard is planning a raid on your home." },
-      { "pct": 99, "key": "lock", "line": "The last of Dunmere is too afraid of the King. Not while he stands." }
-    ]
-  },
-  "passerby_names": ["Edda","Wenna","Colm","Hesper","Orrin","Maud","Pell","Ysolde","Garret","Tamsin","Fenn","Rook","Annis","Corin","Lettice","Hob","Merrow","Sabine","Ulric"],
-  "streets": { "low": ["Mudlark Lane","Tanners' Row","Gull Steps"], "square": ["Market Square","Well Street","Candle Row"], "high": ["the High Street","Crown Walk","Silver Row"] },
-  "lines": {
-    "talk_unknown": ["SDF? Never heard of it.","You sell those? Huh.","Grey wool, my whole life. Show me something else.","Nice rags. Everyone in the Low wears rags."],
-    "talk_interested": ["Got anything new?","Still thinking about that tuque.","Maybe. Show me what you've got."],
-    "talk_member": ["(He nods, and looks away. In public, you don't know each other.)","(A small nod. Not here.)","(She touches her tuque. That's all.)"],
-    "refuse_poor": ["I can't eat style.","Too much. I've got kids.","Does it keep the cold out? Then why that price?"],
-    "refuse_mid": ["Not at that price.","Hmm. Maybe next week.","My wife would kill me."],
-    "refuse_rich": ["How quaint.","I don't buy from the street. Usually.","Is that supposed to impress me?"],
-    "refuse_budget": ["I don't have that kind of money.","With what money?"],
-    "buy": ["Fine. I'll take it.","Wrap it. No, don't, I'll wear it.","Nobody wears that. That's why I want it."],
-    "gift": ["For me? Why?","Nobody's given me anything in years.","…Thank you."],
-    "joined": ["I'm in. Whatever this is.","SDF. I like the sound of it.","Where do I sign? I can't write. Where do I stand?"],
-    "doubt": ["…Is this what SDF is?","I didn't join for this."],
-    "leave": ["Keep your rags.","I'm done. Don't come looking."],
-    "money_yes": ["Here. For the cause.","Take it. Don't tell my wife."],
-    "money_no": ["Not today. I'm short."],
-    "job_ok": ["I'll do it.","Leave it to me."]
+  "rich": {
+   "district": "high",
+   "budget": [
+    100,
+    2000
+   ],
+   "wants": "style",
+   "zero_ratio": 2.0
   }
+ },
+ "selling": {
+  "_about": "4.9. value = rarity base x quality x 1.2 with the SDF logo. Chance : 100 % up to full_ratio, 0 % at the class zero_ratio, a straight line between (E6-4), x likes_mult if the piece pleases him.",
+  "rarity_base": [
+   7,
+   25,
+   200,
+   750,
+   2100,
+   5600
+  ],
+  "logo_mult": 1.2,
+  "full_ratio": 0.8,
+  "likes_mult": 1.3,
+  "mythic_worn_price_bonus": 0.15,
+  "price_step": 0.1,
+  "seller_penalty": 0.9,
+  "seller_perk_price": 0.1
+ },
+ "likes_avg_by_rarity": {
+  "_about": "4.1 : a piece pleases the poor when Health + Defense + Cold Res is above the average of its rarity, the rich when its Style is. Averages per rarity until step 5 gives the clothes table.",
+  "warm": [
+   10,
+   18,
+   30,
+   45,
+   70,
+   100
+  ],
+  "style": [
+   5,
+   10,
+   18,
+   28,
+   40,
+   60
+  ]
+ },
+ "join": {
+  "_about": "4.2. gain per sale = (base + per_rank x rarity) x likes x (1 + style worn / style_div) x quality.",
+  "base": 4,
+  "per_rank": 6,
+  "likes_mult": 1.5,
+  "style_div": 100,
+  "gift_factor": 0.5,
+  "talent_mult": 0.5,
+  "leave_loss_nearby": 10,
+  "leave_radius_m": 30
+ },
+ "trust": {
+  "_about": "4.5. [DÉCIDÉ] the order of the tiers ; the numbers are [PROPOSÉ].",
+  "tiers": [
+   {
+    "min": 0,
+    "key": "favours"
+   },
+   {
+    "min": 25,
+    "key": "money"
+   },
+   {
+    "min": 50,
+    "key": "orders"
+   },
+   {
+    "min": 75,
+    "key": "workshop"
+   },
+   {
+    "min": 100,
+    "key": "all"
+   }
+  ],
+  "donation_pct_at_25": 5,
+  "donation_pct_at_75": 25,
+  "too_much_base": 50,
+  "too_much_per5": 5,
+  "too_much_loss": 10,
+  "doubt_clear_days": 3,
+  "gift_by_rarity": [
+   5,
+   8,
+   12,
+   16,
+   20,
+   20
+  ],
+  "bail": 50,
+  "bail_unpaid_loss": 15
+ },
+ "staff": {
+  "_about": "6.1 and 6.3 : the staff limit in the cave is 3 (+2 per chapel level, step 7).",
+  "start_limit": 3,
+  "per_chapel_level": 2
+ },
+ "jobs": {
+  "_about": "4.4 and 4.5.1. min trust [PROPOSÉ] ; Guard and Gatherer have none in the doc : 0 (E6-6). needs : what the base must have.",
+  "seller": {
+   "name": "Seller",
+   "min_trust": 0,
+   "where": "The Low market",
+   "sales_per_day_hour": 1,
+   "day_from": 6,
+   "day_to": 22
+  },
+  "recruiter": {
+   "name": "Recruiter",
+   "min_trust": 20,
+   "where": "The square",
+   "per_day": 2
+  },
+  "tailor": {
+   "name": "Tailor",
+   "min_trust": 75,
+   "where": "Your workshop",
+   "needs": "workshop"
+  },
+  "driver": {
+   "name": "Driver",
+   "min_trust": 50,
+   "where": "The roads",
+   "needs": "mount"
+  },
+  "thief": {
+   "name": "Thief",
+   "min_trust": 65,
+   "where": "The Low at night",
+   "base": 50,
+   "trust_div": 4,
+   "arrest_days": 2,
+   "loot": [
+    5,
+    40
+   ]
+  },
+  "guard": {
+   "name": "Guard",
+   "min_trust": 0,
+   "where": "Your cave"
+  },
+  "gatherer": {
+   "name": "Gatherer",
+   "min_trust": 0,
+   "where": "A biome",
+   "needs": "biome_building"
+  }
+ },
+ "clock": {
+  "_about": "3.1 : 1 game hour = 30 s, the day starts at 6 h. Used only by the cult jobs until a real clock exists (E6-3).",
+  "hour_s": 30,
+  "start_hour": 8
+ },
+ "xp": {
+  "_about": "4.10",
+  "sale_base": 5,
+  "sale_pct": 0.02,
+  "interested": 10,
+  "member": 50
+ },
+ "talent": {
+  "_about": "4.5.1 : 1 person in 50 is a talent (+30 on one stat, Join bar half as fast).",
+  "chance": 0.02,
+  "bonus": 30
+ },
+ "stats_by_district": {
+  "_about": "4.5.1 : 5 to 20 in the Low ; the Square and the High Street a little more. Humans get +20 Selling.",
+  "low": [
+   5,
+   20
+  ],
+  "square": [
+   8,
+   26
+  ],
+  "high": [
+   10,
+   32
+  ],
+  "human_selling": 20
+ },
+ "events": {
+  "_about": "4.16 [PROPOSÉ] what happens at each town %. 50 % is the Rag Edict (the Guard reads it), 75 % the raid (step 7, scene 10), 99 % the lock [DÉCIDÉ].",
+  "list": [
+   {
+    "pct": 5,
+    "key": "tuques",
+    "line": "SDF tuques in the Low. People ask where to buy them."
+   },
+   {
+    "pct": 10,
+    "key": "sharters",
+    "line": "The Sharters have noticed your sellers."
+   },
+   {
+    "pct": 25,
+    "key": "criers",
+    "line": "The King's criers say your name on the square."
+   },
+   {
+    "pct": 50,
+    "key": "ragEdict",
+    "line": "THE RAG EDICT : SDF is forbidden on the High Street and at the castle."
+   },
+   {
+    "pct": 75,
+    "key": "raid",
+    "line": "The Guard is planning a raid on your home."
+   },
+   {
+    "pct": 99,
+    "key": "lock",
+    "line": "The last of Dunmere is too afraid of the King. Not while he stands."
+   }
+  ]
+ },
+ "passerby_names": [
+  "Edda",
+  "Wenna",
+  "Colm",
+  "Hesper",
+  "Orrin",
+  "Maud",
+  "Pell",
+  "Ysolde",
+  "Garret",
+  "Tamsin",
+  "Fenn",
+  "Rook",
+  "Annis",
+  "Corin",
+  "Lettice",
+  "Hob",
+  "Merrow",
+  "Sabine",
+  "Ulric"
+ ],
+ "streets": {
+  "low": [
+   "Mudlark Lane",
+   "Tanners' Row",
+   "Gull Steps"
+  ],
+  "square": [
+   "Market Square",
+   "Well Street",
+   "Candle Row"
+  ],
+  "high": [
+   "the High Street",
+   "Crown Walk",
+   "Silver Row"
+  ]
+ },
+ "lines": {
+  "talk_unknown": [
+   "SDF? Never heard of it.",
+   "You sell those? Huh.",
+   "Grey wool, my whole life. Show me something else.",
+   "Nice rags. Everyone in the Low wears rags."
+  ],
+  "talk_interested": [
+   "Got anything new?",
+   "Still thinking about that tuque.",
+   "Maybe. Show me what you've got."
+  ],
+  "talk_member": [
+   "(He nods, and looks away. In public, you don't know each other.)",
+   "(A small nod. Not here.)",
+   "(She touches her tuque. That's all.)"
+  ],
+  "refuse_poor": [
+   "I can't eat style.",
+   "Too much. I've got kids.",
+   "Does it keep the cold out? Then why that price?"
+  ],
+  "refuse_mid": [
+   "Not at that price.",
+   "Hmm. Maybe next week.",
+   "My wife would kill me."
+  ],
+  "refuse_rich": [
+   "How quaint.",
+   "I don't buy from the street. Usually.",
+   "Is that supposed to impress me?"
+  ],
+  "refuse_budget": [
+   "I don't have that kind of money.",
+   "With what money?"
+  ],
+  "buy": [
+   "Fine. I'll take it.",
+   "Wrap it. No, don't, I'll wear it.",
+   "Nobody wears that. That's why I want it."
+  ],
+  "gift": [
+   "For me? Why?",
+   "Nobody's given me anything in years.",
+   "…Thank you."
+  ],
+  "joined": [
+   "I'm in. Whatever this is.",
+   "SDF. I like the sound of it.",
+   "Where do I sign? I can't write. Where do I stand?"
+  ],
+  "doubt": [
+   "…Is this what SDF is?",
+   "I didn't join for this."
+  ],
+  "leave": [
+   "Keep your rags.",
+   "I'm done. Don't come looking."
+  ],
+  "money_yes": [
+   "Here. For the cause.",
+   "Take it. Don't tell my wife."
+  ],
+  "money_no": [
+   "Not today. I'm short."
+  ],
+  "job_ok": [
+   "I'll do it.",
+   "Leave it to me."
+  ]
+ },
+ "orders": {
+  "_about": "4.13 [PROPOSÉ] : a custom order, 30 % a day (+1 % per level, 80 % max), 3 days, pays 1.5 x the value, +25 Join ; a missed order -10.",
+  "base_chance": 0.3,
+  "per_level": 0.01,
+  "max": 0.8,
+  "days": 3,
+  "pay_mult": 1.5,
+  "join_gain": 25,
+  "fail_loss": 10
+ },
+ "jump": {
+  "_about": "4.6 : chance = 90 - value/50 + average trust/4, between 10 and 95 ; 2 members at 80 trust or more ; at night. Fail : one member arrested 3 days, +1 star.",
+  "base": 90,
+  "value_div": 50,
+  "trust_div": 4,
+  "min": 10,
+  "max": 95,
+  "need_members": 2,
+  "need_trust": 80,
+  "arrest_days": 3,
+  "heat": 1
+ },
+ "chapters": {
+  "_about": "4.7 SDF Fulfilled : the 11 chapters (English names, cost $, days). All need the chapel (step 7).",
+  "list": [
+   {
+    "key": "welcome",
+    "name": "The Welcome",
+    "cost": 200,
+    "days": 1
+   },
+   {
+    "key": "uniform",
+    "name": "The Uniform",
+    "cost": 400,
+    "days": 1
+   },
+   {
+    "key": "ranks",
+    "name": "The Ranks",
+    "cost": 600,
+    "days": 2
+   },
+   {
+    "key": "word",
+    "name": "The Word",
+    "cost": 800,
+    "days": 2
+   },
+   {
+    "key": "gathering",
+    "name": "The Gathering",
+    "cost": 1000,
+    "days": 2
+   },
+   {
+    "key": "small_steps",
+    "name": "The Small Steps",
+    "cost": 1500,
+    "days": 3
+   },
+   {
+    "key": "gift",
+    "name": "The Gift",
+    "cost": 2000,
+    "days": 3
+   },
+   {
+    "key": "vault",
+    "name": "The Vault",
+    "cost": 3000,
+    "days": 3
+   },
+   {
+    "key": "us_and_them",
+    "name": "Us and Them",
+    "cost": 4000,
+    "days": 4
+   },
+   {
+    "key": "sacrifice",
+    "name": "The Sacrifice",
+    "cost": 5000,
+    "days": 4
+   },
+   {
+    "key": "wall",
+    "name": "The Wall",
+    "cost": 6000,
+    "days": 5
+   }
+  ],
+  "compliment": 3,
+  "uniform_per_member": 1,
+  "uniform_max": 25,
+  "ranks": [
+   "Recruit",
+   "Faithful",
+   "Stitcher",
+   "Warden",
+   "Apostle"
+  ],
+  "rank_bonus": 0.05,
+  "gift_trust_mult": 1.5,
+  "sacrifice_spent": 500,
+  "wall_trust": 25,
+  "wall_report": 0.1,
+  "wall_heat": 2
+ },
+ "meeting": {
+  "_about": "4.8 : once a week in the chapel. +10 trust (+15 with The Word), Doubt cleared ; Interested +5 Join with The Gathering ; skipped week -5 trust to all.",
+  "trust": 10,
+  "trust_word": 15,
+  "interested": 5,
+  "skip_loss": 5
+ }
 }
