@@ -62,7 +62,7 @@ function shopTabs(who){ const D=SHOPS[who];
     ['Machines',()=>Object.entries(MACHINES).map(([k,M])=>{ const cur=S.sew.machine||'treadle', has=cur===k, lvl=S.level>=M.level, better=M.max_quality>MACHINES[cur].max_quality;
       return {name:M.name,r:M.max_rarity,sub:`Up to ${RARITY[M.max_rarity].n} fabric · quality up to ${Math.round(M.max_quality*100)} %`+(lvl?'':` · Level ${M.level}`),price:has?'':M.price+' $',btn:has?'Yours':'Buy',ok:!has&&lvl&&better,
         act:()=>{ if(!pay(M.price)) return; S.sew.machine=k; SFX.loot(); toast(M.max_rarity,M.name,'Gideon brings it to your cave.'); }}; })],
-    ['Shears',()=>Object.entries(SHEARS).map(([k,M])=>{ const has=(S.sew.shears||'rusty')===k, lvl=S.level>=M.level;
+    ['Shears',()=>Object.entries(SHEARS).filter(([k,M])=>!M.sold_by).map(([k,M])=>{ const has=(S.sew.shears||'rusty')===k, lvl=S.level>=M.level;
       return {name:M.name,r:0,sub:`Cut line ${M.tolerance_px} px wide${M.cut_bonus?' · +'+Math.round(M.cut_bonus*100)+' % cut':''}`+(lvl?'':` · Level ${M.level}`),price:has?'':M.price+' $',btn:has?'Yours':'Buy',ok:!has&&lvl&&M.tolerance_px>SHEARS[S.sew.shears||'rusty'].tolerance_px,
         act:()=>{ if(!pay(M.price)) return; S.sew.shears=k; SFX.loot(); toast(0,M.name,'Wider cut line in the mini-game.'); }}; })]]; }
 function collectForge(){ const t=now_s(), done=S.forge.filter(o=>o.ready<=t); S.forge=S.forge.filter(o=>o.ready>t);

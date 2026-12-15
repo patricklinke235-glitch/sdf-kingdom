@@ -35,7 +35,7 @@ function onHitFx(c){ c.provokedT=GAME.t; if(c.dead||c.hp<=0) return; const sp=wS
   if(sp.kind==='def_down'){ const d=F.defdown||(F.defdown={n:0,pct:sp.pct}); d.n=Math.min(sp.max,d.n+1); d.t=sp.s; } }
 // ---- the effects on the creatures, every frame : damage over time, the slow (a part of each step is taken back)
 function tickCreatureFx(dt){ for(const c of CREATURES){ const F=c.wfx; if(!F) continue; if(c.dead){ c.wfx=null; continue; }
-  for(const k of ['poison','bleed']){ const p=F[k]; if(!p) continue; p.t-=dt; p.acc+=p.dps*p.n*dt; if(p.acc>=1){ const d=Math.floor(p.acc); p.acc-=d; c.hp-=d; p.show=(p.show||0)+d; }
+  for(const k of ['poison','bleed','burn']){ const p=F[k]; if(!p) continue; p.t-=dt; p.acc+=p.dps*p.n*dt; if(p.acc>=1){ const d=Math.floor(p.acc); p.acc-=d; c.hp-=d; p.show=(p.show||0)+d; }
     if((p.tick=(p.tick||0)+dt)>=1&&p.show){ p.tick=0; dmgNum(lockPoint(c,V3()),p.show,''); p.show=0; } if(c.hp<=0&&!c.dead){ killCreature(c); break; } if(p.t<=0) F[k]=null; }
   if(F.slow){ F.slow.t-=dt; if(c._lp){ const k=F.slow.pct/100; c.pos.x-=(c.pos.x-c._lp.x)*k; c.pos.z-=(c.pos.z-c._lp.z)*k; } if(F.slow.t<=0) F.slow=null; }
   if(F.defdown){ F.defdown.t-=dt; if(F.defdown.t<=0) F.defdown=null; }

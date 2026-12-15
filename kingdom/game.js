@@ -5263,7 +5263,7 @@ function afterWear(){ S.wear=wearingSDF();   // the older files (pitch, the goal
 wearStats=function(p){ wear(p); };
 // ---------- what he wears shows on him (13.0). The Quaternius body is repainted (top, bottom, feet) ; hats, hood and cape are meshes
 const LOOK_HAT={tuque:'tuque',balaclava:'balaclava',hood:'hood'};
-function dressHero(){ const g=player.g, u=g&&g.userData; if(!u||!u.hum) return; const W=S.worn, fc=p=>FABRICS[p.fab[0]]?FABRICS[p.fab[0]].c:0x6a5a44;
+function dressHero(){ const g=player.g, u=g&&g.userData; if(!u||!u.hum) return; const W=S.worn, fc=p=>p.dye?parseInt(p.dye.slice(1),16):FABRICS[p.fab[0]]?FABRICS[p.fab[0]].c:0x6a5a44;
   const o={...u.o}; delete o.hoodie; const T=W.torso, L=W.legs, F=W.feet;
   if(T){ if(lookOf(pieceDef(T.id))==='hoodie'){ o.top='hoodie'; o.hoodie={fab:[T.fab[0],T.fab[1]||T.fab[0]],no:T.no}; } else { o.top='robe'; o.topC=fc(T); o.fab=FABRICS[T.fab[0]].weave||'twill'; } } else o.top='bare';
   if(L){ o.bottom=lookOf(pieceDef(L.id))==='pants'?'hose':'rags'; o.botC=fc(L); } else { o.bottom='rags'; o.botC=0x5a4a3a; }
@@ -5698,7 +5698,7 @@ function shopTabs(who){ const D=SHOPS[who];
     ['Machines',()=>Object.entries(MACHINES).map(([k,M])=>{ const cur=S.sew.machine||'treadle', has=cur===k, lvl=S.level>=M.level, better=M.max_quality>MACHINES[cur].max_quality;
       return {name:M.name,r:M.max_rarity,sub:`Up to ${RARITY[M.max_rarity].n} fabric · quality up to ${Math.round(M.max_quality*100)} %`+(lvl?'':` · Level ${M.level}`),price:has?'':M.price+' $',btn:has?'Yours':'Buy',ok:!has&&lvl&&better,
         act:()=>{ if(!pay(M.price)) return; S.sew.machine=k; SFX.loot(); toast(M.max_rarity,M.name,'Gideon brings it to your cave.'); }}; })],
-    ['Shears',()=>Object.entries(SHEARS).map(([k,M])=>{ const has=(S.sew.shears||'rusty')===k, lvl=S.level>=M.level;
+    ['Shears',()=>Object.entries(SHEARS).filter(([k,M])=>!M.sold_by).map(([k,M])=>{ const has=(S.sew.shears||'rusty')===k, lvl=S.level>=M.level;
       return {name:M.name,r:0,sub:`Cut line ${M.tolerance_px} px wide${M.cut_bonus?' · +'+Math.round(M.cut_bonus*100)+' % cut':''}`+(lvl?'':` · Level ${M.level}`),price:has?'':M.price+' $',btn:has?'Yours':'Buy',ok:!has&&lvl&&M.tolerance_px>SHEARS[S.sew.shears||'rusty'].tolerance_px,
         act:()=>{ if(!pay(M.price)) return; S.sew.shears=k; SFX.loot(); toast(0,M.name,'Wider cut line in the mini-game.'); }}; })]]; }
 function collectForge(){ const t=now_s(), done=S.forge.filter(o=>o.ready<=t); S.forge=S.forge.filter(o=>o.ready>t);
@@ -5758,7 +5758,7 @@ function onHitFx(c){ c.provokedT=GAME.t; if(c.dead||c.hp<=0) return; const sp=wS
   if(sp.kind==='def_down'){ const d=F.defdown||(F.defdown={n:0,pct:sp.pct}); d.n=Math.min(sp.max,d.n+1); d.t=sp.s; } }
 // ---- the effects on the creatures, every frame : damage over time, the slow (a part of each step is taken back)
 function tickCreatureFx(dt){ for(const c of CREATURES){ const F=c.wfx; if(!F) continue; if(c.dead){ c.wfx=null; continue; }
-  for(const k of ['poison','bleed']){ const p=F[k]; if(!p) continue; p.t-=dt; p.acc+=p.dps*p.n*dt; if(p.acc>=1){ const d=Math.floor(p.acc); p.acc-=d; c.hp-=d; p.show=(p.show||0)+d; }
+  for(const k of ['poison','bleed','burn']){ const p=F[k]; if(!p) continue; p.t-=dt; p.acc+=p.dps*p.n*dt; if(p.acc>=1){ const d=Math.floor(p.acc); p.acc-=d; c.hp-=d; p.show=(p.show||0)+d; }
     if((p.tick=(p.tick||0)+dt)>=1&&p.show){ p.tick=0; dmgNum(lockPoint(c,V3()),p.show,''); p.show=0; } if(c.hp<=0&&!c.dead){ killCreature(c); break; } if(p.t<=0) F[k]=null; }
   if(F.slow){ F.slow.t-=dt; if(c._lp){ const k=F.slow.pct/100; c.pos.x-=(c.pos.x-c._lp.x)*k; c.pos.z-=(c.pos.z-c._lp.z)*k; } if(F.slow.t<=0) F.slow=null; }
   if(F.defdown){ F.defdown.t-=dt; if(F.defdown.t<=0) F.defdown=null; }
@@ -5786,6 +5786,64 @@ function forgeRow(id){ const w=weaponDef(id), own=S.weapons.find(o=>o.id===id), 
 { const it=INTERACT.find(o=>o.pos===SMITH.pos); if(it){ const _lb=it.label, _act=it.act;
     it.label=()=>S.dw>=2?'Forge with Varn the smith':(typeof _lb==='function'?_lb():_lb);
     it.act=()=>{ if(S.dw<2) return _act(); collectForge(); openShop('varn','"'+pickS(SHOPS.varn.lines)+'"'); }; } }
+
+// ----- 16f_dyes_minerals.js
+// ===================== 16f DYES, MINERALS, TOOLS : dyes (11.6), enchantment minerals (12.6), Dagny's sewing tools (12.1). Step 5.
+// Dye a piece from the inventory (I) : its colour changes, never its stats. Minerals go in a piece's holes : you set them on
+// clothes yourself (inventory), Varn sets them on weapons for a fee. Taking one out breaks it. Numbers : data/dyes_minerals.json.
+const DM=await loadData('dyes_minerals'), MINS=DM.minerals, DYES=DM.dyes;
+for(const [k,[n,c,src]] of Object.entries(DM.dye_materials)) if(!FABRICS[k]) FABRICS[k]={n,c:parseInt(c.slice(1),16),r:1,material:true,say:n+'. From '+src+'.'};
+for(const [id,m] of Object.entries(MINS)) m.mats.forEach((k,q)=>{ if(!FABRICS[k]) FABRICS[k]={n:(q?DM.qualities[q]+' ':'')+m.name,c:parseInt(m.color.slice(1),16),r:Math.min(5,1+q*2),mineral:true,material:true,say:DM.qualities[q]+' '+m.name+'.'}; });
+const holesOf=r=>(r||0)>=3?2:1;
+// ---- what the minerals add : clothes by stat (with the mineral's cap), the held weapon's own stones
+function stoneTotals(){ const by={}; for(const p of Object.values(S.worn)) for(const s of p.stones||[]){ const M=MINS[s.m]; if(M.cloth.later) continue; by[s.m]=Math.min(M.cloth.cap,(by[s.m]||0)+M.cloth.v[s.q]); } return by; }
+function heldStones(){ const o=S.weapons.find(x=>x.id===S.weapon); return (o&&o.stones)||[]; }
+{ const _hs=heroStats; heroStats=function(){ const s=_hs(), C=BAL.caps;
+  for(const [m,v] of Object.entries(stoneTotals())){ const st=MINS[m].cloth.stat;
+    if(st==='all_pct'){ s.health=Math.round(s.health*(1+v/100)); s.defense=Math.round(s.defense*(1+v/100)); s.attack=Math.round(s.attack*(1+v/100)); }
+    else if(st==='speed_pct') s.speed_pct=clamp(s.speed_pct+v,C.speed_min_pct,C.speed_max_pct);
+    else if(st==='poison_res'||st==='cold_res') s[st]=Math.min(C.res_max,s[st]+v); else s[st]=(s[st]||0)+v; }
+  for(const t of heldStones()){ const W=MINS[t.m].weapon;
+    if(W.kind==='attack_pct') s.attack=Math.round(s.attack*(1+W.v[t.q]/100)); if(W.kind==='attack_speed_pct') s.attack_speed*=1+W.v[t.q]/100;
+    if(W.kind==='lifesteal') s.lifesteal=Math.min(C.lifesteal_max,s.lifesteal+W.pct[t.q]); }
+  return s; }; }
+{ const _oh=onHitFx; onHitFx=function(c){ _oh(c); if(c.dead||c.hp<=0) return; const F=fxOf(c), nx=c.pos.x-player.pos.x, nz=c.pos.z-player.pos.z, l=Math.hypot(nx,nz)||1;
+  for(const t of heldStones()){ const W=MINS[t.m].weapon;
+    if(W.kind==='burn') F.burn={n:1,acc:0,t:W.s,dps:W.dps[t.q]};
+    if(W.kind==='slow'&&!(F.slow&&F.slow.pct>W.pct[t.q])) F.slow={pct:W.pct[t.q],t:W.s};
+    if(W.kind==='stun'&&Math.random()<W.chance[t.q]) stunC(c,W.s,'Stunned');
+    if(W.kind==='knockback'&&canHurt(c)&&c.vel&&!isBigC(c)){ c.vel.set(nx/l*W.m[t.q]*3.9,0,nz/l*W.m[t.q]*3.9); if(c.state!=='strike'){ c.state='hurt'; c.t=Math.max(c.t||0,.3); } } } }; }
+// ---- the inventory : dye and stone buttons under the piece you point at
+function ownedMinerals(){ const L=[]; for(const [id,m] of Object.entries(MINS)) m.mats.forEach((k,q)=>{ if((S.mat[k]||0)>0) L.push({id,q,k,n:S.mat[k]}); }); return L; }
+{ const _pt=pieceTip; pieceTip=function(p){ let h=_pt(p); if(!p||isGift(p)) return h; p.stones=p.stones||[];
+  const dyes=Object.entries(DYES).filter(([k,d])=>(S.mat[d.from]||0)>0);
+  h+=`<div style="margin-top:6px;font-size:12px">Dye : ${dyes.length?dyes.map(([k,d])=>`<span data-act="dye:${k}" title="${d.name}" style="display:inline-block;width:14px;height:14px;background:${d.color};border:1px solid #fff;cursor:pointer;vertical-align:middle;margin-right:3px"></span>`).join(''):'<i style="opacity:.6">no dye in the bag</i>'}${p.dye?` <span data-act="undye" style="cursor:pointer;text-decoration:underline">wash</span>`:''}</div>`;
+  const holes=holesOf(p.r), mins=ownedMinerals().filter(o=>!p.stones.some(s=>s.m===o.id));
+  h+=`<div style="font-size:12px">Holes ${p.stones.length}/${holes} : `+p.stones.map((s,i)=>`<span style="color:${MINS[s.m].color}">◆ ${DM.qualities[s.q]} ${MINS[s.m].name}</span> <span data-act="rm:${i}" style="cursor:pointer;opacity:.7">(take out : it breaks)</span>`).join(' ');
+  if(p.stones.length<holes) h+=mins.length?mins.map(o=>`<span data-act="set:${o.id}:${o.q}" style="cursor:pointer;color:${MINS[o.id].color};text-decoration:underline;margin-right:4px">set ${DM.qualities[o.q]} ${MINS[o.id].name}</span>`).join(''):'<i style="opacity:.6">no mineral in the bag</i>';
+  return h+'</div>'; }; }
+$('invs').addEventListener('click',e=>{ const b=e.target.closest('[data-act]'); const p=INVUI.hover; if(!b||!p) return; const [a,x,y]=b.dataset.act.split(':');
+  if(a==='dye'){ const d=DYES[x]; S.mat[d.from]--; p.dye=d.color; SFX.sew(); }
+  else if(a==='undye'){ p.dye=null; SFX.blip(); }
+  else if(a==='rm'){ p.stones.splice(+x,1); SFX.blip(); msg('The mineral breaks.',1.4); }
+  else if(a==='set'){ const M=MINS[x], k=M.mats[+y]; if((S.mat[k]||0)<1) return; S.mat[k]--; p.stones.push({m:x,q:+y}); SFX.good(); msg(`${DM.qualities[+y]} ${M.name} set.`,1.4); }
+  afterWear(); renderInv(); renderStats(); });
+// ---- Dagny's tools (12.1 : the names are DÉCIDÉ, the effects and prices PROPOSÉ). Needles change the stitch, the Tailor's Shears the cut
+S.sew.tools=S.sew.tools||{};
+{ const _sm=startMini, _em=endMini; let keep=null;
+  startMini=function(plan){ keep={g:MINI.green_width,c:MINI.corner_window_s}; for(const t of SHOPS.dagny.tools) if(S.sew.tools[t.id]&&t.effect){ if(t.effect.green_width_mult) MINI.green_width*=t.effect.green_width_mult; if(t.effect.corner_window_add_s) MINI.corner_window_s+=t.effect.corner_window_add_s; } return _sm(plan); };
+  endMini=function(){ if(keep){ MINI.green_width=keep.g; MINI.corner_window_s=keep.c; keep=null; } return _em(); }; }
+{ const _tabs=shopTabs; shopTabs=function(who){ const T=_tabs(who);
+  if(who==='dagny'){ const i=T.findIndex(t=>t[0]==='Tools'); if(i>=0) T[i]=['Tools',()=>SHOPS.dagny.tools.map(t=>{ const has=t.shears?S.sew.shears==='tailor'||SHEARS[S.sew.shears||'rusty'].tolerance_px>=SHEARS.tailor.tolerance_px:!!S.sew.tools[t.id];
+      return {name:t.name,r:0,sub:t.text,price:has?'':t.price+' $',btn:has?'Yours':'Buy',ok:!has,act:()=>{ if(!pay(t.price)) return; if(t.shears) S.sew.shears='tailor'; else S.sew.tools[t.id]=true; SFX.loot(); toast(0,t.name,t.text); }}; })]; }
+  if(who==='varn') T.push(['Set stones',()=>{ const o=S.weapons.find(x=>x.id===S.weapon), w=weaponDef(S.weapon); if(!o||S.weapon==='bare_fists') return [{name:'Hold a weapon first',r:0,sub:'Varn sets stones in the weapon in your hand.',price:'',btn:'—',ok:false,act:()=>{}}];
+    o.stones=o.stones||[]; const holes=holesOf(w.rarity), rows=o.stones.map((s,i)=>({name:DM.qualities[s.q]+' '+MINS[s.m].name,r:s.q*2,sub:'In your '+w.name+' · '+MINS[s.m].weapon.text,price:'',btn:'Take out',ok:true,act:()=>{ o.stones.splice(i,1); msg('The mineral breaks.',1.4); holdWeapon(S.weapon); }}));
+    if(o.stones.length<holes) for(const m of ownedMinerals().filter(m=>!o.stones.some(s=>s.m===m.id))){ const fee=DM.socket_fee_weapon[m.q];
+      rows.push({name:DM.qualities[m.q]+' '+MINS[m.id].name+' ('+m.n+')',r:m.q*2,sub:'Set it in your '+w.name+' · '+MINS[m.id].weapon.text+(MINS[m.id].weapon.later?' (later)':''),price:fee+' $',btn:'Set',ok:true,
+        act:()=>{ if(!pay(fee)) return; S.mat[m.k]--; o.stones.push({m:m.id,q:m.q}); SFX.forge?SFX.forge():SFX.good(); holdWeapon(S.weapon); renderInv(); }}); }
+    if(!rows.length) rows.push({name:`${w.name} : ${o.stones.length}/${holes} holes`,r:0,sub:'Bring minerals : Ember Crystals from your cave, the rest from the Underground.',price:'',btn:'—',ok:false,act:()=>{}});
+    return rows; }]);
+  return T; }; }
 
 // ----- 99_start.js
 // ===================== 99 START : always the last file. Everything above is loaded, so the loop can start

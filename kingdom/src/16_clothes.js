@@ -78,7 +78,7 @@ function afterWear(){ S.wear=wearingSDF();   // the older files (pitch, the goal
 wearStats=function(p){ wear(p); };
 // ---------- what he wears shows on him (13.0). The Quaternius body is repainted (top, bottom, feet) ; hats, hood and cape are meshes
 const LOOK_HAT={tuque:'tuque',balaclava:'balaclava',hood:'hood'};
-function dressHero(){ const g=player.g, u=g&&g.userData; if(!u||!u.hum) return; const W=S.worn, fc=p=>FABRICS[p.fab[0]]?FABRICS[p.fab[0]].c:0x6a5a44;
+function dressHero(){ const g=player.g, u=g&&g.userData; if(!u||!u.hum) return; const W=S.worn, fc=p=>p.dye?parseInt(p.dye.slice(1),16):FABRICS[p.fab[0]]?FABRICS[p.fab[0]].c:0x6a5a44;
   const o={...u.o}; delete o.hoodie; const T=W.torso, L=W.legs, F=W.feet;
   if(T){ if(lookOf(pieceDef(T.id))==='hoodie'){ o.top='hoodie'; o.hoodie={fab:[T.fab[0],T.fab[1]||T.fab[0]],no:T.no}; } else { o.top='robe'; o.topC=fc(T); o.fab=FABRICS[T.fab[0]].weave||'twill'; } } else o.top='bare';
   if(L){ o.bottom=lookOf(pieceDef(L.id))==='pants'?'hose':'rags'; o.botC=fc(L); } else { o.bottom='rags'; o.botC=0x5a4a3a; }

@@ -1,0 +1,304 @@
+{
+ "_about": "Step 5 (design document 11.6 dyes, 12.6 minerals). [PROPOSÉ]. A dye changes a piece's colour, never its stats (1 dye = 1 piece). Minerals go in a piece's holes (Common to Rare : 1, Epic and better : 2 ; a weapon : 1, Epic and better : 2). You set them on clothes yourself, Varn sets them on weapons for a fee. Taking one out breaks it. The same mineral twice on one piece : no. q = 0 Raw, 1 Cut, 2 Pure.",
+ "dyes": {
+  "deep_black": {
+   "name": "Deep Black",
+   "color": "#0A0A0E",
+   "from": "octopus_ink"
+  },
+  "blood_red": {
+   "name": "Blood Red",
+   "color": "#8A0A1A",
+   "from": "red_sap"
+  },
+  "glow_violet": {
+   "name": "Glow Violet",
+   "color": "#6A3A9A",
+   "from": "sporeling_caps"
+  },
+  "bog_green": {
+   "name": "Bog Green",
+   "color": "#4A6A2A",
+   "from": "duckweed"
+  },
+  "ice_blue": {
+   "name": "Ice Blue",
+   "color": "#8FE4FF",
+   "from": "eternal_ice"
+  },
+  "bone_white": {
+   "name": "Bone White",
+   "color": "#E8E0D0",
+   "from": "crushed_bone"
+  },
+  "gold": {
+   "name": "Gold",
+   "color": "#D8B050",
+   "from": "gnome_gold"
+  }
+ },
+ "dye_materials": {
+  "octopus_ink": [
+   "Octopus Ink",
+   "#0a0a0e",
+   "octopuses (the coast, later)"
+  ],
+  "sporeling_caps": [
+   "Sporeling Caps",
+   "#6a3a9a",
+   "Sporelings (Glimmerhollow)"
+  ],
+  "duckweed": [
+   "Bog Duckweed",
+   "#4a6a2a",
+   "the mire (later)"
+  ],
+  "crushed_bone": [
+   "Crushed Bone",
+   "#e8e0d0",
+   "any creature's bones (later)"
+  ],
+  "gnome_gold": [
+   "Gnome Gold",
+   "#d8b050",
+   "Sky Gnomes (later)"
+  ]
+ },
+ "qualities": [
+  "Raw",
+  "Cut",
+  "Pure"
+ ],
+ "socket_fee_weapon": [
+  50,
+  150,
+  400
+ ],
+ "minerals": {
+  "ember": {
+   "name": "Ember Crystal",
+   "color": "#C2471E",
+   "weapon": {
+    "kind": "burn",
+    "dps": [
+     2,
+     4,
+     6
+    ],
+    "s": 3,
+    "text": "Burn"
+   },
+   "cloth": {
+    "stat": "cold_res",
+    "v": [
+     10,
+     20,
+     30
+    ],
+    "cap": 60
+   },
+   "mats": [
+    "ember",
+    "ember_cut",
+    "ember_pure"
+   ]
+  },
+  "rimeshard": {
+   "name": "Rimeshard",
+   "color": "#8FD0F0",
+   "weapon": {
+    "kind": "slow",
+    "pct": [
+     5,
+     10,
+     15
+    ],
+    "cap": 30,
+    "s": 2,
+    "text": "Slows"
+   },
+   "cloth": {
+    "stat": "poison_res",
+    "v": [
+     5,
+     10,
+     15
+    ],
+    "cap": 30
+   },
+   "mats": [
+    "rimeshard",
+    "rimeshard_cut",
+    "rimeshard_pure"
+   ]
+  },
+  "stormstone": {
+   "name": "Stormstone",
+   "color": "#8A5CFF",
+   "weapon": {
+    "kind": "stun",
+    "chance": [
+     0.03,
+     0.06,
+     0.1
+    ],
+    "cap": 0.2,
+    "s": 1,
+    "text": "Stun chance"
+   },
+   "cloth": {
+    "stat": "reflect",
+    "v": [
+     3,
+     6,
+     10
+    ],
+    "cap": 20,
+    "later": true
+   },
+   "mats": [
+    "stormstone",
+    "stormstone_cut",
+    "stormstone_pure"
+   ]
+  },
+  "bloodstone": {
+   "name": "Bloodstone",
+   "color": "#7A1018",
+   "weapon": {
+    "kind": "lifesteal",
+    "pct": [
+     0.02,
+     0.04,
+     0.06
+    ],
+    "cap": 0.12,
+    "text": "Lifesteal"
+   },
+   "cloth": {
+    "stat": "health",
+    "v": [
+     20,
+     40,
+     70
+    ],
+    "cap": 200
+   },
+   "mats": [
+    "bloodstone",
+    "bloodstone_cut",
+    "bloodstone_pure"
+   ]
+  },
+  "leadstone": {
+   "name": "Leadstone",
+   "color": "#5A5A60",
+   "weapon": {
+    "kind": "knockback",
+    "m": [
+     1,
+     2,
+     3
+    ],
+    "text": "Knockback"
+   },
+   "cloth": {
+    "stat": "defense",
+    "v": [
+     4,
+     8,
+     14
+    ],
+    "cap": 40
+   },
+   "mats": [
+    "leadstone",
+    "leadstone_cut",
+    "leadstone_pure"
+   ]
+  },
+  "quickopal": {
+   "name": "Quickopal",
+   "color": "#E8F0E8",
+   "weapon": {
+    "kind": "attack_speed_pct",
+    "v": [
+     3,
+     6,
+     10
+    ],
+    "text": "Attack speed"
+   },
+   "cloth": {
+    "stat": "speed_pct",
+    "v": [
+     3,
+     6,
+     10
+    ],
+    "cap": 60
+   },
+   "mats": [
+    "quickopal",
+    "quickopal_cut",
+    "quickopal_pure"
+   ]
+  },
+  "shadestone": {
+   "name": "Shadestone",
+   "color": "#1A1E2A",
+   "weapon": {
+    "kind": "backstab",
+    "v": [
+     10,
+     20,
+     30
+    ],
+    "later": true,
+    "text": "Back hits"
+   },
+   "cloth": {
+    "stat": "stealth",
+    "v": [
+     10,
+     20,
+     30
+    ],
+    "cap": 50,
+    "later": true
+   },
+   "mats": [
+    "shadestone",
+    "shadestone_cut",
+    "shadestone_pure"
+   ]
+  },
+  "deepheart": {
+   "name": "Deepheart",
+   "color": "#E0C070",
+   "weapon": {
+    "kind": "attack_pct",
+    "v": [
+     3,
+     5,
+     8
+    ],
+    "text": "Attack"
+   },
+   "cloth": {
+    "stat": "all_pct",
+    "v": [
+     3,
+     5,
+     8
+    ],
+    "cap": 15
+   },
+   "mats": [
+    "deepheart",
+    "deepheart_cut",
+    "deepheart_pure"
+   ]
+  }
+ }
+}

@@ -22,16 +22,32 @@
   },
   "tools": [
    {
+    "id": "iron_needle",
     "name": "Iron Needle",
-    "enabled": false
+    "price": 40,
+    "enabled": true,
+    "effect": {
+     "green_width_mult": 1.25
+    },
+    "text": "Stitch : the green band is 25 % wider."
    },
    {
+    "id": "bone_needle",
     "name": "Bone Needle",
-    "enabled": false
+    "price": 60,
+    "enabled": true,
+    "effect": {
+     "corner_window_add_s": 0.15
+    },
+    "text": "Stitch : 0.15 s more to hit each corner."
    },
    {
+    "id": "tailor",
     "name": "Tailor's Shears",
-    "enabled": false
+    "price": 120,
+    "enabled": true,
+    "shears": true,
+    "text": "Cut : a wider cut line (10 px) and +3 % cut."
    }
   ],
   "price_coef": 1.0,
