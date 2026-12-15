@@ -284,3 +284,8 @@ storyOn('load',()=>{ if(S.st.kingdomFlag) kingdomFlag(); if(S.st.signKingdom) ki
 // Zone and game messages wait while a scene plays (they would sit on top of the letterbox) : the last one shows after.
 { const _msg=msg; msg=function(text,dur){ if(STORY.sc){ STORY.heldMsg=[text,dur]; return; } return _msg(text,dur); }; }
 { const _u=updateLights; updateLights=function(...a){ const r=_u.apply(this,a); if(!STORY.sc&&STORY.heldMsg){ const m=STORY.heldMsg; STORY.heldMsg=null; msg(m[0],m[1]); } return r; }; }
+
+// Scene 1 lives in 15_start.js (scene1 / sceneTick / s1Finish) : when it ends, tell the listeners and play what waited.
+if(typeof s1Finish==='function'){ const _f=s1Finish; s1Finish=function(...a){ const was=SC.on; const r=_f.apply(this,a);
+  if(was&&!SC.on){ storySeen().descent=true; storyEmit('sceneEnd:descent',{skip:!!a[0]}); const q=STORY.queue.shift(); if(q) setTimeout(()=>{ if(!STORY.sc&&!SC.on) playScene(q.sc,q.ctx); },1200); }
+  return r; }; }

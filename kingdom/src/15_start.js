@@ -27,7 +27,7 @@ const S1_TRUCK=(()=>{ const g=new THREE.Group(), M=c=>new THREE.MeshLambertMater
 const S1_CARD=(()=>{ const t=canvasTex(160,100,(c,W,H)=>{ c.fillStyle='#e9e4d6'; c.fillRect(0,0,W,H); c.fillStyle='#3a5a8a'; c.fillRect(0,0,W,18);
     c.fillStyle='#efe9df'; c.font='bold 11px sans-serif'; c.fillText('NORTH LINE WORKS · EMPLOYEE',8,13); c.fillStyle='#8a8478'; c.fillRect(10,28,44,56);
     c.fillStyle='#2a2622'; c.font='10px sans-serif'; c.fillText('No. 04417',64,40); c.fillText('Shift : nights',64,56); c.fillText('Section : cold store',64,72); c.fillStyle='#c0392b'; c.fillText('VOID',112,92); });
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(.34,.21),new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide})); m.visible=false; scene.add(m); return m; })();
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(.34,.21),new THREE.MeshBasicMaterial({map:t,color:0x8a8680,side:THREE.DoubleSide})); m.visible=false; scene.add(m); return m; })();
 
 // ---------- the overlay : captions on black, the stretched name, the skip hint
 { const st=document.createElement('style'); st.textContent=
@@ -65,18 +65,18 @@ function sceneTick(dt){ if(!SC.on) return; SC.t+=dt; const t=SC.t;
   if(SC.ph==='card'){ // close on the card turning in the wind
     s1Truck(Math.min(.62,SC.u+dt*.06)); s1CardMove(dt); const c=SC.card.p; s1Cam(V3(c.x+1.1,c.y+.25,c.z+1.1),c);
     if(t>2.6){ S1_CARD.visible=false; s1Go('pano');
-      cine(V3(58,96,236),V3(170,24,-600),9,V3(-24,92,232),V3(-470,96,-140)); }   // the slow pan, left to right : the Peak, the castle, Blackwood
+      cine(V3(30,62,172),V3(120,20,-420),9,V3(-40,62,175),V3(-160,60,-200)); }   // the slow pan, left to right : the Peak, the castle, Blackwood
     return; }
   if(SC.ph==='pano'){ if(t>1.6&&t<7.6) $('s1name').classList.add('on'); else $('s1name').classList.remove('on');
     if(t>8.4){ fade(true); s1Go('fadeA'); } return; }
   if(SC.ph==='fadeA'){ if(t>1){ s1Truck(.78); s1Go('drop'); fade(false); } return; }
   if(SC.ph==='drop'){ // the truck stops at the Low market and you get off
     const p=s1Truck(Math.min(1,.78+.22*smooth(t/2.4))), f=fw(), V=DUNMERE.pos.vendorStall;
-    const hx=lerp(p.x,V.x,.45), hz=lerp(p.z,V.z,.45);
-    if(!SC.off&&t>2.5){ SC.off=true; player.pos.set(hx,hAt(hx,hz),hz); player.prev.copy(player.pos); player.h=Math.atan2(V.x-hx,V.z-hz); player.g.visible=true; SFX.punch(); }
+    const N=(DUNMERE.npcs.vendor?DUNMERE.npcs.vendor.g.position:V);   // you get off at her stall, where her customers stand
+    if(!SC.off&&t>2.5){ SC.off=true; player.pos.set(V.x,hAt(V.x,V.z),V.z); player.prev.copy(player.pos); player.h=Math.atan2(N.x-V.x,N.z-V.z); player.g.visible=true; SFX.punch(); }
     if(!SC.off) s1Cam(V3(p.x+f.z*9-f.x*6,p.y+3.4,p.z-f.x*9-f.z*6),V3(p.x,p.y+1.6,p.z));
-    else { const M=V3((hx+V.x)/2,player.pos.y+1.5,(hz+V.z)/2), dx=V.x-hx, dz=V.z-hz, l=Math.hypot(dx,dz)||1;
-      s1Cam(clearShot(M,[V3(M.x-dz/l*5,M.y+.8,M.z+dx/l*5),V3(M.x+dz/l*5,M.y+.8,M.z-dx/l*5),V3(M.x-dx/l*5,M.y+1.6,M.z-dz/l*5),V3(M.x,M.y+5,M.z+5)]),M); }
+    else { const dx=N.x-V.x, dz=N.z-V.z, l=Math.hypot(dx,dz)||1, ux=dx/l, uz=dz/l, y=player.pos.y;   // over his shoulder, on her
+      s1Cam(V3(V.x-ux*2.6+uz*.9,y+2.0,V.z-uz*2.6-ux*.9),V3(N.x,N.y+1.45,N.z)); }
     if(SC.off&&t>3.2&&!SC.money){ SC.money=true; msg('<i>(A bag, and '+S.money+' $. That is all.)</i>',3); renderMoney(); }
     if(SC.off&&t>5&&!SC.talk){ SC.talk=true; s1Vendor(()=>s1Go('leave')); }
     return; }

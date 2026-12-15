@@ -57,12 +57,12 @@ function tickEffects(dt){ if(player.dead){ if(Object.keys(S.fx).length){ S.fx={}
   if(S.zonePoison>s.poison_res&&GAME.state==='play'&&!cam.cine) dot+=(S.zonePoison-s.poison_res)*Z.per_point_per_s;
   S.dot=dot; if(dot>0){ S.hp-=dot*dt; _zoneTick-=dt; if(_zoneTick<=0){ _zoneTick=1; dmgNum(player.pos.clone().add(V3(0,2.1,0)),'-'+(Math.round(dot*10)/10),'poison'); } renderLife(); if(S.hp<=0) die(); }
   tickHeal(dt); if(changed) renderEffects(); }
-// ---------- bandages (10.6) : 1 linen = 3 bandages, at the bench. H : 80 Life in 2 seconds. 5 at most. They work in a fight
+// ---------- bandages (10.6) : 1 linen = 3 bandages, at the machine. H : 80 Life in 2 seconds. 5 at most. They work in a fight
 S.bandages=0; S.heal=null;
 function sewBandages(r){ const B=BAL.bandage; if(!canSew(r)||(S.bandages||0)>=B.max){ SFX.blip(); return; } for(const [k,n] of Object.entries(r.need)) S.mat[k]-=n;
   S.bandages=Math.min(B.max,S.bandages+B.per_linen); SFX.sew(); SFX.loot(); toast(0,r.n,'H to use one : '+B.heal+' Life in '+B.heal_s+' s.'); renderInv(); renderSew(); }
 function useBandage(){ const B=BAL.bandage; if(player.dead||GAME.state!=='play'||UI.sewOpen||UI.dlg) return;
-  if(!S.bandages){ msg('No bandages. Sew some at your bench (1 linen = 3).',1.8); SFX.blip(); return; }
+  if(!S.bandages){ msg('No bandages. Sew some at your machine (1 linen = 3).',1.8); SFX.blip(); return; }
   if(S.heal){ return; } if(S.hp>=heroMaxHp()){ msg('You are not hurt.',1.2); return; }
   S.bandages--; S.heal={t:B.heal_s,per:B.heal/B.heal_s}; SFX.sew(); msg('Bandage',1); renderInv(); }
 function tickHeal(dt){ const h=S.heal; if(!h) return; if(player.dead){ S.heal=null; return; } const k=Math.min(dt,h.t); h.t-=dt; S.hp=Math.min(heroMaxHp(),S.hp+h.per*k); renderLife(); if(h.t<=0) S.heal=null; }
