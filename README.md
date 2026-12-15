@@ -37,26 +37,30 @@ Il faut Internet : three.js et les polices viennent d'Internet.
 | Espace | Sauter (ça passe par-dessus l'onde de choc du Bog Brute) |
 | X ou clic de molette | Verrouiller l'ennemi le plus près du milieu de l'écran (un rond blanc apparaît dessus). Refais-le pour lâcher |
 | Molette (quand tu es verrouillé) | Changer de cible |
-| E | Parler, utiliser, coudre à l'établi |
+| E | Parler, utiliser, coudre à ta machine (une fois posée dans ta grotte) |
+| J | Ouvrir ou fermer le journal : ce que tu fais maintenant, ce que tu as fait. Pas de marqueur sur la carte |
 | T | Passer du crépuscule mauve à la nuit |
 | F2 | Image « vraie PS2 » : le jeu est dessiné en 448 lignes puis agrandi. Refais F2 pour revenir |
-| H | Bandage : 80 de Vie en 2 secondes (section 10.6). On les coud à l'établi : 1 lin = 3 bandages, 5 au maximum |
+| H | Bandage : 80 de Vie en 2 secondes (section 10.6). On les coud à la machine : 1 lin = 3 bandages, 5 au maximum |
 | I | Le panneau des stats : ce que tu portes, ton arme, ta Vie, ta Défense, ton Attaque… (section 10.1) |
 | F3 | Allume ou éteint les matériaux « old PS2 » et les ombres rondes (allumés au départ). `?modern` à la fin de l'adresse démarre avec l'ancien rendu |
 | Glisser la souris | Tourner la caméra |
-| 1 à 6 (dans la couture) | Choisir la pièce à coudre |
+| 1 à 9 (dans la couture) | Choisir la pièce à coudre (l'Ember Coat est la 7e) |
 
-Pour t'entraîner : il y a un **mannequin de jute** à côté de ta hutte. Il ne casse jamais.
+Pour t'entraîner : il y a un **mannequin de jute** devant ta grotte. Il ne casse jamais.
 
 ### Où aller
 
-- **Le Low** : le bas de la ville, ton atelier. Tu commences là.
-- **Blackwood** (à l'ouest) : la forêt des Gloomhounds. Leur fourrure sert à la première pièce.
-- **Old Moss** : le géant de mousse dans une clairière de Blackwood.
-- **Le Glimmerhollow** (au nord de Blackwood, suis le sentier) : la vallée des champignons géants, le camp des gobelins et le Cœur de cristal.
-- **Ironroot Hold** (la falaise du nord-est, par la route du Moor) : la porte des nains et Thane Gorrim.
-- **Le Moor** (à l'est) : la tour en ruine du Bog Brute et le Hollow Rider, la nuit.
-- **Le château** (tout en haut) : le Lord. La fin de la démo, c'est de lever la bannière SDF sur la place.
+La boussole suit le document : le **nord** est vers le Pic, l'**est** vers le château.
+
+- **Le marché du Low** (à l'ouest) : le camion t'y dépose. L'échoppe de Gideon Thrupp vend la machine à coudre (40 $) ; Mère Agathe a ses bins derrière la Hoard House.
+- **Ta grotte** (au nord, au pied du Pic) : ta maison. Suis le chemin des lanternes depuis la place. Le fond de la grotte cache les cristaux de braise.
+- **La barrière** (au sud-est, au bout du vieux chemin) : Hobb Garrow garde la seule sortie de la vallée. Il veut un manteau chaud.
+- **Blackwood** (derrière la barrière) : la forêt des Gloomhounds, Old Moss dans sa clairière, la cabane du bûcheron, le camp des gobelins.
+- **Le Glimmerhollow** (au nord et à l'est de la ville) : les champignons géants et le Cœur de cristal.
+- **Ironroot Hold** (au sud-est, par la route du Moor) : la porte des nains et Thane Gorrim.
+- **Le Moor** (au sud) : la tour en ruine du Bog Brute et le Hollow Rider, la nuit.
+- **Le château** (à l'est de la place) : le roi Merrick Dunmere V. La fin de la démo, c'est de lever la bannière SDF sur la place.
 
 ---
 
@@ -76,6 +80,7 @@ L'ordre des fichiers compte : un fichier peut seulement utiliser ce que les fich
 | `00a_data.js` | Charge les fichiers de chiffres de `kingdom/data/` (`combat.json` et `balance.json`) |
 | `01_data.js` | Les tissus, les recettes de pièces, les raretés |
 | `01b_tex.js`, `01c_tex.js`, `01d_folk_tex.js` | Les textures peintes par le code (tissus, pierre, bois, visages) |
+| `01e_map.js` | **La carte du document** (étape 4) : les bornes du monde, le sens des points cardinaux, la grotte, la barrière, Blackwood, les chemins sûrs, l'état de l'histoire (`S.st`), la recette de l'Ember Coat, et ce qui cache les objets trop loin pour être vus (le brouillard les couvre déjà) |
 | `02_terrain.js` | Le terrain, les routes, le ciel (aurores, planète), l'eau, l'herbe |
 | `02b_static.js` | Les décors fixes regroupés pour aller vite |
 | `03_actors.js` | Les vêtements, chapeaux et armes des personnages |
@@ -83,9 +88,14 @@ L'ordre des fichiers compte : un fichier peut seulement utiliser ce que les fich
 | `03c_human.js` | Les humains (squelette, animations, peau peinte, morts, dos courbés) |
 | `04_town.js` | La ville, les collisions, les interactions |
 | `04b_nature.js` | Les forêts, les roches, les champignons |
-| `04c_mythic.js` | Le Glimmerhollow, les cristaux, les îles flottantes, le camp gobelin, Ironroot Hold |
+| `04c_mythic.js` | Le Glimmerhollow, les cristaux, le camp gobelin, Ironroot Hold (les îles flottantes sont retirées de la démo, section 20) |
+| `04d_dunmere.js` | **Le Low et le High Street** : le marché du Low, l'échoppe de machines de Gideon Thrupp, la forge de Dagny, la maison de Mère Agathe (Hoard House), les Vaults, le Land Office, le ponton pourri |
+| `04e_cave.js` | **Ta grotte** au pied du Pic : l'entrée, ton coin (feu, banc, mannequin, l'endroit de la machine, ton coin pour dormir), le passage bas, la première salle, les cristaux de braise, l'éboulement, la chute d'eau (Underfall), les lanternes du chemin sûr |
+| `04f_exit.js` | **La barrière** sur le vieux chemin : Hobb Garrow le garde, la lisse qui se lève, la pluie sur lui seul, le talus fermé de Blackwood |
+| `04g_blackwood_places.js` | **Les lieux de Blackwood** : la cabane du bûcheron (le carnet de Bram Ashfell), Thornhollow Cottage, la palissade du camp gobelin, le ruisseau noir |
 | `05_fx.js`, `05b_spores.js` | Les particules : feu, étincelles, lucioles, spores |
 | `06_creatures.js`, `06b_beasts.js` | Les Gloomhounds, le Hollow Rider, Old Moss, les Cinder Imps, le Bog Brute |
+| `06c_valley_creatures.js` | **Les créatures de la vallée** : Sporelings, Crystal Prowler, Great Cap (Glimmerhollow), chiens errants et Sharters (le Low), rats de la grotte (la première salle). Aucune à moins de 60 m des chemins sûrs |
 | `07_ui.js` | L'interface : dialogues, inventaire, objectifs, mini-carte |
 | `08_game.js` | L'état du jeu, les créatures et leur intelligence, les villageois, la couture, les quêtes |
 | `08b_mythic_game.js` | Les gobelins, les nains, la quête du Glowcap Hood, les poings runiques |
@@ -95,9 +105,11 @@ L'ordre des fichiers compte : un fichier peut seulement utiliser ce que les fich
 | `12_look.js` | **Le look old PS2** (section 00.10) : matériaux simples sans normal map ni PBR, ombres dures, ombres rondes sous les personnages et les créatures. Touche F3 |
 | `13_attacks.js` | **Les attaques des créatures** (section 10.11) : les escarbilles et les pierres lancées, le vol du goblin, le cri glacé du Rider. Les chiffres sont dans `balance.json` |
 | `13b_blackwood.js` | **Les créatures de Blackwood** (section 7.1) : The Pack Mother (certaines nuits ; `?packmother` pour la voir tout de suite), les Pocket Guards, le soin du shaman, les coups du chef goblin, l'argent des goblins |
+| `14_valley_flow.js` | **Le début du jeu** (00.7, étapes 1 et 2) : acheter la machine chez Gideon, la poser dans la grotte, les bins d'Agathe, la quête de l'Ember Coat pour Hobb, le journal (J) |
+| `15_start.js` | **La scène d'ouverture** : le camion, la carte jetée, le panorama, l'arrivée au marché du Low |
 | `99_start.js` | Toujours le dernier : il démarre le jeu et donne les outils de test |
 
-**Les chiffres du combat ne sont pas dans le code.** Ils sont dans **`kingdom/data/combat.json`** (endurance, durée de la roulade, distance du verrouillage...) et **`kingdom/data/balance.json`** (les stats du héros, des pièces, des armes et des créatures, les dégâts de chaque attaque, les effets, les bandages). Pour changer la sensation du combat, change un chiffre là, puis recharge la page. Pas besoin de refaire `node build.js` pour ça.
+**Les chiffres du combat ne sont pas dans le code.** Ils sont dans **`kingdom/data/combat.json`** (endurance, durée de la roulade, distance du verrouillage...) et **`kingdom/data/balance.json`** (les stats du héros, des pièces, des armes et des créatures, les dégâts de chaque attaque, les effets, les bandages ; le bloc `cave` pour la grotte, le bloc `valley` pour l'argent du départ, le prix de la machine, les bins et la quête de Hobb, et les créatures de la vallée `sporeling`, `prowler`, `greatcap`, `straydog`, `sharter`, `caverat`). Dans `combat.json`, `movement.slope_max_deg` (45°) et `movement.step_max_m` (0,3 m) disent quelle pente et quelle marche le héros peut monter : c'est ce qui ferme la vallée. Pour changer la sensation du combat, change un chiffre là, puis recharge la page. Pas besoin de refaire `node build.js` pour ça.
 
 **Astuce pour tester :** dans la console du navigateur (F12), `__sdf.ev("code")` exécute du code dans le jeu. Exemple pour te téléporter au camp des gobelins :
 ```
@@ -106,7 +118,7 @@ __sdf.ev("player.pos.set(GCAMP.x,0,GCAMP.z+15); player.pos.y=hAt(player.pos.x,pl
 
 Autres outils de test :
 
-- Ouvre **http://localhost:8768/?play** pour sauter l'écran titre et les cartes noires. Ajoute **`?448`** (ou `?play&448`) pour démarrer avec l'image PS2. Attention : `?play` saute aussi les deux phrases du début du jeu ; pour voir le vrai début, ouvre l'adresse sans rien.
+- Ouvre **http://localhost:8768/?play** pour sauter l'écran titre et la scène d'ouverture (tu démarres dans ta grotte). Ajoute **`?448`** (ou `?play&448`) pour démarrer avec l'image PS2. Attention : `?play` saute aussi la scène d'ouverture (le camion, le marché du Low) ; pour voir le vrai début, ouvre l'adresse sans rien.
 - `__sdf.hold(true)` gèle le jeu, puis `__sdf.sim(60)` le fait avancer d'exactement 60 images (1 seconde), toujours pareil. C'est comme ça que les chiffres du combat ont été vérifiés (par exemple : la roulade fait 3,5 m et rend invincible de l'image 4 à l'image 17). `__sdf.hold(false)` repart le jeu.
 - `__sdf.draw()` dessine l'image tout de suite (utile quand l'onglet est caché).
 

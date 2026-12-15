@@ -65,9 +65,22 @@ function recipeOpen(r){ return !r.needPattern||!!(S.st&&S.st.patterns&&S.st.patt
 const CREATURE_UPDATE={};                       // kind -> function(c,dt,t). 09_main.js fills the demo kinds ; an unknown kind does nothing
 const MAPSTATE={dirty:true};                    // the minimap repaints its roads and solids when this is set
 function mapDirty(){ MAPSTATE.dirty=true; }
-// far culling : the valley is 5x bigger than the fog lets you see (fog density .0036 at least : 99% fog at 600 m). Big static meshes
-// registered here are hidden when their nearest point is past FAR_CULL_D from the camera (09_main.js, 4 times a second).
+// far culling : the valley is 5x bigger than the fog lets you see. Big static meshes registered here are hidden when their nearest
+// point is past the distance where the fog covers 99 % of them (exp2 fog : 2.2 / density, so ~600 m at dusk, ~460 m at night ;
+// never more than 600 m). 09_main.js runs it 4 times a second.
 // Only for meshes in world coordinates that nothing else hides or shows (terrain chunks, merged static cells, tree groves)
-const FAR_CULL=[], FAR_CULL_D=600;
+const FAR_CULL=[], FAR_CULL_D=600, FAR_CULL_K=2.2;
 function farCull(o){ if(o.isInstancedMesh) o.computeBoundingSphere(); else if(!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); FAR_CULL.push(o); return o; }
-function farCullTick(cp){ for(const o of FAR_CULL){ const s=o.isInstancedMesh?o.boundingSphere:o.geometry.boundingSphere; o.visible=s.center.distanceTo(cp)-s.radius<FAR_CULL_D; } }
+function farCullD(){ return Math.min(FAR_CULL_D,FAR_CULL_K/Math.max(1e-4,scene.fog?scene.fog.density:0)); }
+// every other top-level object of the scene (people, props, gates, creatures...) is found once at the end of the load (farCullScan, 99_start.js).
+// Those are hidden through layer 1, never through .visible, so the code that shows or hides them keeps its own say
+const FAR_OBJ=[];
+function farCullScan(){ const skip=new Set(FAR_CULL), box=new THREE.Box3(), sp=new THREE.Sphere(); for(const c of CREATURES) if(c.wrap) skip.add(c.wrap);
+  for(const o of scene.children){ if(skip.has(o)||o.isLight||o.isInstancedMesh||o.frustumCulled===false||o===player.g||o.name==='terrain') continue;
+    const meshes=[]; o.traverse(m=>{ if((m.isMesh||m.isLine||m.isPoints||m.isSprite)&&!skip.has(m)&&!m.isInstancedMesh&&m.frustumCulled!==false) meshes.push(m); }); if(!meshes.length) continue;
+    box.setFromObject(o); if(box.isEmpty()) continue; box.getBoundingSphere(sp); if(sp.radius>150) continue;   // spread all over the world : leave it
+    const near=o.position.distanceTo(sp.center)<sp.radius+5;   // a group placed where its parts are (it may move) or a container at the origin (its parts stay put)
+    FAR_OBJ.push({o,meshes,fixed:!near,c:sp.center.clone(),r:(near?o.position.distanceTo(sp.center):0)+sp.radius+20,off:false}); } }
+function farCullTick(cp){ const D=farCullD();
+  for(const o of FAR_CULL){ const s=o.isInstancedMesh?o.boundingSphere:o.geometry.boundingSphere; o.visible=s.center.distanceTo(cp)-s.radius<D; }
+  for(const f of FAR_OBJ){ const off=(f.fixed?f.c.distanceTo(cp):f.o.position.distanceTo(cp))-f.r>D; if(off!==f.off){ f.off=off; for(const m of f.meshes) m.layers.set(off?1:0); } } }

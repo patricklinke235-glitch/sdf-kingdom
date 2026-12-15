@@ -57,7 +57,6 @@ function c6Join(rec,amount){ if(rec.state==='member'||rec.banned) return;
   const cap=CULT.town.lock_pct; if(rec.join>=100&&!S.kingDead&&townPct()+100/c6Pop()>cap+1e-9){ rec.join=99; msg('Not while the King stands.',2.4); return; }   // 99 % lock : the bar stops at 99
   if(rec.join>=100) c6BecomeMember(rec); }
 function c6BecomeMember(rec){ rec.state='member'; rec.join=100; rec.trust=0; cultXP(CULT.xp.member);
-  if(!S.st.cultOpen){ S.st.cultOpen=true; const f=$('fol'); if(f) f.style.display=''; }
   const v=c6Actor(rec); toast(2,`${rec.name} joined SDF`,'A member, not a follower. He stays where he lives, and wears the tuque.');
   SFX.good(); const at=v?v.pos:rec===C6TOBIN&&DUNMERE.npcs.tobin?DUNMERE.npcs.tobin.g.position:player.pos; burst(at.clone().add(V3(0,1.9,0)),0xefe9df,40,4,1);
   if(v){ v.joined=true; try{ const tq=newPiece('tuque',['flannel'],2,'Cult Tuque'); PIECE_NO--; buildHat(v.g.userData.hat,'tuque',null,tq,v.g.userData); dropImpostor(v.g); }catch(e){} }
