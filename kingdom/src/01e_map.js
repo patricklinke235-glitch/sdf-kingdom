@@ -51,6 +51,7 @@ const BIOME_PASSES=[
   {id:'bwgap',a:[126,-808],b:[128,-866],w:6,h0:17,h1:null},   // the one gap in Blackwood's doc east wall : the Moor road goes through
   {id:'moormire',a:[-96,-1024],b:[-178,-1038],w:6,h0:null,h1:6.2},   // the Moor road goes down to the Mire's bank
   {id:'ironroot',a:[-586,-1192],b:[-672,-1204],w:20,h0:6.2,h1:8},   // the narrow ravine to Ironroot Hold, doc north of the Mire
+  {id:'mireforest',a:[-574,-1030],b:[-664,-1040],w:7,h0:6.2,h1:null},   // a muddy track climbs from the Mire's bank into the Random Forest
 ];
 // the Moor's places
 const GREYFELL={x:100,z:-1068,r:6};             // Greyfell Tower : round, ruined, 18 m, black ivy, crows. The Bog Brute guards it
@@ -71,6 +72,14 @@ const MIRE_CHANNELS=[[[-186,-962],[-262,-992],[-340,-978],[-420,-1004],[-500,-10
 const TOADPOND={x:-450,z:-1125,r:24}, STEWPOOL={x:-555,z:-885,r:20}, MAPMAKER_BOAT={x:-330,z:-1228,r:9};
 const STILLWATER={x:-212,z:-884,r:15}, GRISK_SHACK={x:-196,z:-1104};   // the Mire's two cabins (7.5) : named anchors, step 7 builds the cabins
 const IRONROOT8={x:-648,z:-1214};   // Ironroot Hold (7.5 : the black hills doc north of the Mire, before the snow) : 02_terrain.js reads it
+// the Random Forest's places (7.13) : a forest to explore, no way in but the Mire track. Its two places : Crookbough Hut (step 7 builds it) and the Peddler's caravan
+const MEGATREE={x:-790,z:-370,r:34,lean:[0,-1]};   // The Mega Tree, at the forest's doc west end (toward the Blood Quarter) : 120 m, it leans doc east when its knots break
+const CROOKBOUGH={x:-792,z:-700};                 // Crookbough Hut : a cabin in a twisted tree, in the heart of the forest (a named anchor : step 7)
+const PEDDLER_SPOTS=[[-700,-1080],[-900,-980],[-680,-820],[-930,-640],[-700,-520],[-900,-420]];   // the Peddler's caravan : a different corner each game day
+const RF_GLADES=[[-760,-1010,9],[-880,-860,8],[-720,-620,10],[-870,-520,9],[-660,-420,8]];   // the small mythic touches : a glowing pond in each glade
+// the linen houses of the Moor and the Mire (9.5) : hidden, no marker
+const HARL_MILL={x:-80,z:-1160,dip:5};            // Widow Harl : a ruined mill in a misty hollow of the Moor, you hear her wheel before you see it
+const GRISK_HOUSE={x:-566,z:-1168};               // Grisk : a stilt shack in the tall reeds ; at night, green lanterns lead to it
 // ---------- Dunmere (00.8, 5.2). Pads are reserved in 02_terrain.js before the house and shack loops
 const LOWMKT={x:16,z:102,w:16,d:13,ry:0};       // the Low market (reuses the old Rag Hut yard)
 const HOARD={x:-36,z:88,w:16,d:12,ry:.1};       // Mother Agathe's Hoard House

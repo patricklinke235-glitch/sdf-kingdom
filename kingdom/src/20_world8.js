@@ -48,7 +48,9 @@ function biomePads(){
   { const P=BLIGHTFIELD; addPad(P.x,P.z,26,22,P.ry,1,7); }                          // Blightfield Farm : the yard
   addPad(MILL.x,MILL.z,14,14,0,1,8);                                                // Creakwind Mill, on its butte
   addPad(MILLSTONE.x,MILLSTONE.z,12,12,0,1,6,PADS[PADS.length-1].h);
-  addPad(SHEPHERD_RING.x,SHEPHERD_RING.z,30,30,0,1,8); }                            // the Stone Shepherd's ring
+  addPad(SHEPHERD_RING.x,SHEPHERD_RING.z,30,30,0,1,8);                            // the Stone Shepherd's ring
+  addPad(HARL_MILL.x,HARL_MILL.z,16,16,0,1,14,landH(HARL_MILL.x,HARL_MILL.z,true)-HARL_MILL.dip);   // Widow Harl's hollow
+  addPad(MEGATREE.x,MEGATREE.z,MEGATREE.r*2,MEGATREE.r*2,0,1,12,32); }              // the Mega Tree's clearing                            // the Stone Shepherd's ring
 // ---------- ground colours (from 02's colour loop)
 // where the slope must not turn the ground to grey rock (the anthills are steep earth)
 function biomeNoRock(x,z){ const d=Math.hypot(x-QUEENHILL.x,z-QUEENHILL.z); return 1-smooth((d-QUEENHILL.r*1.05)/6); }
