@@ -1,0 +1,24 @@
+{
+  "_about": "Step 5 (design document 12.1-12.4, 6.6 #2). Weapons are forged by dwarves only, you never sew one. No level needed. attack, attack_speed (VA) and the specials are PROPOSÉ ; names are DÉCIDÉ. family -> the 'families' block (12.2) : reach_m is the doc's reach from the body, arc_deg the width of a swing, stamina the cost of a light hit, combo_hits and last_hit_mult the combo. smith : dagny (Common and Uncommon), ironroot (Rare and up). buy_price : a ready-made weapon at Dagny's. upgrade_from : the Common she raises one notch (6.6). The old balance.json weapons block stays for the older files ; this file wins.",
+  "families": {
+    "fists":        {"name": "Fists",        "reach_m": 1.2, "arc_deg": 72, "stamina": 8,  "combo_hits": 3, "last_hit_mult": 1.3, "hold": false},
+    "short_blades": {"name": "Short blade",  "reach_m": 1.5, "arc_deg": 70, "stamina": 8,  "combo_hits": 3, "last_hit_mult": 1.3, "hold": true},
+    "heavy":        {"name": "Heavy",        "reach_m": 2.0, "arc_deg": 95, "stamina": 14, "combo_hits": 2, "last_hit_mult": 1.3, "hold": true},
+    "spears":       {"name": "Spear",        "reach_m": 3.0, "arc_deg": 40, "stamina": 10, "combo_hits": 3, "last_hit_mult": 1.3, "hold": true},
+    "whip":         {"name": "Whip",         "reach_m": 6.0, "arc_deg": 50, "stamina": 10, "combo_hits": 2, "last_hit_mult": 1.3, "hold": true},
+    "ranged":       {"name": "Ranged",       "reach_m": 30,  "arc_deg": 10, "stamina": 10, "combo_hits": 1, "last_hit_mult": 1.0, "hold": true}
+  },
+  "reach_offset_m": 1.15,
+  "forge": {"fee_by_rarity": [20, 80, 400, 2500, 15000, 40000], "game_hours_by_rarity": [0, 1, 3, 6, 12, 24], "game_hour_real_s": 30, "dwarf_quality": 1.0},
+  "weapons": {
+    "bare_fists":     {"name": "Bare Fists", "rarity": -1, "family": "fists", "attack": 5, "attack_speed": 2.0},
+    "rusty_knife":    {"name": "Rusty Knife", "rarity": 0, "family": "short_blades", "attack": 8, "attack_speed": 1.6, "materials": {"scrap": 2}, "smith": "dagny", "buy_price": 30, "look": {"kind": "knife", "blade": "#8a4a20", "grip": "#141414"}},
+    "scrap_knuckles": {"name": "Scrap Knuckles", "rarity": 0, "family": "fists", "attack": 9, "attack_speed": 1.9, "materials": {"scrap": 2}, "smith": "dagny", "buy_price": 30, "look": {"kind": "knuckles", "blade": "#6a6a6a", "grip": "#b09a70"}},
+    "nail_club":      {"name": "Nail Club", "rarity": 0, "family": "heavy", "attack": 12, "attack_speed": 1.0, "materials": {"timber": 2, "nails": 10}, "smith": "dagny", "buy_price": 30, "look": {"kind": "club", "blade": "#7a6a50", "grip": "#5a4a34"}},
+    "goblin_hatchet": {"name": "Goblin Hatchet", "rarity": 1, "family": "heavy", "attack": 17, "attack_speed": 1.2, "materials": {"scrap": 4}, "smith": "dagny", "upgrade_from": "nail_club", "look": {"kind": "axe", "blade": "#c8c8b0", "grip": "#e8dcc0", "mark": "#e8c020"}},
+    "machete":        {"name": "Machete", "rarity": 1, "family": "short_blades", "attack": 16, "attack_speed": 1.4, "materials": {"iron": 2, "hide": 1}, "smith": "dagny", "upgrade_from": "rusty_knife", "special": {"kind": "cuts_brambles", "text": "Cuts Blackwood brambles (3 hits)."}, "look": {"kind": "machete", "blade": "#2a2a2a", "grip": "#6a2420"}},
+    "hunting_spear":  {"name": "Hunting Spear", "rarity": 1, "family": "spears", "attack": 18, "attack_speed": 1.1, "materials": {"timber": 3, "iron": 1}, "smith": "dagny", "special": {"kind": "long_reach", "text": "Long reach."}, "look": {"kind": "spear", "blade": "#8a8a90", "grip": "#141010"}},
+    "chitin_dagger":  {"name": "Chitin Dagger", "rarity": 1, "family": "short_blades", "attack": 18, "attack_speed": 1.7, "materials": {"ant_chitin": 4}, "smith": "dagny", "upgrade_from": "rusty_knife", "special": {"kind": "crit_bonus", "crit": 0.10, "text": "+10 % crit."}, "look": {"kind": "knife", "blade": "#6a3a1e", "grip": "#3a2010"}},
+    "rune_knuckles":  {"name": "Rune knuckles", "rarity": 2, "family": "fists", "attack": 22, "attack_speed": 1.8, "materials": {"shard": 2, "fur": 2}, "smith": "ironroot", "special": {"kind": "fist_damage_bonus", "pct": 0.5, "text": "+50 % to all fist damage."}, "fist_damage_bonus": 0.5}
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "_about": "Step 5 (design document 9.4, 12.3). Materials for the dwarves' weapons and for some clothes. They go in the same bag as the fabrics (S.mat). price = what Dagny asks for one, when she sells it. [PROPOSÉ].",
+  "materials": {
+    "scrap":  {"name": "Scrap", "rarity": 0, "color": "#7a7a74", "weave": "nylon", "say": "Bent metal. Dagny can use it.", "sources": "goblins, garage sales"},
+    "timber": {"name": "Blackwood Timber", "rarity": 0, "color": "#2a2018", "weave": "leather", "say": "Black wood, hard as bone.", "sources": "a dead tree in Blackwood gives 2 (later)"},
+    "nails":  {"name": "Nails", "rarity": 0, "color": "#8a8a90", "weave": "nylon", "say": "A fistful of crooked nails.", "sources": "Dagny, 1 $"},
+    "iron":   {"name": "Iron", "rarity": 0, "color": "#6a6a70", "weave": "nylon", "say": "A bar of iron.", "sources": "Dagny 15 $, Varn 12 $"}
+  }
+}

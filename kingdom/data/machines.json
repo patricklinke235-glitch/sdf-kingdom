@@ -1,0 +1,36 @@
+{
+  "_about": "Step 5 (design document 11.3, 11.4, 4.9, 4.10). Machines and scissors, the sewing mini-game, quality, value and XP. All [PROPOSÉ] except quality 0.80..1.20 and its formula (11.4).",
+  "machines": {
+    "treadle":    {"name": "Treadle Machine",    "level": 1,  "price": 40,    "max_rarity": 1, "max_quality": 0.95, "time_mult": 1.5},
+    "electric":   {"name": "Electric Machine",   "level": 12, "price": 600,   "max_rarity": 2, "max_quality": 1.05, "time_mult": 1.0},
+    "industrial": {"name": "Industrial Machine", "level": 20, "price": 4000,  "max_rarity": 3, "max_quality": 1.12, "time_mult": 0.75},
+    "master":     {"name": "Master Machine",     "level": 35, "price": 25000, "max_rarity": 5, "max_quality": 1.20, "time_mult": 0.5}
+  },
+  "shears": {
+    "rusty":  {"name": "Rusty Scissors", "level": 1,  "price": 5,    "tolerance_px": 6,  "cut_bonus": 0,    "with_first_machine": true},
+    "steel":  {"name": "Steel Shears",   "level": 8,  "price": 150,  "tolerance_px": 10, "cut_bonus": 0.05},
+    "master": {"name": "Master Shears",  "level": 20, "price": 2500, "tolerance_px": 14, "cut_bonus": 0.10}
+  },
+  "sew_minutes_by_rarity": [20, 30, 60, 90, 120, 180],
+  "minigame": {
+    "cut_s": 10, "stitch_s": 12, "finish_s": 8, "intro_s": 1.2,
+    "weights": [0.35, 0.45, 0.20],
+    "ref_height_px": 1080,
+    "tolerance_scale": 3.0,
+    "turn_rate": 4.0,
+    "corner_penalty": 10, "corner_window_s": 0.3,
+    "green_width": 0.18, "green_amp": 0.25, "green_speed": 0.55,
+    "pedal_accel": 1.6, "pedal_decel": 1.1,
+    "ring_period_s": 1.2, "perfect_tol": 0.06, "good_tol": 0.18, "finish_scores": [100, 70, 30], "finish_tries": 3
+  },
+  "quality": {
+    "q_min": 0.80, "q_span": 0.40, "quick_sew_q": 0.90,
+    "logo_value_mult": 1.2,
+    "value_base_by_rarity": [7, 25, 200, 750, 2100, 5600],
+    "xp_sew_per_rank": 10,
+    "xp_level": {"base": 100, "exp": 1.6, "max": 50},
+    "style_piece": {"health_by_rarity": [2, 6, 15, 30, 50, 80], "def_per_rank": 1, "logo_style": 5},
+    "penalties_scale_with_quality": false
+  },
+  "cult_sewer": {"base": 0.85, "trust_div": 5, "max": 1.05}
+}
