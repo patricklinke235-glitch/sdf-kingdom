@@ -5167,6 +5167,485 @@ function s1Finish(skip){ if(!SC.on) return; SC.on=false;
   setTimeout(()=>msg('<small style="font-size:12px;letter-spacing:.3em;color:#ffcf7a">FIRST GOAL</small><br>Fetch your sewing machine.<br><small style="font-size:12px;opacity:.7">J · journal</small>',4.5),skip?900:300); }
 { const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); sceneTick(dt); kingFlagTick(); }; }
 
+// ----- 18_buildings.js
+// ===================== 18 BUILDINGS (step 7, design document 5.8 and 6) : the cabins, the shared chest, the bag you carry, the rooms you walk into,
+// waking up at the last cabin. The numbers are in data/buildings.json. Thornhollow Cottage is 18b, the Land Office 18c, the teleporter 18d.
+// For step 8 (the other biomes), see bldPlaceCabin below : one call per cabin, plus bldPlate, bldChestSpot, bldMachineSpot for its inside.
+const BLD=await loadData('buildings');
+const BLDK=Object.fromEntries(BLD.cabins.map(c=>[c.id,c]));
+// ---------- state (S.st, so a new game starts clean : freshSt copies S_ST_DEFAULTS)
+Object.assign(S_ST_DEFAULTS,{owned:{},adds:{},chapelPieces:[],chest:{lvl:0,mat:{}},carryLvl:0,lastCabin:null,visited:{},guardians:{},marked:null,thornLit:false,quillMet:false});
+for(const [k,v] of Object.entries(S_ST_DEFAULTS)) if(S.st[k]===undefined) S.st[k]=JSON.parse(JSON.stringify(v));
+const bldOwned=id=>!!S.st.owned[id];
+function bldVisited(id){ S.st.visited[id]=true; }            // step 8 : call it when the hero first reaches a cabin's place (placed cabins do it by themselves at 25 m)
+function bldGuardianBeaten(id){ S.st.guardians[id]=true; }   // step 8 : call it when the guardian of a cabin (buildings.json "guardian") is beaten
+// what the Land Office asks before it sells a cabin (6.4 : "y être allé et avoir battu le gardien du coin")
+function bldCanBuy(id){ const c=BLDK[id]; if(!c) return 'unknown';
+  if(id==='thornhollow') return S.st.thornFound||S.st.thornhollowFound?'':'You have never set foot there.';
+  if(c.visit&&!S.st.visited[id]) return 'You have never set foot there.';
+  if(c.guardian&&!S.st.guardians[id]) return 'Beat '+c.guardian+' first.'; return ''; }
+// for the cult (step 6) : how many members can work for you (6.3), and the trust the chapel gives
+function bldMemberCap(){ const C=BLD.chapel, n=S.st.chapelPieces.length; if(!S.st.adds.chapel) return C.members_start;
+  const big=['The nave','The rood loft','The altar'].every(x=>S.st.chapelPieces.some(i=>(BLD.chapel_pieces[i]||{}).n===x));
+  return C.members_start+Math.floor(n/C.pieces_per_level)*C.members_per_level+(big?C.members_chapel_bonus:0); }
+function bldTrustBonusPct(){ return S.st.chapelPieces.length*BLD.chapel.trust_per_piece_pct; }
+function bldWantedStars(){ return S.stars??S.wanted??S.st.stars??0; }   // step 6 (the Guard) : reassign this if the stars live elsewhere
+// ---------- building materials (6.3) : they ride in S.mat like the fabrics, so the bag, the chest and the inventory chips handle them
+for(const [k,m] of Object.entries(BLD.materials)) if(!FABRICS[k]) FABRICS[k]={n:m.n,c:parseInt(m.c.slice(1),16),r:0,build:true};
+const BLD_MATN=k=>(FABRICS[k]||{n:k}).n;
+// ---------- slots : a stack of the same thing takes one slot (up to 99), a sewn piece takes one (6.4.1, 6.4.2)
+const stackSlots=m=>Object.values(m).reduce((a,n)=>a+(n>0?Math.ceil(n/BLD.stack_max):0),0);
+const bagPieces=()=>S.pieces.filter(p=>!p.given&&!p.stored&&p!==S.wear);
+const bagUsed=()=>stackSlots(S.mat)+bagPieces().length;
+const bagCap=()=>BLD.carry_levels[S.st.carryLvl].slots+(S.backSlots||0);   // S.backSlots : the backpack worn on the back (13), when step 5 adds it
+const chestUsed=()=>stackSlots(S.st.chest.mat)+S.pieces.filter(p=>p.stored).length;
+const chestCap=()=>BLD.chest_levels[S.st.chest.lvl].slots;
+const needsSlot=(have,add=1)=>Math.ceil(((have||0)+add)/BLD.stack_max)-Math.ceil((have||0)/BLD.stack_max);
+function bagRoomFor(k,n=1){ return bagUsed()+needsSlot(S.mat[k],n)<=bagCap(); }
+// the bag is full : a loot beam you walk into stays on the ground (the loot code is 08_game.js)
+let bldFullT=0;
+{ const _ul=updateLoot; updateLoot=function(dt){ bldFullT-=dt; const moved=[];
+    if(bagUsed()>=bagCap()) for(const L of LOOT) if(needsSlot(S.mat[L.mat])>0&&dxz(player.pos,L.p)<1.6){ moved.push(L); L.p.x+=1e5; if(bldFullT<=0){ bldFullT=4; msg('Your bag is full.<br><small>Put things in the shared chest, at a cabin or in your cave.</small>',2.6); } }
+    _ul(dt); for(const L of moved) L.p.x-=1e5; }; }
+// stored pieces stay in S.pieces (so nothing forgets you sewed them) with p.stored = true ; the inventory chips only show what you carry
+{ const _ri=renderInv; renderInv=function(){ const keep=S.pieces; S.pieces=keep.filter(p=>!p.stored); try{ _ri(); } finally { S.pieces=keep; }
+    const e=$('inv'); if(e) e.insertAdjacentHTML('beforeend',`<div class="chip panel" style="color:#d8b46a"><i></i><span style="color:var(--cream)">Bag ${bagUsed()} / ${bagCap()}</span></div>`); }; }
+// ---------- paying : money, and materials from the bag first, then from the chest
+function bldLack(price,mats){ const L=[]; if(S.money<price) L.push((price-S.money).toLocaleString('en')+' $');
+  for(const [k,n] of Object.entries(mats||{})){ const have=(S.mat[k]||0)+(S.st.chest.mat[k]||0); if(have<n) L.push((n-have)+' '+BLD_MATN(k)); } return L; }
+function bldPay(price,mats){ if(bldLack(price,mats).length) return false; S.money-=price;
+  for(const [k,n] of Object.entries(mats||{})){ let r=n; const a=Math.min(r,S.mat[k]||0); S.mat[k]=(S.mat[k]||0)-a; r-=a; if(r>0) S.st.chest.mat[k]-=r; }
+  renderMoney(); renderInv(); return true; }
+const bldCost=(price,mats)=>[price?price.toLocaleString('en').replace(/,/g,' ')+' $':'free',...Object.entries(mats||{}).map(([k,n])=>n+' '+BLD_MATN(k))].join(' · ');
+
+// ======================================================================= the menu panel (the chest, the Land Office, the teleporter, the chapel)
+const BUI={open:false,render:null,acts:[]};
+{ const st=document.createElement('style'); st.textContent=
+  '#bld{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(880px,94vw);max-height:88vh;overflow:auto;padding:20px 24px;display:none;pointer-events:auto;z-index:12}'+
+  '#bld.on{display:block}#bld h2{margin:0 0 4px;font:900 22px Cinzel,serif;letter-spacing:.3em;color:var(--gold)}#bld p.h{margin:0 0 12px;font-style:italic;color:rgba(239,233,223,.72)}'+
+  '#bld .cols{display:flex;gap:18px}#bld .col{flex:1;min-width:0}#bld h3{font:700 12px Cinzel,serif;letter-spacing:.22em;color:var(--gold);margin:12px 0 6px}'+
+  '#bld .row{display:flex;align-items:center;gap:10px;padding:6px 9px;margin:3px 0;border:1px solid rgba(216,180,106,.18);background:rgba(0,0,0,.28);cursor:pointer}'+
+  '#bld .row:hover{border-color:var(--gold)}#bld .row.no{opacity:.5;cursor:default}#bld .row.no:hover{border-color:rgba(216,180,106,.18)}#bld .row.on{border-color:var(--blue)}'+
+  '#bld .row .t{flex:1;min-width:0}#bld .row small{display:block;opacity:.68;font-size:12px}#bld .row .p{font:700 12px Cinzel,serif;color:var(--gold);white-space:nowrap;text-align:right}'+
+  '#bld .dot{width:10px;height:10px;border-radius:50%;flex:none}#bld .x{margin-top:12px;font:12px Cinzel,serif;letter-spacing:.2em;color:rgba(239,233,223,.6)}'+
+  '#bld canvas{display:block;width:100%;border:1px solid var(--line);margin:4px 0 8px}#bld .empty{opacity:.5;font-style:italic;padding:4px 9px}'+
+  '#tpfade{position:fixed;inset:0;background:#dff6ff;opacity:0;pointer-events:none;transition:opacity 1.5s;z-index:14}#tpfade.on{opacity:1}';
+  document.head.appendChild(st);
+  const d=document.createElement('div'); d.id='bld'; d.className='panel'; document.body.appendChild(d);
+  const f=document.createElement('div'); f.id='tpfade'; document.body.appendChild(f);
+  d.addEventListener('click',e=>{ const r=e.target.closest('[data-k]'); if(!r||r.classList.contains('no')) return; const a=BUI.acts[+r.dataset.k]; if(a){ SFX.blip(); a(); if(BUI.open) bldRefresh(); } }); }
+// a row : label, small text, price text, what a click does (null = greyed out)
+function bRow(label,small,price,act,cls=''){ const k=BUI.acts.length; BUI.acts.push(act||null);
+  return `<div class="row ${act?'':'no'} ${cls}" data-k="${k}"><div class="t">${label}${small?`<small>${small}</small>`:''}</div>${price?`<div class="p">${price}</div>`:''}</div>`; }
+function bldOpen(render){ BUI.open=true; BUI.render=render; $('bld').classList.add('on'); bldRefresh(); }
+function bldRefresh(){ if(!BUI.open) return; BUI.acts=[]; const v=BUI.render(); $('bld').innerHTML=`<h2>${v.title}</h2>${v.sub?`<p class="h">${v.sub}</p>`:''}${v.body}<div class="x">${v.foot||'Click to choose · <kbd>Esc</kbd> close'}</div>`; if(v.after) v.after(); }
+function bldClose(){ BUI.open=false; BUI.render=null; $('bld').classList.remove('on'); }
+{ const _ok=onKey; onKey=function(code,e){ if(BUI.open){ if(code==='Escape'||code==='KeyE'||code==='Tab') bldClose(); return; } if(BLDTP.on) return; return _ok(code,e); }; }
+{ const _hb=heroBusy; heroBusy=function(){ return BUI.open||BLDTP.on||_hb(); }; }
+const BLDTP={on:false};   // a teleport in progress (18d)
+
+// ======================================================================= the shared chest (6.4.1) and the bag (6.4.2)
+function chestStore(k,n){ const c=S.st.chest.mat; let m=Math.min(n??S.mat[k],S.mat[k]||0);
+  while(m>0&&chestUsed()+needsSlot(c[k],m)>chestCap()) m--; if(m<=0){ msg('The chest is full.',2); return; }
+  S.mat[k]-=m; c[k]=(c[k]||0)+m; SFX.loot(); renderInv(); renderGoals(); }
+function chestTake(k,n){ const c=S.st.chest.mat; let m=Math.min(n??c[k],c[k]||0);
+  while(m>0&&!bagRoomFor(k,m)) m--; if(m<=0){ msg('Your bag is full.',2); return; }
+  c[k]-=m; S.mat[k]=(S.mat[k]||0)+m; SFX.loot(); renderInv(); renderGoals(); }
+function chestPiece(p,store){ if(store){ if(chestUsed()+1>chestCap()){ msg('The chest is full.',2); return; } p.stored=true; }
+  else { if(bagUsed()+1>bagCap()){ msg('Your bag is full.',2); return; } p.stored=false; } SFX.loot(); renderInv(); }
+function openChest(where){ bldOpen(()=>{ const C=S.st.chest, CL=BLD.chest_levels, KL=BLD.carry_levels, cave=where==='cave';
+  const fab=k=>{ const f=FABRICS[k]; return `<span style="color:${RARITY[f.r].c}">●</span> ${f.n}`; };
+  let L='', R='';
+  for(const [k,n] of Object.entries(S.mat)) if(n>0&&FABRICS[k]) L+=bRow(`${fab(k)} ×${n}`,'','→',()=>chestStore(k));
+  for(const p of bagPieces()) L+=bRow(`<span style="color:${RARITY[p.r].c}">SDF N°${String(p.no).padStart(3,'0')}</span> · ${p.name}`,'','→',()=>chestPiece(p,true));
+  if(!L) L='<div class="empty">Nothing.</div>'; else L=bRow('Put everything in','Fabrics, materials and the pieces you are not wearing','',()=>{ for(const k of Object.keys(S.mat)) if(S.mat[k]>0) chestStore(k); for(const p of bagPieces()) chestPiece(p,true); })+L;
+  for(const [k,n] of Object.entries(C.mat)) if(n>0&&FABRICS[k]) R+=bRow(`${fab(k)} ×${n}`,'','←',()=>chestTake(k));
+  for(const p of S.pieces.filter(p=>p.stored&&!p.given)) R+=bRow(`<span style="color:${RARITY[p.r].c}">SDF N°${String(p.no).padStart(3,'0')}</span> · ${p.name}`,'','←',()=>chestPiece(p,false));
+  if(!R) R='<div class="empty">Empty.</div>';
+  // upgrades : the chest (any cabin ; the cave only up to level 2) and the bag (any cabin)
+  let U=''; const nc=CL[C.lvl+1];
+  if(nc){ const here=!cave||C.lvl+1<BLD.chest_cave_max_level, lack=bldLack(nc.price,nc.mats);
+    U+=bRow(`Chest : ${nc.name} · ${nc.slots} slots`,!here?'Only at a cabin.':lack.length?'Missing : '+lack.join(', '):'Counts in every cabin at once.',bldCost(nc.price,nc.mats),here&&!lack.length?()=>{ if(bldPay(nc.price,nc.mats)){ C.lvl++; SFX.forge(); toast(1,nc.name,`The shared chest holds ${nc.slots} things now, in every cabin.`); } }:null); }
+  const nk=KL[S.st.carryLvl+1];
+  if(nk){ const lack=bldLack(nk.price,nk.mats);
+    U+=bRow(`Bag : ${nk.name} · ${nk.slots} slots`,cave?'Only at a cabin.':lack.length?'Missing : '+lack.join(', '):'What you carry on you.',bldCost(nk.price,nk.mats),!cave&&!lack.length?()=>{ if(bldPay(nk.price,nk.mats)){ S.st.carryLvl++; SFX.forge(); toast(1,nk.name,`You carry ${nk.slots} things now.`); renderInv(); } }:null); }
+  return {title:cave?'THE RAG STASH':'THE SHARED CHEST',sub:`${CL[C.lvl].name}. One chest for every cabin : what you put in here waits for you in all of them. It is never lost.`,
+    body:`<div class="cols"><div class="col"><h3>ON YOU · ${bagUsed()} / ${bagCap()} · ${KL[S.st.carryLvl].name.toUpperCase()}</h3>${L}</div><div class="col"><h3>IN THE CHEST · ${chestUsed()} / ${chestCap()}</h3>${R}</div></div>${U?'<h3>IMPROVE</h3>'+U:''}`}; }); }
+// the cave's Rag Stash is the same chest (6.1, 6.4.1)
+if(typeof CAVE_STASH!=='undefined'&&CAVE_STASH){ CAVE_STASH.label=()=>'Open the shared chest'; CAVE_STASH.act=()=>openChest('cave'); }
+
+// ======================================================================= cabins : where each one is, and what is inside
+// CABINS[id] = {id, def, pos (V3, outside, for the maps), wake {p,h} (where you stand when you arrive or wake up), inside(p) -> bool, pocket (a dug room, 18 below), plate}
+const CABINS={};
+// For step 8 : bldPlaceCabin('sporewick',{pos:V3(x,y,z), wake:{p:V3(..),h}, inside:p=>bool}) once its building stands, then inside it
+// bldPlate(id, V3 floor point), bldChestSpot(V3), bldMachineSpot(V3). Only the cabins placed this way show on the maps and take teleports.
+function bldPlaceCabin(id,o){ const c=Object.assign({id,def:BLDK[id],seen:false},o); CABINS[id]=c; return c; }
+// a chest spot and a machine spot, the same in every cabin (they only work once the cabin is yours)
+function bldChestSpot(p,id){ return addInteract({pos:p,r:1.9,label:()=>bldOwned(id)?'Open the shared chest':'An old chest',act:()=>bldOwned(id)?openChest(id):say('',['(An old chest, nailed shut. Whoever owns this place owns it.)'])}); }
+function bldMachineSpot(p,id){ return addInteract({pos:p,r:1.9,label:()=>bldOwned(id)?'Sew at the machine':'An old sewing machine',act:()=>bldOwned(id)?openSew():say('',['(A sewing machine under a sheet. It is not yours. Yet.)'])}); }
+// what a cabin does when you walk in (6.4) : full Life in 3 seconds, and this is where you wake up if you get beaten (3.5)
+let bldInside=null;
+function bldCabinTick(dt){ if(GAME.state!=='play'||player.dead) return; let now=null;
+  for(const c of Object.values(CABINS)){ if(!c.seen&&c.pos&&dxz(c.pos,player.pos)<25){ c.seen=true; bldVisited(c.id); } if(c.inside&&c.inside(player.pos)) now=c; }
+  if(now!==bldInside){ bldInside=now;
+    if(now&&bldOwned(now.id)) S.st.lastCabin=now.id; }
+  // like the cave : inside a cabin of yours, any wound closes in 3 seconds (not in the middle of a fight)
+  if(now&&bldOwned(now.id)&&STATS_READY&&S.hp<heroMaxHp()&&!S.heal&&!(player.fightT>0)){ const s=BLD.cabin_heal_s; S.heal={t:s,per:(heroMaxHp()-S.hp)/s}; } }
+{ const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); bldCabinTick(dt); bldRoomTick(dt); bldGatherTick(dt); }; }
+// waking up after a beating : the last cabin you were in, your cave if you have none (3.5)
+let bldWake=false;
+{ const _die=die; die=function(){ bldWake=true; _die(); }; }
+{ const _sp=spawnPlayer; spawnPlayer=function(){ _sp(); if(!bldWake) return; bldWake=false; const c=CABINS[S.st.lastCabin];
+    if(!c||!bldOwned(c.id)||!c.wake) return; bldPutHero(c.wake.p,c.wake.h,c.pocket); setTimeout(()=>msg(`You wake up in ${c.def.name}. Rags heal.`,3),0); }; }
+// put the hero somewhere (teleport, waking up, a door) : the camera and the safety net follow
+function bldPutHero(p,h,pocket=null){ BLDROOM.pocket=pocket; player.pos.set(p.x,0,p.z); player.pos.y=hAt(p.x,p.z); if(h!==undefined) player.h=h; player.vx=player.vz=0;
+  for(const k of ['prev','vis','safe']) if(player[k]&&player[k].copy) player[k].copy(player.pos); player.g.position.copy(player.pos);
+  cam.yaw=player.h; cam.pos.set(player.pos.x-Math.sin(cam.yaw)*3.5,player.pos.y+2.2,player.pos.z-Math.cos(cam.yaw)*3.5); cam.look.copy(player.pos).add(V3(0,1.2,0)); camera.position.copy(cam.pos); }
+
+// ======================================================================= rooms you walk into : the camera stays inside, the light goes down
+// ROOMS : {x,y,z,ry,w,d,h,dim, pocket?}. A pocket is a room dug deep under the far side of the chain, where nobody walks : it is its own little
+// scene (6.6) that you reach through a door (1 second of black) or the teleporter. The ground there only exists while the hero is inside it.
+const ROOMS=[], BLDROOM={pocket:null,k:0,cur:null};
+const roomLocal=(r,p)=>{ const dx=p.x-r.x, dz=p.z-r.z, c=Math.cos(r.ry), s=Math.sin(r.ry); return [dx*c-dz*s,dx*s+dz*c]; };
+const inRoom=(r,p,m=0)=>{ const [lx,lz]=roomLocal(r,p); return Math.abs(lx)<r.w/2+m&&Math.abs(lz)<r.d/2+m; };
+let POCKET_Z=-40;
+function bldPocket(id,w,d,h){ // where the chain is high and out of reach : the room floor is 8 m under the lowest ground above it
+  const x=-598; let best=null;
+  for(let z=POCKET_Z;z<170;z+=4){ let mn=1e9; for(let a=-w/2-3;a<=w/2+3;a+=2) for(let b=-d/2-3;b<=d/2+3;b+=2) mn=Math.min(mn,hAt(x+a,z+b)); if(mn>h+30){ best={z,mn}; break; } }
+  if(!best) best={z:POCKET_Z,mn:hAt(x,POCKET_Z)}; POCKET_Z=best.z+d+12;
+  const r={id,x,z:best.z,y:Math.round(best.mn-h-8),ry:0,w,d,h,dim:1,pocket:true}; ROOMS.push(r); return r; }
+// FLOORS : raised wooden floors (a cabin's planks), so the hero walks on them and not on the ground under them. {x,z,ry,w,d,y} ;
+// ramp (optional) {x, hw, z0, z1} in the floor's local frame : the ground rises to the floor between local z1 (outside) and z0 (the door)
+const FLOORS=[];
+function bldFloor(f){ f.R2=(Math.hypot(f.w,f.d)/2+(f.ramp?Math.abs(f.ramp.z1)+2:2))**2; FLOORS.push(f); return f; }
+{ const _h=hAt; hAt=function(x,z){ const p=BLDROOM.pocket; if(p&&Math.abs(x-p.x)<p.w/2+2&&Math.abs(z-p.z)<p.d/2+2) return p.y;
+    for(const f of FLOORS){ const dx=x-f.x, dz=z-f.z; if(dx*dx+dz*dz>f.R2) continue; const c=Math.cos(f.ry), s=Math.sin(f.ry), lx=dx*c-dz*s, lz=dx*s+dz*c;
+      if(Math.abs(lx)<f.w/2&&Math.abs(lz)<f.d/2) return f.y;
+      const R=f.ramp; if(R&&Math.abs(lx-R.x)<R.hw&&lz>=Math.min(R.z0,R.z1)&&lz<=Math.max(R.z0,R.z1)){ const g=_h(x,z), t=(lz-R.z1)/(R.z0-R.z1); return Math.max(g,lerp(g,f.y,t)); } }
+    return _h(x,z); }; }
+const ROOM_FOG=new THREE.Color(0x120e0c);
+function bldRoomTick(dt){ if(GAME.state==='title') return; let cur=null; for(const r of ROOMS) if((!r.pocket||BLDROOM.pocket===r)&&inRoom(r,player.pos,-.05)){ cur=r; break; }
+  BLDROOM.cur=cur; const want=cur?cur.dim:0; BLDROOM.k=lerp(BLDROOM.k,want,Math.min(1,dt*3)); const k=BLDROOM.k;
+  if(k>.002){ scene.fog.color.lerp(ROOM_FOG,k*.85); scene.fog.density=lerp(scene.fog.density,.02,k); hemi.intensity*=1-.55*k; moon.intensity*=1-.85*k; } }
+// the camera never leaves the room you stand in (like the cave, 04e)
+{ const _uc=updateCamera; updateCamera=function(dt){ _uc(dt); if(cam.cine||GAME.state!=='play') return; const r=BLDROOM.cur; if(!r) return;
+  const c=camera.position, [lx,lz]=roomLocal(r,c), mx=r.w/2-.35, mz=r.d/2-.35; let x=clamp(lx,-mx,mx), z=clamp(lz,-mz,mz);
+  const y=clamp(c.y,r.y+.6,r.y+r.h-.25); if(x===lx&&z===lz&&y===c.y) return;
+  const cs=Math.cos(r.ry), sn=Math.sin(r.ry); c.set(r.x+x*cs+z*sn,y,r.z-x*sn+z*cs); cam.pos.copy(c); camera.lookAt(cam.look); camera.updateMatrixWorld(); }; }
+// a door between the world and a pocket : 1 second of black (6.6), and you come out with your back to the door
+function bldDoorTo(p,h,pocket){ if(BLDTP.on) return; BLDTP.on=true; fade(true); SFX.blip();
+  setTimeout(()=>{ bldPutHero(p,h,pocket); setTimeout(()=>{ fade(false); BLDTP.on=false; },250); },850); }
+
+// ======================================================================= Blackwood Timber and stone, for the house (6.3 : "des matériaux pris dans les biomes")
+// Fallen trunks in Blackwood (you cut timber from them) and heaps of loose stone in the valley. They grow back after a while.
+const GATHER=[];
+function bldFreeSpot(cx,cz,r0,r1,away=[]){ for(let i=0;i<60;i++){ const a=i*2.399, r=r0+(r1-r0)*((i*.618)%1), x=cx+Math.sin(a)*r, z=cz+Math.cos(a)*r, y=hAt(x,z);
+    if(y<1||solidAt(x,z,1.8)) continue; let ok=true; for(const [ax,az] of [[2,0],[-2,0],[0,2],[0,-2]]) if(Math.abs(hAt(x+ax,z+az)-y)>.8) ok=false;
+    for(const p of padsAt(x,z)) if(inPad(p,x,z,.5)) ok=false; for(const q of away) if(Math.hypot(x-q.x,z-q.z)<6) ok=false;
+    const n=roadNear(x,z); if(n.r&&n.d<n.r.w/2+1.2) ok=false; if(ok) return V3(x,y,z); } return null; }
+function bldGatherSpot(kind,p){ const g=new THREE.Group(); g.position.copy(p); g.rotation.y=Math.random()*6.28; scene.add(g);
+  if(kind==='timber'){ const t=new THREE.Mesh(new THREE.CylinderGeometry(.38,.45,4.2,8),BARK); t.rotation.z=Math.PI/2; t.position.y=.38; t.castShadow=true; g.add(t);
+    const s=new THREE.Mesh(new THREE.CylinderGeometry(.47,.5,.12,8),MAT.plank); s.rotation.z=Math.PI/2; s.position.set(2.12,.38,0); g.add(s);
+    const b=new THREE.Mesh(new THREE.CylinderGeometry(.08,.05,1.4,5),BARK); b.rotation.set(.6,0,1.1); b.position.set(-.8,.8,.3); g.add(b); }
+  else for(let i=0;i<7;i++){ const m=new THREE.Mesh(new THREE.DodecahedronGeometry(RS(.25,.5),0),MAT.stone); m.position.set(RS(-.8,.8),RS(.1,.35),RS(-.7,.7)); m.rotation.set(RS(0,3),RS(0,3),0); m.castShadow=true; g.add(m); }
+  const o={kind,p,g,t:0}; GATHER.push(o);
+  o.i=addInteract({pos:p,r:2.4,label:()=>kind==='timber'?'Cut Blackwood Timber':'Take loose stone',when:()=>o.t<=0,act:()=>bldGather(o)}); return o; }
+function bldGather(o){ const G=BLD.gather, k=o.kind, n=k==='timber'?G.timber_per_take:G.stone_per_take;
+  if(!bagRoomFor(k,n)){ msg('Your bag is full.',2); return; }
+  o.t=k==='timber'?G.timber_respawn_s:G.stone_respawn_s; o.g.visible=false; S.mat[k]=(S.mat[k]||0)+n; SFX.hit(); if(k==='timber') setTimeout(()=>SFX.hit(),180);
+  sparks(o.p.clone().add(V3(0,.6,0)),14,k==='timber'?0xb08a5a:0x9a9aa0,4); toast(0,`${BLD_MATN(k)} ×${n}`,k==='timber'?'Black wood, hard as iron. For the house.':'Good for walls. For the house.'); renderInv(); renderGoals(); }
+function bldGatherTick(dt){ for(const o of GATHER) if(o.t>0){ o.t-=dt; if(o.t<=0&&dxz(o.p,player.pos)>20) o.g.visible=true; else if(o.t<=0) o.t=1; } }
+{ const T=[], S2=[];
+  for(const [cx,cz,r0,r1] of [[WOODHUT.x,WOODHUT.z,9,16],[THORNHOLLOW.x,THORNHOLLOW.z,15,24],[GLADE.x,GLADE.z,20,30],[-60,-610,0,14],[200,-700,0,14]]){ const p=bldFreeSpot(cx,cz,r0,r1,T); if(p){ T.push(p); bldGatherSpot('timber',p); } }
+  const m=caveAt(0,-9); for(const [cx,cz,r0,r1] of [[m.x,m.z,6,16],[BARRIER.x,BARRIER.z+18,6,16],[UNDERFALL.x+10,UNDERFALL.z,6,14]]){ const p=bldFreeSpot(cx,cz,r0,r1,S2); if(p){ S2.push(p); bldGatherSpot('stone',p); } } }
+
+// ----- 18b_thornhollow.js
+// ===================== 18b THORNHOLLOW COTTAGE (6.2, 6.4 item 2, scene 4) : the door opens, you walk straight in (a small place : no black screen, 6.6).
+// The outside is 04g_blackwood_places.js (static, merged at the end). Before you buy it, it is empty : dust, leaves, a grey stone plate in the floor.
+// Once it is yours (the Land Office, 18c) : the plate lights up blue (your first teleporter), the shared chest, a sewing machine and room for a second, the workbench, the hearth.
+// The additions you buy at the Land Office (6.3) stand around it in the clearing (18e).
+const THC_BRASS=new THREE.MeshStandardMaterial({color:0xa08030,metalness:.5,roughness:.45});
+const THC=(()=>{ const T=THORNHOLLOW, y0=BWP_THORN.y, W=T.w, D=T.d, DC=-1.5, fr=new Frame(T.x,y0,T.z,T.ry), FL=.28;
+  return {T,y0,W,D,DC,fr,FL,fy:y0+FL,c:Math.cos(T.ry),s:Math.sin(T.ry)}; })();
+const thW=(x,y,z)=>THC.fr.world(x,y,z);   // cottage local -> world
+// ---------- cut static geometry out before it is merged (99_start.js merges SB). test(local x,y,z, size) -> true = remove
+function sbCut(fr,test){ const inv=fr.m.clone().invert(), bb=new THREE.Box3(), c=V3(), sz=V3(); let n=0;
+  for(const [key,b] of [...SB.entries()]){ const keep=[]; for(const g of b.geos){ if(!g.boundingBox) g.computeBoundingBox(); g.boundingBox.getCenter(c); g.boundingBox.getSize(sz); c.applyMatrix4(inv);
+      if(test(c.x,c.y,c.z,sz)){ n++; continue; } keep.push(g); } if(keep.length) b.geos=keep; else SB.delete(key); } return n; }
+// the door : its planks go (they were the shut door, 6.6), the frame stays ; the brush and young trees in the yard where the additions stand go too
+const THC_CUT=sbCut(THC.fr,(x,y,z,sz)=>Math.abs(x-THC.DC)<.5&&y>-.1&&y<2.1&&Math.abs(z-(THC.D/2+.05))<.12&&sz.y<2.2);
+// ---------- solids : the whole-house block of 04g goes off, the walls come back with a doorway
+{ const T=THC.T, s=SOLIDS.find(o=>Math.abs(o.x-T.x)<.05&&Math.abs(o.z-T.z)<.05&&o.hw>3.8&&o.hw<4.6); if(s) setSolid(s,false); else console.warn('[18b] Thornhollow block not found');
+  const W=THC.W, D=THC.D, DC=THC.DC, top=THC.y0+2.8, wall=(lx,lz,w,d)=>{ const p=thW(lx,0,lz); addSolid(p.x,p.z,w,d,T.ry,top); };
+  wall(0,-D/2,W+.4,.4); for(const sx of[-1,1]) wall(sx*W/2,0,.4,D+.4);
+  const a=-W/2, b=DC-.6, c=DC+.6, e=W/2; wall((a+b)/2,D/2,b-a,.4); wall((c+e)/2,D/2,e-c,.4); }
+// the plank floor sits on the stone plinth : you step up 28 cm at the door
+const THC_ROOM={x:THC.T.x,z:THC.T.z,ry:THC.T.ry,w:THC.W-.1,d:THC.D-.1,y:THC.fy,h:2.6-THC.FL,dim:.55};
+ROOMS.push(THC_ROOM); bldFloor({x:THC.T.x,z:THC.T.z,ry:THC.T.ry,w:THC.W-.05,d:THC.D-.05,y:THC.fy});
+// ---------- the inside : planks, dust, leaves (always) ; the furniture (once it is yours)
+const THC_G={empty:new THREE.Group(),home:new THREE.Group()};
+const tbox=(grp,w,h,d,mat,x,y,z,ry=0,rx=0,rz=0,shadow=true)=>{ const m=new THREE.Mesh(boxGeo(w,h,d,.8),mat); m.position.set(x,y,z); m.rotation.set(rx,ry,rz); m.castShadow=shadow; m.receiveShadow=true; grp.add(m); return m; };
+const tcyl=(grp,rt,rb,h,mat,x,y,z,seg=10,rx=0,rz=0)=>{ const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),mat); m.position.set(x,y,z); m.rotation.set(rx,0,rz); m.castShadow=true; grp.add(m); return m; };
+{ const F=THC.FL, W=THC.W, D=THC.D;
+  for(const g of [THC_G.empty,THC_G.home]){ const w=thW(0,0,0); g.position.set(w.x,THC.y0,w.z); g.rotation.y=THC.T.ry; scene.add(g); }
+  // the floor (shared) : grey planks on the plinth
+  const base=new THREE.Group(); { const w=thW(0,0,0); base.position.set(w.x,THC.y0,w.z); base.rotation.y=THC.T.ry; scene.add(base); }
+  tbox(base,W-.2,.04,D-.2,MAT.plankG,0,F-.01,0,0,0,0,false);
+  for(let i=0;i<6;i++) tbox(base,.05,.012,D-.3,MAT.dark,-W/2+.6+i*1.35,F+.012,0,0,0,0,false);
+  // empty : dust, dead leaves, a broken stool, cobwebs in the corners
+  const E=THC_G.empty, leaf=MC(0x4a3a2a);
+  for(let i=0;i<26;i++) tbox(E,RS(.1,.22),.01,RS(.06,.14),leaf,RS(-3.6,3.6),F+.02,RS(-2.6,2.6),RS(0,6),0,0,false);
+  tbox(E,.36,.05,.36,MAT.plankD,2.6,F+.03,1.6,.5); tbox(E,.05,.4,.05,MAT.plankD,2.3,F+.12,1.2,0,1.3,0);
+  const web=new THREE.MeshBasicMaterial({color:0xcfc8c0,transparent:true,opacity:.18,side:THREE.DoubleSide,depthWrite:false});
+  for(const [x,z,r] of [[-3.8,-2.8,.7],[3.8,-2.8,-.7],[3.8,2.8,-2.3]]){ const m=new THREE.Mesh(new THREE.CircleGeometry(.6,3),web); m.position.set(x,2.3,z); m.rotation.set(0,r,0); E.add(m); }
+  // home : the workbench on the back wall, the shared chest on the right wall, the machine on the left wall (6.4 : always in the same places)
+  const H=THC_G.home, wood=MAT.plank, dk=MAT.plankD;
+  // the hearth under the chimney (back wall, right)
+  tbox(H,1.5,1.1,.5,MAT.stone,2.7,F+.55,-D/2+.32); tbox(H,.9,.6,.3,MAT.dark,2.7,F+.35,-D/2+.42,0,0,0,false); tbox(H,1.7,.14,.6,MAT.stone,2.7,F+1.15,-D/2+.32);
+  for(let i=0;i<3;i++) tcyl(H,.06,.07,.7,MAT.beam,2.55+i*.15,F+.1,-D/2+.55,6,Math.PI/2,.4*i);
+  tbox(H,.5,.03,.3,MAT.ember,2.7,F+.08,-D/2+.55,0,0,0,false);
+  // the workbench : a long table, a cutting board, scraps, scissors, a lamp
+  tbox(H,2.4,.08,.8,wood,-1.0,F+.86,-D/2+.55); for(const x of[-2.1,.1]) for(const z of[-D/2+.25,-D/2+.85]) tbox(H,.08,.82,.08,dk,x,F+.41,z);
+  tbox(H,2.2,.05,.6,dk,-1.0,F+.3,-D/2+.55);
+  for(const [x,c] of [[-1.7,0x7a2a24],[-1.1,0xcdbf9c],[-.5,0x4f5d4a]]) tbox(H,.45,.02,.32,MC(c),x,F+.91,-D/2+.5,RS(-.3,.3),0,0,false);
+  tbox(H,.25,.015,.03,MAT.iron,-.2,F+.915,-D/2+.7,.6,0,0,false);
+  // the sewing machine (left wall) and the chalk outline of the second spot
+  const mg=new THREE.Group(); mg.position.set(-W/2+.55,F,-1.0); mg.rotation.y=Math.PI/2; H.add(mg);
+  for(const s of[-1,1]){ tbox(mg,.06,.7,.5,MAT.iron,s*.45,.35,0); tbox(mg,.06,.05,.62,MAT.iron,s*.45,.03,0); }
+  tbox(mg,1.05,.05,.55,wood,0,.73,0); tbox(mg,.44,.12,.16,MAT.iron,0,.82,0); tbox(mg,.08,.24,.14,MAT.iron,-.2,.94,0); tbox(mg,.4,.08,.13,MAT.iron,-.02,1.08,0);
+  { const wh=new THREE.Mesh(new THREE.TorusGeometry(.2,.025,5,14),MAT.iron); wh.position.set(-.38,.38,-.05); wh.rotation.y=Math.PI/2; mg.add(wh); }
+  { const cx=-W/2+.55, cz=1.15, ch=MC(0xd8d2c4); for(const k of[-1,1]){ tbox(H,.03,.005,1.1,ch,cx+k*.28,F+.005,cz,0,0,0,false); tbox(H,.58,.005,.03,ch,cx,F+.005,cz+k*.55,0,0,0,false); } }
+  // the shared chest (right wall) : planks, iron bands, a heavy lid
+  tbox(H,.7,.55,1.1,dk,W/2-.5,F+.28,-.6); for(const z of[-.95,-.25]) tbox(H,.74,.58,.06,MAT.iron,W/2-.5,F+.29,z); tbox(H,.74,.12,1.14,wood,W/2-.5,F+.6,-.6);
+  tbox(H,.06,.12,.1,THC_BRASS,W/2-.86,F+.45,-.6);
+  // a rug, a stool, a lantern on a hook, a pegboard with patterns
+  tbox(H,2.6,.012,1.7,FM('thRug',fabTex('flannel',0x6a2a24,false)),0,F+.006,1.1,0,0,0,false);
+  tcyl(H,.2,.18,.46,dk,-W/2+1.3,F+.23,-1.0,8);
+  for(const [x,c] of [[-.9,0xe8e0d0],[-.4,0xd8ccb0],[.1,0xe8e0d0]]) tbox(H,.36,.5,.01,MC(c),x,F+1.55,-D/2+.11,0,0,RS(-.1,.1),false);
+  H.visible=false; }
+// the lights : the hearth (once it is yours) and a cold grey light before
+const THC_L={fire:(()=>{ const p=thW(2.7,.6,-THC.D/2+.7); const l=lightSrc(p.x,p.y,p.z,0xff7a2a,0,2.2); return l; })(),
+  cold:(()=>{ const p=thW(0,2,0); return lightSrc(p.x,p.y,p.z,0x8a9ab0,6,0); })()};
+{ const p=thW(2.7,.4,-THC.D/2+.6); FIRES.push(THC_L.fireFx={x:p.x,y:p.y-.25,z:p.z,s:0}); }
+// ---------- the teleporter plate (6.5) : a round stone plate of 2 m, carved with runes ; grey when off, ice blue (#5AD8FF) when on
+const PLATE_TEX=canvasTex(256,256,(g,W,H)=>{ g.fillStyle='#000'; g.fillRect(0,0,W,H); g.strokeStyle='#fff'; g.fillStyle='#fff'; g.lineWidth=5;
+  g.beginPath(); g.arc(W/2,H/2,112,0,7); g.stroke(); g.lineWidth=3; g.beginPath(); g.arc(W/2,H/2,86,0,7); g.stroke(); g.beginPath(); g.arc(W/2,H/2,30,0,7); g.stroke();
+  for(let i=0;i<16;i++){ const a=i/16*6.283; g.save(); g.translate(W/2+Math.cos(a)*99,H/2+Math.sin(a)*99); g.rotate(a+Math.PI/2); g.lineWidth=2.5; g.beginPath();
+    const k=i*7%5; g.moveTo(-5,-6); g.lineTo(k>2?5:-5,6); g.moveTo(5,-6); g.lineTo(k%2?-5:5,k>1?6:0); g.moveTo(0,-7); g.lineTo(0,k*2-3); g.stroke(); g.restore(); }
+  for(let i=0;i<6;i++){ const a=i/6*6.283; g.lineWidth=2; g.beginPath(); g.moveTo(W/2+Math.cos(a)*30,H/2+Math.sin(a)*30); g.lineTo(W/2+Math.cos(a)*86,H/2+Math.sin(a)*86); g.stroke(); } });
+function bldPlate(id,p,yFloor){ const g=new THREE.Group(); g.position.set(p.x,yFloor,p.z); scene.add(g);
+  const stone=new THREE.Mesh(new THREE.CylinderGeometry(1,1.04,.1,28),MAT.stone); stone.position.y=.04; stone.receiveShadow=true; g.add(stone);
+  const rm=new THREE.MeshLambertMaterial({color:0x6a6a70,emissive:new THREE.Color(0x5ad8ff),emissiveMap:PLATE_TEX,emissiveIntensity:0,transparent:true,opacity:.9,depthWrite:false});
+  const top=new THREE.Mesh(new THREE.CircleGeometry(.98,28),rm); top.rotation.x=-Math.PI/2; top.position.y=.095; g.add(top);
+  const col=new THREE.Mesh(new THREE.CylinderGeometry(.9,1,6,20,1,true),new THREE.MeshBasicMaterial({color:0x5ad8ff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+  col.position.y=3; col.visible=false; g.add(col);
+  const light=lightSrc(p.x,yFloor+.5,p.z,0x5ad8ff,0,0);
+  const P={id,g,rm,col,light,pos:V3(p.x,yFloor,p.z),lit:0,on:false,beam:0};
+  P.i=addInteract({pos:P.pos,r:1.7,label:()=>bldOwned(id)?'The teleporter':'A round stone plate',act:()=>bldOwned(id)?openTeleport(id):say('',['(A round stone plate in the floor, carved with runes. Cold, grey, dead.)'])});
+  PLATES.push(P); return P; }
+const PLATES=[];
+function plateTick(dt){ for(const P of PLATES){ const want=bldOwned(P.id)?1:0; P.lit=lerp(P.lit,want,Math.min(1,dt*(P.fast?2.5:.8)));
+    P.rm.emissiveIntensity=P.lit*(1.3+.25*Math.sin(GAME.t*2.2+P.pos.x)); P.rm.color.setHex(P.lit>.5?0x8ab8c8:0x6a6a70); P.light.power=P.lit*10+P.beam*30;
+    if(P.beam>0){ P.beam=Math.max(0,P.beam-dt*.5); P.col.visible=true; P.col.material.opacity=Math.min(.5,P.beam*.6); P.col.scale.y=1+(1-P.beam)*.3; } else P.col.visible=false; } }
+const THC_PLATE=bldPlate('thornhollow',thW(0,0,-.2),THC.fy);
+const THC_CHEST=bldChestSpot(thW(THC.W/2-1.3,0,-.6),'thornhollow');
+const THC_MACH=bldMachineSpot(thW(-THC.W/2+1.3,0,-1.0),'thornhollow');
+addInteract({pos:thW(-THC.W/2+1.25,0,1.15),r:1.4,label:()=>'Room for a second machine',when:()=>bldOwned('thornhollow'),act:()=>say('',['(A chalk outline on the planks. Room for a second machine. Your sewing members will use it.)'])});
+addInteract({pos:thW(-1,0,-THC.D/2+1.2),r:1.7,label:()=>bldOwned('thornhollow')?'The workbench':'An old table',act:()=>bldOwned('thornhollow')?openSew():say('',['(An old table, grey with dust.)'])});
+// ---------- the cabin itself, for the maps, the teleporter and waking up
+bldPlaceCabin('thornhollow',{pos:V3(THC.T.x,THC.y0,THC.T.z),plate:THC_PLATE,wake:{p:thW(0,0,1.4),h:THC.T.ry+Math.PI},inside:p=>inRoom(THC_ROOM,p,-.1)});
+// ---------- every frame : the furniture follows the deed, the fire, the plate ; scene 4 the first time you walk into it once it is yours
+let thcShown=null;
+function thcTick(dt){ plateTick(dt); const own=bldOwned('thornhollow');
+  if(own!==thcShown){ thcShown=own; THC_G.home.visible=own; THC_G.empty.visible=!own; THC_L.fire.power=own?22:0; THC_L.fireFx.s=own?.55:0; THC_L.cold.power=own?0:6; }
+  if(GAME.state!=='play'||player.dead) return;
+  const inside=inRoom(THC_ROOM,player.pos,-.2);
+  if(inside&&!S.st.thornFound){ S.st.thornFound=S.st.thornhollowFound=true; renderGoals(); }
+  if(inside&&own&&!S.st.thornLit&&!cam.cine&&!UI.dlg){ S.st.thornLit=true; thcScene4(); } }
+{ const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); thcTick(dt); }; }
+// scene 4 (15, "La Thornhollow Cottage") : the plate lights up, seen from above ; then a first dot lights up on the map
+function thcScene4(){ const P=THC_PLATE; P.fast=true; THC_PLATE.lit=0; document.body.classList.add('cine'); SFX.mythic();
+  cine(V3(P.pos.x+.4,P.pos.y+5.2,P.pos.z+.6),P.pos.clone(),1.6);
+  setTimeout(()=>{ P.beam=1; burst(P.pos.clone().add(V3(0,.4,0)),0x5ad8ff,120,5,1.4); SFX.good(); },700);
+  setTimeout(()=>{ endCine(); P.fast=false; toast(3,'Your first teleporter','The stone plate in the floor. Every cabin you buy gets one.');
+    setTimeout(()=>{ msg('<small style="font-size:12px;letter-spacing:.3em;color:#5ad8ff">THE MAP</small><br>A first dot lights up. The rest of the kingdom is still dark.',4); SFX.blip(); },1800); },3000); }
+
+// ----- 18c_vaults.js
+// ===================== 18c THE DUNMERE VAULTS (6.4 item 1, 5.8) : the town cabin. The iron door half sunk under an old stone house of the Low is 04d_dunmere.js.
+// Inside : a red brick cellar, 12 x 8 m, iron shelves, padlocks everywhere, one oil lamp hanging ; strong colour : the copper of the locks.
+// It is underground, so it is a room of its own (a pocket, 18_buildings.js) : down the steps, 1 second of black, and you are in.
+const VLT=(()=>{ const R=bldPocket('vaults',12,8,4), fr=new Frame(R.x,R.y,R.z,0); return {R,fr}; })();
+{ const {R,fr}=VLT, W=R.w, D=R.d, H=R.h, brick=wmat(stoneTex(0x7a3424,'v'),1,1), copper=SM({color:0xb8682a,metalness:.7,roughness:.35});
+  // the floor of worn flagstones, the brick walls, the barrel vault
+  fr.box(W+1,.4,D+1,MAT.cobble,0,-.2,0,1.2);
+  for(const s of[-1,1]){ fr.box(W+1,H+1,.5,brick,0,H/2,s*(D/2+.25),1.4); fr.box(.5,H+1,D+1,brick,s*(W/2+.25),H/2,0,1.4); }
+  for(let i=0;i<9;i++){ const a=i/8*Math.PI, r=D/2+.3; fr.box(W+1,.5,1.0,brick,0,H-1.2+Math.sin(a)*1.6+.25,-Math.cos(a)*r*.98,1.4,a-Math.PI/2,0,0); }
+  fr.box(W+1,.4,D+1,brick,0,H+.75,0,1.4);
+  for(const x of[-4,0,4]) for(let i=0;i<7;i++){ const a=i/6*Math.PI; fr.box(.3,.18,.55,MAT.stone,x,H-1.2+Math.sin(a)*1.55,-Math.cos(a)*(D/2-.1),0,a-Math.PI/2,0,0); }
+  // iron shelves along the long walls, with crates, sacks, padlocked boxes ; copper locks everywhere
+  for(const s of[-1,1]) for(const x of[-3.6,3.4]){ for(let k=0;k<4;k++) fr.box(2.2,.05,.6,MAT.iron,x,.35+k*.75,s*(D/2-.4)); for(const dx of[-1.05,1.05]) fr.box(.05,3,.05,MAT.iron,x+dx,1.5,s*(D/2-.1));
+    for(let k=0;k<3;k++){ crate(fr,x+RS(-.7,.5),.38+k*.75,s*(D/2-.42),.42,RS(-.2,.2)); fr.box(.08,.1,.04,copper,x+RS(-.5,.5),.6+k*.75,s*(D/2-.73)); } }
+  for(let i=0;i<14;i++) fr.box(.06,.09,.04,copper,RS(-5.5,5.5),RS(.6,2.6),(i%2?1:-1)*(D/2-.02));
+  sack(fr,-5.2,0,-2.6); sack(fr,5.2,0,2.4); crate(fr,5.1,0,-2.7,.7,.3);
+  // the exit : steps up to the iron door in the short wall (local -x)
+  for(let k=0;k<4;k++) fr.box(.45,.2+k*.2,1.6,MAT.stone,-W/2+.25+(3-k)*.45,(.2+k*.2)/2,0,1);
+  fr.geo(archGeo(1.6,2.6),MAT.stone,-W/2+.01,1.1,0,0,Math.PI/2,0); fr.geo(archGeo(1.2,2.3),MAT.iron,-W/2+.03,1.1,0,0,Math.PI/2,0);
+  // the one oil lamp hanging from the vault
+  fr.box(.03,1.2,.03,MAT.iron,0,H+.2-.6,1.6); fr.box(.3,.36,.3,MAT.iron,0,H-.85,1.6); fr.box(.22,.26,.22,glowMat(0x3a2210,0xffb050,2.2),0,H-.85,1.6,0,0,0,0,false);
+  { const l=lightSrc(R.x,R.y+H-1.1,R.z+1.6,0xffa040,26,1.2); l.cave=true; }
+  { const l=lightSrc(R.x-W/2+1.2,R.y+2.2,R.z,0xff8a40,8,.6); l.cave=true; }
+  // the solids : the walls, the shelves, the steps you cannot walk through
+  for(const s of[-1,1]){ addSolid(R.x,R.z+s*(D/2+.2),W+1,.6,0,R.y+H); addSolid(R.x+s*(W/2+.2),R.z,.6,D+1,0,R.y+H);
+    for(const x of[-3.6,3.4]) addSolid(R.x+x,R.z+s*(D/2-.4),2.3,.8,0,R.y+3); }
+  addSolid(R.x-W/2+.9,R.z,1.6,1.8,0,R.y+.8); addSolid(R.x+5.1,R.z-2.7,.8,.8,0,R.y+.8); }
+// the three things, always in the same places (6.4) : the plate in the middle, the machine against one wall, the chest against the other
+const VLT_PLATE=bldPlate('vaults',V3(VLT.R.x+.6,0,VLT.R.z),VLT.R.y);
+{ const {R,fr}=VLT; const m=new THREE.Group(); m.position.set(R.x+4.6,R.y,R.z+2.9); scene.add(m);
+  const tb=(w,h,d,mt,x,y,z)=>{ const o=new THREE.Mesh(boxGeo(w,h,d,.8),mt); o.position.set(x,y,z); o.castShadow=true; m.add(o); };
+  for(const s of[-1,1]){ tb(.5,.7,.06,MAT.iron,0,.35,s*.45); } tb(.55,.05,1.05,MAT.plank,0,.73,0); tb(.16,.12,.44,MAT.iron,0,.82,0); tb(.14,.24,.08,MAT.iron,0,.94,-.2); tb(.13,.08,.4,MAT.iron,0,1.08,-.02);
+  const c=new THREE.Group(); c.position.set(R.x+4.6,R.y,R.z-2.9); scene.add(c);
+  const cb=(w,h,d,mt,x,y,z)=>{ const o=new THREE.Mesh(boxGeo(w,h,d,.8),mt); o.position.set(x,y,z); o.castShadow=true; c.add(o); };
+  cb(1.1,.55,.7,MAT.plankD,0,.28,0); cb(1.14,.12,.74,MAT.plank,0,.6,0); for(const x of[-.35,.35]) cb(.06,.58,.74,MAT.iron,x,.29,0); cb(.1,.12,.06,SM({color:0xb8682a,metalness:.7,roughness:.35}),0,.45,.37);
+  addSolid(R.x+4.6,R.z+2.9,.7,1.2,0,R.y+1.1); addSolid(R.x+4.6,R.z-2.9,1.2,.8,0,R.y+.8); }
+bldChestSpot(V3(VLT.R.x+4.6,VLT.R.y,VLT.R.z-1.9),'vaults');
+bldMachineSpot(V3(VLT.R.x+4.6,VLT.R.y,VLT.R.z+1.9),'vaults');
+// the doors : down from the street, up from the cellar (you come out with your back to the door, 6.6)
+const VLT_OUT=(()=>{ const y0=hAt(VAULTS.x,VAULTS.z), V=new Frame(VAULTS.x,y0,VAULTS.z,VAULTS.ry); return {door:V.world(0,0,1.35),out:V.world(0,0,3.6),h:VAULTS.ry}; })();
+const VLT_IN={p:V3(VLT.R.x-VLT.R.w/2+2.4,0,VLT.R.z),h:Math.PI/2};
+VLT.R.dim=1; VLT.R.ry=0;
+bldPlaceCabin('vaults',{pos:V3(VAULTS.x,0,VAULTS.z),plate:VLT_PLATE,pocket:VLT.R,wake:VLT_IN,inside:p=>BLDROOM.pocket===VLT.R&&inRoom(VLT.R,p)});
+addInteract({pos:VLT_OUT.door,r:2.2,label:()=>bldOwned('vaults')?'Go down into the Vaults':'The Vaults door',
+  act:()=>bldOwned('vaults')?bldDoorTo(VLT_IN.p,VLT_IN.h,VLT.R):say('',['(An iron door, half sunk under the house. Padlocked. A paper nailed on it : "Property of the Land Office. Enquire with Master Quill, High Street.")'])});
+addInteract({pos:V3(VLT.R.x-VLT.R.w/2+1.3,VLT.R.y,VLT.R.z),r:1.8,label:()=>'Go up to the street',when:()=>BLDROOM.pocket===VLT.R,act:()=>bldDoorTo(VLT_OUT.out,VLT_OUT.h,null)});
+{ const _zn=zoneName; zoneName=function(p){ if(BLDROOM.pocket===VLT.R) return 'THE DUNMERE VAULTS'; if(THC_ROOM&&inRoom(THC_ROOM,p,-.1)) return 'THORNHOLLOW COTTAGE'; return _zn(p); }; }
+
+// ----- 18d_land_office.js
+// ===================== 18d THE LAND OFFICE (5.8, 6.2, 6.3, 6.4) : every purchase goes through Master Quill, at his counter on the High Street.
+// Choosing a lot opens a map : where it is, what is next to it, its name, its price, what it gives, and "Mark it on my map" to go and look first.
+// The counter and Quill himself are 04d_dunmere.js ; scene 4 (the signature) starts here and ends when you walk into the cottage (18b).
+const QUILL='Master Quill';
+const LO={view:null};
+const LANDMARKS=[{n:'The Low market',x:LOWMKT.x,z:LOWMKT.z},{n:'The Hoard House',x:HOARD.x,z:HOARD.z},{n:'The quay',x:-30,z:128},{n:'Market Square',x:PLAZA.x,z:PLAZA.z},
+  {n:'The castle',x:CASTLE.x,z:CASTLE.z},{n:'The Land Office',x:LANDOFFICE.x,z:LANDOFFICE.z},{n:"The Woodcutter's Hut",x:WOODHUT.x,z:WOODHUT.z},{n:'The goblin camp',x:GCAMP.x,z:GCAMP.z},
+  {n:'Old Moss',x:GLADE.x,z:GLADE.z},{n:'The black brook',x:120,z:-640},{n:'The barrier',x:BARRIER.x,z:BARRIER.z}];
+const cabinWorld=id=>{ const c=CABINS[id]; return c&&c.pos?c.pos:null; };
+const cabinStatus=id=>{ if(bldOwned(id)) return 'Yours'; const why=bldCanBuy(id); return why||'For sale'; };
+// ---------- the maps : a piece of the world map around a lot we have, or the kingdom (section 6.4's island coordinates) for the far ones
+function loDrawLot(cv,id){ const g=cv.getContext('2d'), W=cv.width, H=cv.height, p=cabinWorld(id), c=BLDK[id]; g.fillStyle='#07050c'; g.fillRect(0,0,W,H);
+  if(p){ const span=id==='vaults'?140:260, k=W/span, M=mapBase, sc=M.S2; if(MAPSTATE.dirty) M.paint();
+    const [px,py]=M.P(p.x,p.z); g.imageSmoothingEnabled=false; g.drawImage(M.c,px-span/2*sc,py-span*H/W/2*sc,span*sc,span*H/W*sc,0,0,W,H);
+    const at=(x,z)=>[W/2+(x-p.x)*k,H/2+(z-p.z)*k];
+    // the other cabins nearby, bought or not, and the landmarks
+    g.font='600 11px Spectral,serif'; g.textAlign='left';
+    for(const L of LANDMARKS){ const [x,y]=at(L.x,L.z); if(x<8||y<8||x>W-8||y>H-8||Math.hypot(L.x-p.x,L.z-p.z)<4) continue; g.fillStyle='rgba(239,233,223,.85)'; g.beginPath(); g.arc(x,y,2.5,0,7); g.fill(); g.fillStyle='rgba(239,233,223,.8)'; g.fillText(L.n,x+5,y+4); }
+    for(const o of Object.values(CABINS)){ if(o.id===id||!o.pos) continue; const [x,y]=at(o.pos.x,o.pos.z); if(x<0||y<0||x>W||y>H) continue; g.fillStyle=bldOwned(o.id)?o.def.color:'#555'; g.beginPath(); g.arc(x,y,4,0,7); g.fill(); }
+    // the compass of the minimap : north is world -x
+    g.fillStyle='#ffcf7a'; g.font='900 14px Cinzel,serif'; g.fillText('N',12,H/2+5); g.fillStyle='rgba(255,207,122,.6)'; g.fillRect(26,H/2-1,14,2);
+    loPin(g,W/2,H/2,c.color); g.fillStyle='#efe9df'; g.font='700 13px Cinzel,serif'; g.textAlign='center'; g.fillText(c.name,W/2,H/2-22); }
+  else loDrawKingdom(cv,id); }
+function loDrawKingdom(cv,id){ const g=cv.getContext('2d'), W=cv.width, H=cv.height, m=14, k=Math.min((W-2*m)/6000,(H-2*m)/4500);
+  g.fillStyle='#07050c'; g.fillRect(0,0,W,H); const ox=(W-6000*k)/2, oy=(H-4500*k)/2, at=(x,y)=>[ox+x*k,oy+(4500-y)*k];
+  g.fillStyle='#141020'; g.strokeStyle='rgba(216,180,106,.4)'; g.beginPath(); g.ellipse(W/2,H/2,6000*k/2,4500*k/2,0,0,7); g.fill(); g.stroke();
+  g.font='600 10px Spectral,serif'; g.textAlign='center';
+  for(const c of BLD.cabins){ const [x,y]=at(...c.doc_xy), own=bldOwned(c.id); g.fillStyle=own?c.color:'#2a2638'; g.beginPath(); g.arc(x,y,own?5:4,0,7); g.fill();
+    if(own){ g.strokeStyle=c.color; g.globalAlpha=.4; g.beginPath(); g.arc(x,y,9,0,7); g.stroke(); g.globalAlpha=1; }
+    g.fillStyle=own?'#efe9df':'rgba(239,233,223,.45)'; g.fillText(c.biome,x,y+15); }
+  if(id){ const c=BLDK[id], [x,y]=at(...c.doc_xy); loPin(g,x,y,c.color); g.fillStyle='#efe9df'; g.font='700 12px Cinzel,serif'; g.fillText(c.name,x,y-22); } }
+function loPin(g,x,y,col){ g.fillStyle=col; g.strokeStyle='#07050c'; g.lineWidth=2; g.beginPath(); g.moveTo(x,y); g.lineTo(x-7,y-13); g.arc(x,y-15,7,Math.PI*.8,Math.PI*.2); g.closePath(); g.fill(); g.stroke(); }
+// ---------- the menu
+function loMain(){ return ()=>{ const own=bldOwned('thornhollow'); let rows='';
+  for(const c of BLD.cabins){ const st=cabinStatus(c.id), mine=st==='Yours';
+    rows+=bRow(`<span class="dot" style="display:inline-block;background:${mine?c.color:'#3a3448'};margin-right:8px"></span>${c.name} <span style="opacity:.6">· ${c.biome}</span>`,mine?'Yours. '+c.perk:st==='For sale'?c.perk:st,mine?'':bldCost(c.price),()=>{ LO.view=c.id; bldOpen(loLot(c.id)); },mine?'on':''); }
+  let adds='';
+  if(own) for(const a of BLD.additions){ const has=!!S.st.adds[a.id]; adds+=bRow(a.name,has?'Built. '+a.gives:a.gives,has?'BUILT':bldCost(a.price,a.mats),has?null:()=>bldOpen(loAdd(a.id))); }
+  return {title:'THE LAND OFFICE',sub:'"Land, lots, roofs. Everything has a page in my books." Registers up to the ceiling, one green lamp, the bell on the counter.',
+    body:`<h3>THE CABINS · ONE PER BIOME</h3>${rows}${own?`<h3>THORNHOLLOW COTTAGE · ADDITIONS</h3>${adds}`:''}`}; }; }
+function loLot(id){ return ()=>{ const c=BLDK[id], st=cabinStatus(id), mine=st==='Yours', lack=bldLack(c.price,{}), can=!mine&&st==='For sale'&&!lack.length, placed=!!cabinWorld(id);
+  let rows='';
+  if(!mine) rows+=bRow(`Buy ${c.name}`,st!=='For sale'?st:lack.length?'Missing : '+lack.join(', '):'Master Quill signs, the place is yours.',bldCost(c.price),can?()=>loBuy(id):null);
+  if(placed) rows+=bRow(S.st.marked===id?'Remove the mark from my map':'Mark it on my map',S.st.marked===id?'':'A gold pin on your map, to go and look before you pay.','',()=>{ S.st.marked=S.st.marked===id?null:id; msg(S.st.marked?`<b>${c.name}</b><br>Marked on your map.`:'Mark removed.',2); });
+  rows+=bRow('Back','','',()=>bldOpen(loMain()));
+  return {title:c.name.toUpperCase(),sub:`${c.biome}. ${c.perk}`,body:`<canvas id="lomap" width="760" height="300"></canvas><h3>${mine?'YOURS':st==='For sale'?'FOR SALE · '+bldCost(c.price):'NOT FOR SALE TO YOU · '+bldCost(c.price)}</h3>${c.guardian?`<div class="empty">Master Quill sells it once you have been there and beaten ${c.guardian}.</div>`:''}${rows}`,
+    after:()=>{ const cv=$('lomap'); if(cv) loDrawLot(cv,id); }}; }; }
+function loAdd(id){ return ()=>{ const a=BLD.additions.find(x=>x.id===id), lack=bldLack(a.price,a.mats); let rows='';
+  rows+=bRow(`Build the ${a.name}`,lack.length?'Missing : '+lack.join(', '):'Paid now, standing next to your cottage when you get back.',bldCost(a.price,a.mats),lack.length?null:()=>loBuild(id));
+  rows+=bRow('Back','','',()=>bldOpen(loMain()));
+  return {title:a.name.toUpperCase(),sub:a.gives+' Money, and materials from the biomes (from your bag, then from the shared chest).',body:rows}; }; }
+// ---------- buying (scene 4 the first time)
+function loBuy(id){ const c=BLDK[id]; if(bldCanBuy(id)||!bldPay(c.price,{})) return; bldClose(); S.st.owned[id]=true; renderGoals();
+  const lines=id==='thornhollow'?['<i>(You count the money out onto the counter. Small dirty bills. A lot of them.)</i>','<i>(Master Quill looks at the pile over his half-moon glasses. Then he laughs.)</i>',
+      'Thornhollow. The hole at the back of Blackwood. Nobody has asked for that page in forty years.','<i>(He dips his quill and signs.)</i>','There. A roof, four walls, and the forest trying to eat both. Mind the plate in the floor.']
+    :[`<i>(You count out ${c.price.toLocaleString('en')} $.)</i>`,pickS(['Another roof. You collect them like other people collect debts.','Signed. Try not to let anything nest in it.','It is yours. The page is yours. The problems are yours.']),'<i>(He signs.)</i>'];
+  say(QUILL,lines,()=>{ SFX.fanfare(); toast(3,`${c.name} is yours`,id==='thornhollow'?'Go home : the cottage at the back of Blackwood.':c.perk); renderGoals(); }); }
+function loBuild(id){ const a=BLD.additions.find(x=>x.id===id); if(!bldPay(a.price,a.mats)) return; bldClose(); S.st.adds[id]=1; SFX.forge(); renderGoals();
+  say(QUILL,[pickS(['Builders. Expensive, slow, and they eat. It will be standing when you get back.','I will send the men. They do not like the forest. They like your money.','Signed. Another room you will fill with rags.']),'<i>(He signs.)</i>'],()=>toast(2,`The ${a.name}`,'Built next to Thornhollow Cottage.')); }
+// ---------- Master Quill's counter
+function talkQuill(){ if(!S.st.quillMet){ S.st.quillMet=true;
+    say(QUILL,['<i>(A thin, dry man behind a huge leather register. Half-moon glasses, grey whiskers, a quill behind his ear.)</i>','Land, lots, roofs. Everything in Dunmere has a page in my books.','<i>(He looks at your rags.)</i> ...Yours is still blank. Ha.','Well. Money is money. What do you want?'],()=>bldOpen(loMain())); return; }
+  bldOpen(loMain()); }
+{ const n=DUNMERE.npcs&&DUNMERE.npcs.quill; if(n&&n.talk){ n.talk.label=()=>'Talk to Master Quill · the Land Office'; n.talk.act=talkQuill; } }
+// ---------- the mark on your map (5.8 : "Marquer sur ma carte")
+{ const _dm=drawMinimap; drawMinimap=function(focus,yaw){ _dm(focus,yaw); const id=S.st.marked, p=id&&cabinWorld(id); if(!p) return;
+  const cv=$('minimap'), g=cv.getContext('2d'), W=cv.width, k=(W/2)/MAPR, th=yaw+Math.PI, dx=p.x-focus.x, dz=p.z-focus.z;
+  let x=(dx*Math.cos(th)-dz*Math.sin(th))*k, y=(dx*Math.sin(th)+dz*Math.cos(th))*k; const r=Math.hypot(x,y), R=W/2-14; if(r>R){ x*=R/r; y*=R/r; }
+  loPin(g,W/2+x,W/2+y,'#ffcf7a'); if(dxz(focus,p)<14){ S.st.marked=null; msg(`<b>${BLDK[id].name}</b>`,2); } }; }
+// ---------- the journal (J)
+{ const _ql=QUEST.list; QUEST.list=function(){ const L=_ql.call(QUEST), st=S.st, t=L.find(g=>g.id==='thorn'); if(!t) return L;
+    if(!bldOwned('thornhollow')){ t.s=`Somebody owns this land. Master Quill's Land Office, on the High Street : ${BLD.thornhollow_price.toLocaleString('en').replace(/,/g,' ')} $ (you have ${S.money} $).`; return L; }
+    if(st.thornLit){ t.t='Thornhollow Cottage is yours'; t.done=true; t.cur=false; return L; }
+    t.t='Go home to Thornhollow Cottage'; t.s='The cottage at the back of Blackwood is yours. Walk in.'; t.soft=false;
+    if(!L.some(g=>g.cur&&!g.done&&!g.soft&&g!==t)){ L.forEach(g=>g.cur=false); t.cur=true; } return L; }; }
+
+// ----- 18e_teleport.js
+// ===================== 18e THE TELEPORTER (6.5) : stand on the plate of a cabin you own, choose another cabin you own, 3 seconds later you are there.
+// The doc's rules : runes ice blue, a column of light, the screen fades to bluish white then comes back. Not while the Guard is after you
+// (one star or more), not within 10 seconds of being hit. Your members never use it, only you.
+function tpWhyNot(){ const T=BLD.teleport;
+  if(bldWantedStars()>T.max_stars) return 'The Guard is after you. The runes stay dark.';
+  if(player.lastHurt>0&&GAME.t-player.lastHurt<T.no_fight_s) return 'Not in the middle of a fight. The runes need a calm minute.';
+  return ''; }
+function openTeleport(fromId){ bldOpen(()=>{ const why=tpWhyNot(); let rows='';
+  const dest=Object.values(CABINS).filter(c=>c.id!==fromId&&c.plate&&bldOwned(c.id));
+  for(const c of dest) rows+=bRow(`<span class="dot" style="display:inline-block;background:${c.def.color};margin-right:8px"></span>${c.def.name} <span style="opacity:.6">· ${c.def.biome}</span>`,why||c.def.perk,'',why?null:()=>tpGo(fromId,c.id));
+  if(!dest.length) rows='<div class="empty">No other cabin is yours yet. Every cabin you buy at the Land Office gets a plate like this one.</div>';
+  const n=Object.values(CABINS).filter(c=>bldOwned(c.id)).length;
+  return {title:'THE TELEPORTER',sub:`The runes glow ice blue under your feet. ${n} of ${BLD.cabins.length} cabins are yours.`,body:`<h3>WHERE TO</h3>${rows}`,
+    after:()=>{ const c=document.createElement('canvas'); c.width=760; c.height=260; $('bld').insertBefore(c,$('bld').querySelector('h3')); loDrawKingdom(c,null); }}; }); }
+function tpGo(fromId,toId){ const why=tpWhyNot(); if(why){ msg(why,2.5); return; } bldClose();
+  const A=CABINS[fromId], B=CABINS[toId], T=BLD.teleport, half=T.fade_s*500; BLDTP.on=true;
+  A.plate.beam=1; burst(player.pos.clone().add(V3(0,.6,0)),0x5ad8ff,60,3,1); SFX.mythic();
+  $('tpfade').classList.add('on');
+  setTimeout(()=>{ const p=B.plate.pos; bldPutHero(V3(p.x,0,p.z),B.wake?B.wake.h:player.h,B.pocket||null); B.plate.beam=1; S.st.lastCabin=toId;
+    $('tpfade').classList.remove('on'); SFX.good(); },half);
+  setTimeout(()=>{ BLDTP.on=false; msg(`<b>${B.def.name}</b>`,2); },half*2); }
+// probe (?probe) : buy Thornhollow, walk in, check the plate, buy the Vaults, teleport there and back, then die and wake up in the last cabin
+if(new URLSearchParams(location.search).has('probe')) window.__bld={
+  own(id){ S.st.thornFound=true; S.st.owned[id]=true; return Object.keys(S.st.owned); },
+  where(){ return {x:+player.pos.x.toFixed(1),y:+player.pos.y.toFixed(2),z:+player.pos.z.toFixed(1),pocket:BLDROOM.pocket&&BLDROOM.pocket.id,inside:bldInside&&bldInside.id,hAt:+hAt(player.pos.x,player.pos.z).toFixed(2)}; },
+  go(id){ const c=CABINS[id]; bldPutHero(c.wake.p,c.wake.h,c.pocket||null); return this.where(); },
+  tp(a,b){ tpGo(a,b); return BLDTP.on; },
+  why:tpWhyNot, cabins:()=>Object.values(CABINS).map(c=>({id:c.id,plate:!!c.plate,pocket:!!c.pocket,owned:bldOwned(c.id)})) };
+// ?play&probe&bldtest : runs the whole step 7 loop by itself and prints [bld] lines in the console
+if(new URLSearchParams(location.search).has('bldtest')) setTimeout(()=>{ const L=(...a)=>console.log('[bld]',...a), sim=n=>__sdf.sim(n), talk=()=>{ while(UI.dlg) nextLine(); };
+  try{ __sdf.hold(true);
+    L('door planks cut',THC_CUT,'pockets',ROOMS.filter(r=>r.pocket).map(r=>r.id+'@'+r.x+','+r.z+' y'+r.y).join(' '));
+    L('buy before found :',bldCanBuy('thornhollow')||'ok');
+    S.money=5000; S.st.thornFound=true; talkQuill(); talk(); L('menu open',BUI.open,$('bld').querySelectorAll('.row').length,'rows'); bldOpen(loLot('vaults')); L('lot view rows',$('bld').querySelectorAll('.row').length,'map',!!$('lomap')); bldClose();
+    loBuy('thornhollow'); talk(); L('owned',bldOwned('thornhollow'),'money',S.money);
+    L('goal',JSON.stringify(QUEST.list().find(g=>g.id==='thorn')));
+    L('outside',JSON.stringify(__bld.go('thornhollow'))); sim(30); L('after 30 frames',JSON.stringify(__bld.where()),'lit',S.st.thornLit,'cine',!!cam.cine);
+    sim(240); L('scene 4 over, cine',!!cam.cine,'plate lit',THC_PLATE.lit.toFixed(2));
+    player.fightT=0; S.hp=10; sim(200); L('heal in cabin, hp',S.hp,'lastCabin',S.st.lastCabin);
+    openTeleport('thornhollow'); L('tp menu rows',$('bld').querySelectorAll('.row').length,$('bld').querySelector('.empty')?'(none yet)':''); bldClose();
+    S.money+=2000; loBuy('vaults'); talk(); L('vaults owned',bldOwned('vaults'));
+    player.lastHurt=GAME.t; L('right after a hit :',tpWhyNot()); player.lastHurt=GAME.t-20; L('20 s later :',tpWhyNot()||'ok');
+    __bld.tp('thornhollow','vaults'); L('tp on',BLDTP.on);
+    __sdf.hold(false); setTimeout(()=>{ L('in the vaults',JSON.stringify(__bld.where())); __sdf.hold(true); sim(20); L('after 20 frames',JSON.stringify(__bld.where()));
+      __bld.tp('vaults','thornhollow'); __sdf.hold(false); setTimeout(()=>{ L('back home',JSON.stringify(__bld.where()));
+        S.st.chest.mat.timber=10; S.st.chest.mat.stone=5; S.money=20000; L('workshop lack',bldLack(1500,{timber:10}).join(',')||'none');
+        die(); setTimeout(()=>{ L('woke up',JSON.stringify(__bld.where()),'dead',player.dead); L('DONE'); },3200); },3400); },3400);
+  }catch(e){ L('ERROR',e.message,e.stack.split('\n')[1]); } },1500);
+
 // ----- 99_start.js
 // ===================== 99 START : always the last file. Everything above is loaded, so the loop can start
 const nMerged=sFlush(); console.log('kingdom ready · merged meshes',nMerged,'· lights',LIGHT_SRC.length,'· solids',SOLIDS.length);
