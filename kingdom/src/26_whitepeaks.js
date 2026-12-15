@@ -319,7 +319,7 @@ addInteract({pos:V3(FROSTSPIRE.x+2,SPIRE_Y,FROSTSPIRE.z-2),r:2.4,when:()=>WPT.to
 // ---------- the tick : the cold (a fixed number a second, 10.11), the snow and the storm, the falling ice, the ice walls, the push, the fires
 const WP_SNOW=(()=>{ const N=1800, g=new THREE.BufferGeometry(), p=new Float32Array(N*3); for(let i=0;i<N;i++){ p[i*3]=RS(-30,30); p[i*3+1]=RS(-6,22); p[i*3+2]=RS(-30,30); }
   g.setAttribute('position',new THREE.BufferAttribute(p,3)); const m=new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size:.13,transparent:true,opacity:.85,depthWrite:false})); m.frustumCulled=false; m.visible=false; scene.add(m); return m; })();
-function wpCold(p){ if(!inWP(p.x,p.z,.4)||wpWarm(p)) return 0; const V=WPV(); let c=lerp(V.cold_spire||50,V.cold_entry||40,smooth((dxz(p,FROSTSPIRE)-30)/140));
+function wpCold(p){ if(wpWarm(p)) return 0; { const pc=pkCold(p); if(pc!=null) return pc+(WP8.coldPlusT>0?WP8.coldPlus:0); } if(!inWP(p.x,p.z,.4)) return 0; const V=WPV(); let c=lerp(V.cold_spire||50,V.cold_entry||40,smooth((dxz(p,FROSTSPIRE)-30)/140));
   if(wpStorm()&&S.nightK>.55) c=V.cold_storm_night||80; return c+(WP8.coldPlusT>0?WP8.coldPlus:0); }
 const wpGearRes=()=>{ const H=WPV().hulda||{}; return (st8().wpHat?H.hat.cold_res:0)+(st8().wpGloves?H.gloves.cold_res:0)+(WP8.soupT>0?H.soup.cold_res:0); };
 { const _hs=heroStats; heroStats=function(){ const s=_hs(); s.cold_res=Math.min(BAL.caps.res_max,s.cold_res+wpGearRes()); return s; }; }
@@ -332,7 +332,7 @@ function wpTick(dt,t){ const P=player.pos;
   for(const F of WP8.fires){ const on=F.lit(); F.flame.visible=on; F.L.power=on?(F.r?24:20):0; if(on) F.flame.scale.y=1+Math.sin(t*14+F.x)*.15; }
   if(WP8.soupT>0) WP8.soupT-=dt; if(WP8.coldPlusT>0) WP8.coldPlusT-=dt;
   if(WPT.top&&dxz(P,FROSTSPIRE)>30) WPT.top=false;   // you died up there, or you are somewhere else : the top room is shut
-  const w=boxK(P.x,P.z,WPEAKS,16), storm=wpStorm();
+  const w=Math.max(boxK(P.x,P.z,WPEAKS,16),pkSnowK(P)), storm=wpStorm()&&boxK(P.x,P.z,WPEAKS,16)>.2;   // the Peak's snow and cold go through here too (27_peak.js)
   WP_SNOW.visible=w>.2; if(WP_SNOW.visible){ const a=WP_SNOW.geometry.attributes.position, fall=storm?6:1.4, side=storm?5:.6; WP_SNOW.position.copy(camera.position); WP_SNOW.material.opacity=.85*w; WP_SNOW.material.size=storm?.16:.12;
     for(let i=0;i<a.count;i++){ let y=a.getY(i)-fall*dt*(.7+(i%7)*.08), x=a.getX(i)+side*dt; if(y<-6) y+=28; if(x>30) x-=60; a.setY(i,y); a.setX(i,x); } a.needsUpdate=true;
     if(storm){ scene.fog.density=lerp(scene.fog.density,.032,w); scene.fog.color.lerp(_w8c.set(S.nightK>.55?0x2a3242:0xd8dee6),w*.8); WATERU.fogC.value.copy(scene.fog.color); WATERU.fogD.value=scene.fog.density; } }

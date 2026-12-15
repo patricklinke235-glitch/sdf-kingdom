@@ -48,6 +48,15 @@ const RFOREST={x0:-962,x1:-618,z0:-1150,z1:-250};// The Random Forest (7.13) : d
 const UNDERGROUND={x0:-960,x1:-660,z0:-120,z1:140}; // The Underground (7.14) : a sealed hollow past the Peak, entered by fading in (never seen from outside)
 const BLOODQ={x0:-1335,x1:-992,z0:-760,z1:-210};    // The Blood Quarter (7.7) : doc north of the Random Forest, behind its fortifications
 const WPEAKS={x0:-1342,x1:-1004,z0:-188,z1:140};   // The Whitepeaks (7.6) : past the col, doc west of the Blood Quarter (the map has no room doc east of it)
+const PEAKB={x0:-790,x1:-490,z0:-350,z1:-50};       // The Peak (7.10) : its box, for the light and the names ; the mountain itself is round (PK below), on the old PEAK
+// the Peak's shape (landH reads it at load) : the Foot, a plateau ring with a sheer cliff all round ; above it a cone too steep to climb, with a ledge road
+// winding up it (1.75 turns, from doc north) to a flat top. Not carved near your cave (it is carved there) : the foot on that side is only scenery
+const PK={r_foot:112,r_cone:80,h_edge:150,h_foot:166,ramp_r0:78,ramp_r1:26,ramp_h0:166,ramp_h1:452,turns:1.75,a0:Math.PI,half:3.4,top_r:22,top_h:452,land:[.2,.52,.975],land_w:7};   // land : where the road widens on its outer side for a shelter
+// Summit Road (7.10) : from the back of the Whitepeaks, a ledge along two mountains (one hangs over it), then a gorge full of cloud and its floating isles
+const SROAD=[[-1002,-168,64],[-972,-186,74],[-940,-204,88],[-908,-206,104],[-884,-196,116]];   // x, z, height of the road
+const SR_HILLS=[[-952,-238,40,205],[-900,-152,38,196],[-1004,-230,30,150],[-930,-160,26,160]];   // x, z, r, height : the mountains beside it
+const SR_GORGE={x0:-880,x1:-756,z0:-246,z1:-152,floor:40,cloud:100};
+const SR_ISLES=[[-876,-197,6,116],[-859,-213,5,121],[-844,-196,6,124],[-828,-178,5,127],[-812,-195,6,131],[-796,-214,5,135],[-780,-200,6,140],[-766,-200,7,146]];   // x, z, r, top
 // the passes : a straight cut through the rock between two places (a and b, width w each side). h0/h1 : floor heights, or null = the ground at that end
 const BIOME_PASSES=[
   {id:'bwgap',a:[126,-808],b:[128,-866],w:6,h0:17,h1:null},   // the one gap in Blackwood's doc east wall : the Moor road goes through

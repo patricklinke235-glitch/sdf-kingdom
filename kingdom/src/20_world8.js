@@ -72,7 +72,8 @@ function biomePads(){
 // ---------- ground colours (from 02's colour loop)
 // where the slope must not turn the ground to grey rock (the anthills are steep earth)
 function biomeNoRock(x,z){ const d=Math.hypot(x-QUEENHILL.x,z-QUEENHILL.z); return 1-smooth((d-QUEENHILL.r*1.05)/6); }
-function biomeTint(c,x,z,h,n,n2){ if(!farLand(x,z)&&!(z<-780&&Math.abs(x-126)<20)) return;
+function biomeTint(c,x,z,h,n,n2){ if(Math.hypot(x-PEAK.x,z-PEAK.z)<PK.r_foot+8||(x>-1012&&x<-750&&z>-262&&z<-140)){ peakTint(c,x,z,h,n2); return; }
+  if(!farLand(x,z)&&!(z<-780&&Math.abs(x-126)<20)) return;
   if(!BIOME_TINT){ const C=v=>new THREE.Color(v); BIOME_TINT={rock:C(0x3e3a40),rock2:C(0x4c4648),heather:C(0x5a3e5e),dead:C(0x7a7650),heath:C(0x4e5038),ochre:C(0x8a5a34),sand:C(0x8a7a58),
     mud:C(0x1e2418),weed:C(0x4a6a24),bank:C(0x2e3424),moss:C(0x3e4a2c),leaf:C(0x2a3a1c),leaf2:C(0x3a4a20),ug:C(0x2e2620),ug2:C(0x1e1814),blood:C(0x6a1418),blood2:C(0x5a1e1a),sap:C(0x9a1a1a),snow:C(0xd8e4f0),snow2:C(0xb4c4d8),ice:C(0x8fd8e8)}; }
   const T=BIOME_TINT, far=Math.max(smooth((-z-812)/10),smooth((-x-600)/10)); if(far<=0) return;
@@ -87,7 +88,8 @@ function biomeTint(c,x,z,h,n,n2){ if(!farLand(x,z)&&!(z<-780&&Math.abs(x-126)<20
   if((k=boxK(x,z,WPEAKS,16))>0){ c.lerp(n2>.58?T.snow2:T.snow,k*.97); if(Math.hypot(x-FROZEN_LAKE.x,z-FROZEN_LAKE.z)<FROZEN_LAKE.r+2) c.lerp(T.ice,k*.8); }
   if(h<3.2&&(x>200||z<-1200)) c.lerp(T.sand,smooth((3.2-h)/1.6)); }
 // the minimap's ground colour past the old valley (07_ui.js) : null = keep the usual one
-function biomeMapC(x,z,h){ if(!farLand(x,z)||h<.2) return null;
+function biomeMapC(x,z,h){ if(Math.hypot(x-PEAK.x,z-PEAK.z)<PK.r_foot+4||(x>-1012&&x<-750&&z>-262&&z<-140)) return h>260?[214,220,232]:h>166?[120,110,100]:h>104?[150,150,140]:[200,206,214];
+  if(!farLand(x,z)||h<.2) return null;
   if(boxK(x,z,MOOR,14)>.5) return [78,62,70]; if(boxK(x,z,MIRE,16)>.5) return [34,52,30]; if(boxK(x,z,RFOREST,16)>.5) return [30,56,30];
   if(boxK(x,z,UNDERGROUND,18)>.5) return [20,16,14]; if(boxK(x,z,BLOODQ,14)>.5) return [96,26,28]; if(boxK(x,z,WPEAKS,16)>.5) return Math.hypot(x-FROZEN_LAKE.x,z-FROZEN_LAKE.z)<FROZEN_LAKE.r?[120,190,206]:[206,216,228]; return [44,40,46]; }
 // ---------- the far mountains (02) had cones standing where the new land is : rebuilt past the new edge of the grid
@@ -115,6 +117,45 @@ function biomeAtmo(dt,focus){ const k=smooth(S.nightK||0);
   if(BLIND.t>0){ BLIND.t-=dt; const b=clamp(BLIND.t/.6,0,1); scene.fog.color.lerp(BLIND.col,b*.85); scene.fog.density=lerp(scene.fog.density,BLIND.dens,b); }
   WATERU.fogC.value.copy(scene.fog.color); WATERU.fogD.value=scene.fog.density; }
 { const _ul=updateLights; updateLights=function(dt,focus){ if(GAME.state!=='title') biomeAtmo(dt,focus); return _ul(dt,focus); }; }
+// ---------- The Peak and Summit Road (7.10) : 02's valleyH calls this last, after the chain and the old Peak mound. Only 01e's numbers here (it runs at load)
+// the ledge road : which turn of it is nearest to (x,z), and how far across it you are (off > 0 : the outer side, the drop)
+function pkRamp(x,z){ const dx=x-PEAK.x, dz=z-PEAK.z, r=Math.hypot(dx,dz); if(r>PK.ramp_r0+PK.half+3||r<PK.ramp_r1-PK.half-3) return null;
+  const a=(((Math.atan2(dz,dx)-PK.a0)%6.2832)+6.2832)%6.2832, A=PK.turns*6.2832; let best=null;
+  for(let k=0;k<3;k++){ const th=a+k*6.2832; if(th>A) break; const u=th/A, off=r-lerp(PK.ramp_r0,PK.ramp_r1,u); if(!best||Math.abs(off)<Math.abs(best.off)) best={u,off}; }
+  return best; }
+function pkRampH(u){ const r0=PK.ramp_r0, r1=PK.ramp_r1; return PK.ramp_h0+(PK.ramp_h1-PK.ramp_h0)*(r0*u-(r0-r1)*u*u/2)/((r0+r1)/2); }   // the height grows with the distance walked : one even slope (0.5) all the way up
+function peakH(x,z,h){ const dx=x-PEAK.x, dz=z-PEAK.z, r=Math.hypot(dx,dz);
+  if(x>-1012&&x<-750&&z>-262&&z<-140) h=srLand(x,z,h);
+  if(r>PK.r_foot+6) return h;
+  const a=Math.abs(((Math.atan2(dz,dx)-PK.a0+9.4248)%6.2832)-3.1416), sec=1-smooth((a-1.3)/.25);   // the Foot plateau : only on the doc north face (your cave is on the other side)
+  if(sec>0&&r>PK.r_cone-4){ const foot=lerp(PK.h_foot,PK.h_edge,clamp((r-PK.r_cone)/(PK.r_foot-PK.r_cone),0,1))+(fbm2(x*.08,z*.08)-.5)*1.4;
+    h=lerp(h,foot,sec*(1-smooth((r-PK.r_foot)/4))); }
+  if(r>=PK.r_cone+4) return h;
+  const cu=(PK.ramp_r0-r)/(PK.ramp_r0-PK.ramp_r1); let m=Math.min(cu>0?pkRampH(Math.min(1,cu))+5:PK.ramp_h0+5+cu*300,PK.top_h+4)+(fbm2(x*.05+2,z*.05)-.5)*5;   // the cone, too steep to climb, a crown round its top
+  const tr=PK.ramp_r1+1;   // the summit plateau reaches the road's end
+  if(r<tr) m=PK.top_h+(fbm2(x*.12,z*.12)-.5)*.5; else if(r<tr+1.5) m=lerp(PK.top_h,m,smooth((r-tr)/1.5));
+  const R=pkRamp(x,z); if(R){ const rr=lerp(PK.ramp_r0,PK.ramp_r1,R.u), A=PK.turns*6.2832, wide=R.off>0&&PK.land.some(l=>Math.abs(R.u-l)*rr*A<5.5)?PK.land_w:0, o=Math.abs(R.off), hw=PK.half+(R.off>0?wide:0), rh=pkRampH(R.u)+(R.off>0&&!wide?.25:0);
+    if(o<hw) m=rh; else if(o<hw+1.4) m=lerp(rh,m,smooth((o-hw)/1.4)); }
+  if(sec>0&&r>PK.r_cone-4) m=Math.max(m,h);   // where the road leaves the Foot, the cone never dips under the plateau
+  return lerp(m,h,smooth((r-PK.r_cone)/4)); }
+// the Peak's colours, by height (7.10) : grass and grey rock at the Foot, brown cliffs, blue ice and snow on the glaciers, black rock at the summit
+var PK_TINT;   // var : the terrain is coloured at load, before this line runs
+function peakTint(c,x,z,h,n2){ if(!PK_TINT){ const C=v=>new THREE.Color(v); PK_TINT={grass:C(0x6e7a4e),grass2:C(0x8a8a6a),rock:C(0x7a7a78),cliff:C(0x5a5048),cliff2:C(0x6a6056),ice:C(0x7ab0d0),snow:C(0xe2eaf2),black:C(0x2a2a32),rime:C(0xc8ccd8),path:C(0x9a9080),cloudrock:C(0x8a8e96),floor:C(0x3a3e44)}; }
+  const T=PK_TINT, dp=Math.hypot(x-PEAK.x,z-PEAK.z), R=dp<PK.r_cone+2?pkRamp(x,z):null, onPath=R&&Math.abs(R.off)<PK.half;
+  if(dp>PK.r_foot+2){ if(h<70) c.copy(T.floor); else if(h<104||n2<.45) c.copy(T.cloudrock); else c.copy(n2>.6?T.snow:T.rime); if(h>112&&h<150&&dp>PK.r_foot+8) c.lerp(T.grass,.55); return; }   // Summit Road : grey rock, snow, the isles' tops greener
+  if(h<166) c.copy(n2>.55?T.rock:(n2>.42?T.grass2:T.grass));
+  else if(h<260) c.copy(n2>.5?T.cliff2:T.cliff);
+  else if(h<365) c.copy(n2>.5?T.snow:T.ice);
+  else c.copy(n2>.62?T.rime:T.black);
+  if(onPath) c.lerp(h<260?T.path:T.snow,.45); }
+// Summit Road : two mountains and the ledge along them, then the gorge (a sea of cloud) and its isles, pillars of rock whose feet the cloud hides
+function srLand(x,z,h){
+  for(const [hx,hz,r,hh] of SR_HILLS){ const d=Math.hypot(x-hx,z-hz); if(d<r*1.7) h=Math.max(h,lerp(hh+(fbm2(x*.06,z*.06)-.5)*14,h,smooth(d/(r*1.7)))); }
+  let best=1e9, rh=0; for(let i=0;i<SROAD.length-1;i++){ const [ax,az,ah]=SROAD[i], [bx,bz,bh]=SROAD[i+1], vx=bx-ax, vz=bz-az, t=clamp(((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz),0,1), d=Math.hypot(x-ax-vx*t,z-az-vz*t); if(d<best){ best=d; rh=lerp(ah,bh,t); } }
+  if(best<3.2) h=rh+(fbm2(x*.3,z*.3)-.5)*.3; else if(best<6.5) h=lerp(rh,h,smooth((best-3.2)/3.3));
+  const k=boxK(x,z,SR_GORGE,8); if(k>0) h=lerp(h,SR_GORGE.floor+(fbm2(x*.05,z*.05)-.5)*8,k);
+  for(const [ix,iz,r,top] of SR_ISLES){ const d=Math.hypot(x-ix,z-iz); if(d<r) h=top+.6*(1-(d/r)**2)+(fbm2(x*.2,z*.2)-.5)*.4; else if(d<r+2.5) h=Math.max(h,lerp(top,SR_GORGE.floor,smooth((d-r)/2.5))); }
+  return h; }
 // ---------- zone names : the biomes, then the old ones (the valley's doc south band was called 'the Moor' in the demo : it is the South Downs now)
 const ZONES8=[];   // {name, test(p)} : the biome files add theirs, the first match wins
 { const _zn=zoneName; zoneName=function(p){ for(const Z of ZONES8) if(Z.test(p)) return Z.name; const n=_zn(p); return n==='THE MOOR'?'THE SOUTH DOWNS':n; }; }
