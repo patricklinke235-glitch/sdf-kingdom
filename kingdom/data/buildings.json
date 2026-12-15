@@ -1,88 +1,631 @@
 {
-  "_doc": "Step 7 (design document 5.8 and 6). Prices in $. 'doc_xy' = the island map of section 6.4 (metres from the south-west corner, 6000 x 4500) ; 'at' = where the cabin is in the world we have now (null : step 8 places it with bldPlaceCabin). 'unlock' : visit = you must have been there (bldVisited) ; guardian = the creature to beat first (bldGuardianBeaten).",
-  "thornhollow_price": 1200,
-  "cabins": [
-    {"id": "vaults", "name": "The Dunmere Vaults", "biome": "Dunmere", "doc_xy": [500, 800], "at": "VAULTS", "price": 2000, "guardian": null, "visit": false,
-     "perk": "Your sellers take straight from the shared chest.", "color": "#c87a3a", "interior": "pocket"},
-    {"id": "thornhollow", "name": "Thornhollow Cottage", "biome": "Blackwood", "doc_xy": [2900, 600], "at": "THORNHOLLOW", "price": 1200, "guardian": null, "visit": true,
-     "perk": "Your home. The only cabin you really build onto.", "color": "#ffd060", "interior": "inside"},
-    {"id": "sporewick", "name": "Sporewick", "biome": "Glimmerhollow", "doc_xy": [1900, 1300], "at": null, "price": 3000, "guardian": "a Great Cap", "visit": true,
-     "perk": "Grows 1 Spore Felt a day.", "color": "#3ac8b0"},
-    {"id": "greyfell", "name": "Greyfell Tower", "biome": "The Moor", "doc_xy": [4400, 700], "at": null, "price": 7000, "guardian": "the Bog Brute of the tower", "visit": true,
-     "perk": "At night, your map shows when the Hollow Rider rides.", "color": "#9aa0a8"},
-    {"id": "stillwater", "name": "Stillwater Shack", "biome": "The Mire", "doc_xy": [4300, 2200], "at": null, "price": 16000, "guardian": "The Drowned Reeve", "visit": true,
-     "perk": "Mud no longer sticks to you within 30 m.", "color": "#5aff7a"},
-    {"id": "lampwick", "name": "Lampwick Station", "biome": "The Underground", "doc_xy": [1400, 2600], "at": null, "price": 5500, "guardian": "a Rat Foreman", "visit": true,
-     "perk": "A mine plan on the wall : the rockfalls and shafts of the Underground show on your map.", "color": "#ffc840"},
-    {"id": "crookbough", "name": "Crookbough Hut", "biome": "The Random Forest", "doc_xy": [2900, 3100], "at": null, "price": 25000, "guardian": "the biggest of the pack that prowls around", "visit": true,
-     "perk": "A map on the wall shows where the Peddler's wagon is today.", "color": "#7a8a3a"},
-    {"id": "redmourn", "name": "Redmourn House", "biome": "The Blood Quarter", "doc_xy": [800, 3700], "at": null, "price": 40000, "guardian": "a Khemdeck Warlord", "visit": true,
-     "perk": "An altar that heals your Life in full, once a day, anywhere in the biome.", "color": "#a01818"},
-    {"id": "frosthold", "name": "Frosthold Lodge", "biome": "The Whitepeaks", "doc_xy": [2100, 4100], "at": null, "price": 65000, "guardian": "a Glacier Tortoise", "visit": true,
-     "perk": "The cold does nothing within 40 m.", "color": "#ff8a3a"},
-    {"id": "rustgate", "name": "Rustgate Depot", "biome": "The Ruins", "doc_xy": [5200, 3700], "at": null, "price": 80000, "guardian": "a Rusted Sentinel", "visit": true,
-     "perk": "The magic portal to the isles is 100 m away, and the Rusted Sentinels around show on your map.", "color": "#c8641e"},
-    {"id": "skyreach", "name": "Skyreach Light", "biome": "The Floating Isles", "doc_xy": [3800, 3900], "at": null, "price": 130000, "guardian": "a Crystal Rider", "visit": true,
-     "perk": "The only easy way to the isles, once you have been through the magic portal.", "color": "#f0f4ff"},
-    {"id": "highcairn", "name": "Highcairn Refuge", "biome": "The Peak", "doc_xy": [3000, 2250], "at": null, "price": 160000, "guardian": "the guardians of the summit", "visit": true,
-     "perk": "The highest teleporter, straight to the rarest creatures.", "color": "#a05aff"}
-  ],
-  "additions": [
-    {"id": "workshop", "name": "Workshop", "gives": "+2 machines (4 in all). Your sewing members sew here.", "price": 1500, "mats": {"timber": 10}},
-    {"id": "chapel", "name": "The Chapel", "gives": "The cult's chapel : the weekly meeting, SDF Fulfilled, a slow renovation piece by piece.", "price": 2500, "mats": {"timber": 15, "stone": 5}},
-    {"id": "crew", "name": "Crew Quarters", "gives": "Just to look good. Your members with no job hang around here.", "price": 3000, "mats": {"fur": 3, "timber": 5}},
-    {"id": "armory", "name": "Armory", "gives": "5 mannequins that keep your builds.", "price": 4000, "mats": {"chitin": 5, "iron": 5}},
-    {"id": "sanctuary", "name": "Sanctuary", "gives": "Your sacred creatures live here and give you their perks.", "price": 6000, "mats": {"sporefelt": 10}},
-    {"id": "tower", "name": "Banner Tower", "gives": "Your SDF banner shows from far away : +20 % interested people found by your recruiters.", "price": 8000, "mats": {"sailcloth": 10}}
-  ],
-  "materials": {
-    "timber": {"n": "Blackwood Timber", "c": "#6a4a2a"},
-    "stone": {"n": "Stone", "c": "#7a7a80"},
-    "iron": {"n": "Iron", "c": "#4a4a52"},
-    "chitin": {"n": "Ant Chitin", "c": "#5a3a1a"},
-    "sailcloth": {"n": "Sailcloth", "c": "#d8d0b8"},
-    "sporefelt": {"n": "Spore Felt", "c": "#3ac8b0"},
-    "khemdeck": {"n": "Khemdeck Metal", "c": "#8a2a2a"},
-    "runestone": {"n": "Runestone", "c": "#a05aff"},
-    "bogleather": {"n": "Bog Brute Leather", "c": "#4a5a2a"},
-    "jute": {"n": "Jute", "c": "#b8a070"},
-    "frostfur": {"n": "Frost Fur", "c": "#e0ecff"}
+ "_doc": "Step 7 (design document 5.8 and 6). Prices in $. 'doc_xy' = the island map of section 6.4 (metres from the south-west corner, 6000 x 4500) ; 'at' = where the cabin is in the world we have now (null : step 8 places it with bldPlaceCabin). 'unlock' : visit = you must have been there (bldVisited) ; guardian = the creature to beat first (bldGuardianBeaten).",
+ "thornhollow_price": 1200,
+ "cabins": [
+  {
+   "id": "vaults",
+   "name": "The Dunmere Vaults",
+   "biome": "Dunmere",
+   "doc_xy": [
+    500,
+    800
+   ],
+   "at": "VAULTS",
+   "price": 2000,
+   "guardian": null,
+   "visit": false,
+   "perk": "Your sellers take straight from the shared chest.",
+   "color": "#c87a3a",
+   "interior": "pocket"
   },
-  "gather": {
-    "timber_per_take": 2, "timber_respawn_s": 300, "stone_per_take": 1, "stone_respawn_s": 240
+  {
+   "id": "thornhollow",
+   "name": "Thornhollow Cottage",
+   "biome": "Blackwood",
+   "doc_xy": [
+    2900,
+    600
+   ],
+   "at": "THORNHOLLOW",
+   "price": 1200,
+   "guardian": null,
+   "visit": true,
+   "perk": "Your home. The only cabin you really build onto.",
+   "color": "#ffd060",
+   "interior": "inside"
   },
-  "chest_levels": [
-    {"name": "Rag Stash", "slots": 60, "price": 0, "mats": {}},
-    {"name": "Plank Chest", "slots": 250, "price": 3000, "mats": {"timber": 10}},
-    {"name": "Iron Chest", "slots": 800, "price": 12000, "mats": {"iron": 5, "chitin": 5}},
-    {"name": "Vault Chest", "slots": 2500, "price": 45000, "mats": {"khemdeck": 5}},
-    {"name": "King's Hoard", "slots": 10000, "price": 150000, "mats": {"runestone": 5}}
+  {
+   "id": "sporewick",
+   "name": "Sporewick",
+   "biome": "Glimmerhollow",
+   "doc_xy": [
+    1900,
+    1300
+   ],
+   "at": null,
+   "price": 3000,
+   "guardian": "a Great Cap",
+   "visit": true,
+   "perk": "Grows 1 Spore Felt a day.",
+   "color": "#3ac8b0"
+  },
+  {
+   "id": "greyfell",
+   "name": "Greyfell Tower",
+   "biome": "The Moor",
+   "doc_xy": [
+    4400,
+    700
+   ],
+   "at": null,
+   "price": 7000,
+   "guardian": "the Bog Brute of the tower",
+   "visit": true,
+   "perk": "At night, your map shows when the Hollow Rider rides.",
+   "color": "#9aa0a8"
+  },
+  {
+   "id": "stillwater",
+   "name": "Stillwater Shack",
+   "biome": "The Mire",
+   "doc_xy": [
+    4300,
+    2200
+   ],
+   "at": null,
+   "price": 16000,
+   "guardian": "The Drowned Reeve",
+   "visit": true,
+   "perk": "Mud no longer sticks to you within 30 m.",
+   "color": "#5aff7a"
+  },
+  {
+   "id": "lampwick",
+   "name": "Lampwick Station",
+   "biome": "The Underground",
+   "doc_xy": [
+    1400,
+    2600
+   ],
+   "at": null,
+   "price": 5500,
+   "guardian": "a Rat Foreman",
+   "visit": true,
+   "perk": "A mine plan on the wall : the rockfalls and shafts of the Underground show on your map.",
+   "color": "#ffc840"
+  },
+  {
+   "id": "crookbough",
+   "name": "Crookbough Hut",
+   "biome": "The Random Forest",
+   "doc_xy": [
+    2900,
+    3100
+   ],
+   "at": null,
+   "price": 25000,
+   "guardian": "the biggest of the pack that prowls around",
+   "visit": true,
+   "perk": "A map on the wall shows where the Peddler's wagon is today.",
+   "color": "#7a8a3a"
+  },
+  {
+   "id": "redmourn",
+   "name": "Redmourn House",
+   "biome": "The Blood Quarter",
+   "doc_xy": [
+    800,
+    3700
+   ],
+   "at": null,
+   "price": 40000,
+   "guardian": "a Khemdeck Warlord",
+   "visit": true,
+   "perk": "An altar that heals your Life in full, once a day, anywhere in the biome.",
+   "color": "#a01818"
+  },
+  {
+   "id": "frosthold",
+   "name": "Frosthold Lodge",
+   "biome": "The Whitepeaks",
+   "doc_xy": [
+    2100,
+    4100
+   ],
+   "at": null,
+   "price": 65000,
+   "guardian": "a Glacier Tortoise",
+   "visit": true,
+   "perk": "The cold does nothing within 40 m.",
+   "color": "#ff8a3a"
+  },
+  {
+   "id": "rustgate",
+   "name": "Rustgate Depot",
+   "biome": "The Ruins",
+   "doc_xy": [
+    5200,
+    3700
+   ],
+   "at": null,
+   "price": 80000,
+   "guardian": "a Rusted Sentinel",
+   "visit": true,
+   "perk": "The magic portal to the isles is 100 m away, and the Rusted Sentinels around show on your map.",
+   "color": "#c8641e"
+  },
+  {
+   "id": "skyreach",
+   "name": "Skyreach Light",
+   "biome": "The Floating Isles",
+   "doc_xy": [
+    3800,
+    3900
+   ],
+   "at": null,
+   "price": 130000,
+   "guardian": "a Crystal Rider",
+   "visit": true,
+   "perk": "The only easy way to the isles, once you have been through the magic portal.",
+   "color": "#f0f4ff"
+  },
+  {
+   "id": "highcairn",
+   "name": "Highcairn Refuge",
+   "biome": "The Peak",
+   "doc_xy": [
+    3000,
+    2250
+   ],
+   "at": null,
+   "price": 160000,
+   "guardian": "the guardians of the summit",
+   "visit": true,
+   "perk": "The highest teleporter, straight to the rarest creatures.",
+   "color": "#a05aff"
+  }
+ ],
+ "additions": [
+  {
+   "id": "workshop",
+   "name": "Workshop",
+   "gives": "+2 machines (4 in all). Your sewing members sew here.",
+   "price": 1500,
+   "mats": {
+    "timber": 10
+   }
+  },
+  {
+   "id": "chapel",
+   "name": "The Chapel",
+   "gives": "The cult's chapel : the weekly meeting, SDF Fulfilled, a slow renovation piece by piece.",
+   "price": 2500,
+   "mats": {
+    "timber": 15,
+    "stone": 5
+   }
+  },
+  {
+   "id": "crew",
+   "name": "Crew Quarters",
+   "gives": "Just to look good. Your members with no job hang around here.",
+   "price": 3000,
+   "mats": {
+    "fur": 3,
+    "timber": 5
+   }
+  },
+  {
+   "id": "armory",
+   "name": "Armory",
+   "gives": "5 mannequins that keep your builds.",
+   "price": 4000,
+   "mats": {
+    "chitin": 5,
+    "iron": 5
+   }
+  },
+  {
+   "id": "sanctuary",
+   "name": "Sanctuary",
+   "gives": "Your sacred creatures live here and give you their perks.",
+   "price": 6000,
+   "mats": {
+    "sporefelt": 10
+   }
+  },
+  {
+   "id": "tower",
+   "name": "Banner Tower",
+   "gives": "Your SDF banner shows from far away : +20 % interested people found by your recruiters.",
+   "price": 8000,
+   "mats": {
+    "sailcloth": 10
+   }
+  }
+ ],
+ "materials": {
+  "timber": {
+   "n": "Blackwood Timber",
+   "c": "#6a4a2a"
+  },
+  "stone": {
+   "n": "Stone",
+   "c": "#7a7a80"
+  },
+  "iron": {
+   "n": "Iron",
+   "c": "#4a4a52"
+  },
+  "chitin": {
+   "n": "Ant Chitin",
+   "c": "#5a3a1a"
+  },
+  "sailcloth": {
+   "n": "Sailcloth",
+   "c": "#d8d0b8"
+  },
+  "sporefelt": {
+   "n": "Spore Felt",
+   "c": "#3ac8b0"
+  },
+  "khemdeck": {
+   "n": "Khemdeck Metal",
+   "c": "#8a2a2a"
+  },
+  "runestone": {
+   "n": "Runestone",
+   "c": "#a05aff"
+  },
+  "bogleather": {
+   "n": "Bog Brute Leather",
+   "c": "#4a5a2a"
+  },
+  "jute": {
+   "n": "Jute",
+   "c": "#b8a070"
+  },
+  "frostfur": {
+   "n": "Frost Fur",
+   "c": "#e0ecff"
+  }
+ },
+ "gather": {
+  "timber_per_take": 2,
+  "timber_respawn_s": 300,
+  "stone_per_take": 1,
+  "stone_respawn_s": 240
+ },
+ "chest_levels": [
+  {
+   "name": "Rag Stash",
+   "slots": 60,
+   "price": 0,
+   "mats": {}
+  },
+  {
+   "name": "Plank Chest",
+   "slots": 250,
+   "price": 3000,
+   "mats": {
+    "timber": 10
+   }
+  },
+  {
+   "name": "Iron Chest",
+   "slots": 800,
+   "price": 12000,
+   "mats": {
+    "iron": 5,
+    "chitin": 5
+   }
+  },
+  {
+   "name": "Vault Chest",
+   "slots": 2500,
+   "price": 45000,
+   "mats": {
+    "khemdeck": 5
+   }
+  },
+  {
+   "name": "King's Hoard",
+   "slots": 10000,
+   "price": 150000,
+   "mats": {
+    "runestone": 5
+   }
+  }
+ ],
+ "chest_cave_max_level": 2,
+ "carry_levels": [
+  {
+   "name": "Hip Pouch",
+   "slots": 20,
+   "price": 0,
+   "mats": {}
+  },
+  {
+   "name": "Rope Satchel",
+   "slots": 30,
+   "price": 400,
+   "mats": {
+    "jute": 3
+   }
+  },
+  {
+   "name": "Leather Haversack",
+   "slots": 45,
+   "price": 2500,
+   "mats": {
+    "bogleather": 5
+   }
+  },
+  {
+   "name": "Ironframe Pack",
+   "slots": 60,
+   "price": 10000,
+   "mats": {
+    "iron": 5,
+    "fur": 3
+   }
+  },
+  {
+   "name": "Wanderer's Burden",
+   "slots": 80,
+   "price": 40000,
+   "mats": {
+    "frostfur": 3
+   }
+  }
+ ],
+ "stack_max": 99,
+ "chapel_pieces": [
+  {
+   "n": "A mismatched pew",
+   "price": 50
+  },
+  {
+   "n": "A mismatched pew",
+   "price": 50
+  },
+  {
+   "n": "A mismatched pew",
+   "price": 50
+  },
+  {
+   "n": "A mismatched pew",
+   "price": 50
+  },
+  {
+   "n": "Tobin's stool",
+   "price": 80
+  },
+  {
+   "n": "The pallet stage",
+   "price": 150
+  },
+  {
+   "n": "The real wooden stage",
+   "price": 1200
+  },
+  {
+   "n": "Candles",
+   "price": 100
+  },
+  {
+   "n": "Lanterns",
+   "price": 600
+  },
+  {
+   "n": "Stained glass",
+   "price": 2500
+  },
+  {
+   "n": "The chandelier",
+   "price": 4000
+  },
+  {
+   "n": "The lectern for SDF Fulfilled",
+   "price": 600
+  },
+  {
+   "n": "The rug",
+   "price": 900
+  },
+  {
+   "n": "An SDF banner",
+   "price": 500
+  },
+  {
+   "n": "An SDF banner",
+   "price": 500
+  },
+  {
+   "n": "An SDF banner",
+   "price": 500
+  },
+  {
+   "n": "An SDF banner",
+   "price": 500
+  },
+  {
+   "n": "The double door",
+   "price": 2000
+  },
+  {
+   "n": "The bell",
+   "price": 5000
+  },
+  {
+   "n": "The wide window (for Old Moss)",
+   "price": 3000
+  },
+  {
+   "n": "The nave",
+   "price": 8000
+  },
+  {
+   "n": "The rood loft",
+   "price": 14000
+  },
+  {
+   "n": "The altar",
+   "price": 20000
+  },
+  {
+   "n": "The statue of the hero, in a tuque",
+   "price": 30000
+  }
+ ],
+ "chapel": {
+  "pieces_per_level": 3,
+  "members_start": 3,
+  "members_per_level": 2,
+  "members_chapel_bonus": 1,
+  "trust_per_piece_pct": 1,
+  "new_pews_price": 300
+ },
+ "teleport": {
+  "fade_s": 3,
+  "no_fight_s": 10,
+  "max_stars": 0,
+  "color": "#5ad8ff"
+ },
+ "cabin_heal_s": 3,
+ "town": {
+  "_doc": "Section 5.8 : the town lots, all bought from Master Quill. day_s = how many seconds of play make one day for the rents (the game has no clock yet).",
+  "day_s": 600,
+  "groups": [
+   {
+    "id": "stall",
+    "name": "The Ragline Stall",
+    "street": "The Low market",
+    "n": 1,
+    "price": [
+     2000,
+     2000
+    ],
+    "per_day": 0,
+    "gives": "Your sellers sell even when you are away."
+   },
+   {
+    "id": "inn",
+    "name": "The Drowned Lantern",
+    "street": "Market Square",
+    "n": 1,
+    "price": [
+     12000,
+     12000
+    ],
+    "per_day": 0,
+    "gives": "More visitors and recruits, and rumours that point to rare creatures."
+   },
+   {
+    "id": "low",
+    "name": "House",
+    "streets": [
+     "Mudlark Lane",
+     "Tanners' Row",
+     "Ashpit Alley"
+    ],
+    "n": 30,
+    "price": [
+     1000,
+     3000
+    ],
+    "per_day": 20,
+    "gives": "Rent : 20 $ a day."
+   },
+   {
+    "id": "place",
+    "name": "House",
+    "streets": [
+     "Bellfounder Street",
+     "Weavers' Close"
+    ],
+    "n": 20,
+    "price": [
+     5000,
+     12000
+    ],
+    "per_day": 60,
+    "gives": "Rent : 60 $ a day."
+   },
+   {
+    "id": "villa",
+    "name": "Villa",
+    "streets": [
+     "Crown Terrace"
+    ],
+    "names": [
+     "Ravenhall",
+     "Greymantle House",
+     "Blackfen Hall",
+     "Corvin Lodge",
+     "Ashworth Manor",
+     "Duskmere House",
+     "Hollins Court",
+     "Varrow Hall",
+     "Wren's Keep",
+     "Thornbury House"
+    ],
+    "n": 10,
+    "price": [
+     25000,
+     60000
+    ],
+    "per_day": 200,
+    "gives": "Rent : 200 $ a day."
+   },
+   {
+    "id": "beach",
+    "name": "Blackstrand Beach",
+    "street": "Below the town",
+    "n": 1,
+    "price": [
+     20000,
+     20000
+    ],
+    "per_day": 0,
+    "gives": "Big events, more visitors. A stall on the beach sells to twice as many people as the market one."
+   },
+   {
+    "id": "gilded",
+    "name": "The Gilded Thread",
+    "street": "The High Street",
+    "n": 1,
+    "price": [
+     60000,
+     60000
+    ],
+    "per_day": 0,
+    "need_level": 30,
+    "gives": "Sell to the rich, dearer. Needs level 30."
+   },
+   {
+    "id": "shops",
+    "names": [
+     "Thrupp's Machine Stall",
+     "The Hoard House",
+     "Lucan's Pawn"
+    ],
+    "street": "The Low",
+    "n": 3,
+    "price": [
+     30000,
+     30000
+    ],
+    "per_day": 0,
+    "share_pct": 10,
+    "stand_in_per_day": 150,
+    "need_town_pct": 75,
+    "gives": "They stay open and give you 10 % of their sales. Only once you own 75 % of the town."
+   }
   ],
-  "chest_cave_max_level": 2,
-  "carry_levels": [
-    {"name": "Hip Pouch", "slots": 20, "price": 0, "mats": {}},
-    {"name": "Rope Satchel", "slots": 30, "price": 400, "mats": {"jute": 3}},
-    {"name": "Leather Haversack", "slots": 45, "price": 2500, "mats": {"bogleather": 5}},
-    {"name": "Ironframe Pack", "slots": 60, "price": 10000, "mats": {"iron": 5, "fur": 3}},
-    {"name": "Wanderer's Burden", "slots": 80, "price": 40000, "mats": {"frostfur": 3}}
-  ],
-  "stack_max": 99,
-  "chapel_pieces": [
-    {"n": "A mismatched pew", "price": 50}, {"n": "A mismatched pew", "price": 50}, {"n": "A mismatched pew", "price": 50}, {"n": "A mismatched pew", "price": 50},
-    {"n": "Tobin's stool", "price": 80},
-    {"n": "The pallet stage", "price": 150},
-    {"n": "The real wooden stage", "price": 1200},
-    {"n": "Candles", "price": 100}, {"n": "Lanterns", "price": 600}, {"n": "Stained glass", "price": 2500}, {"n": "The chandelier", "price": 4000},
-    {"n": "The lectern for SDF Fulfilled", "price": 600},
-    {"n": "The rug", "price": 900},
-    {"n": "An SDF banner", "price": 500}, {"n": "An SDF banner", "price": 500}, {"n": "An SDF banner", "price": 500}, {"n": "An SDF banner", "price": 500},
-    {"n": "The double door", "price": 2000},
-    {"n": "The bell", "price": 5000},
-    {"n": "The wide window (for Old Moss)", "price": 3000},
-    {"n": "The nave", "price": 8000}, {"n": "The rood loft", "price": 14000}, {"n": "The altar", "price": 20000},
-    {"n": "The statue of the hero, in a tuque", "price": 30000}
-  ],
-  "chapel": {"pieces_per_level": 3, "members_start": 3, "members_per_level": 2, "members_chapel_bonus": 1, "trust_per_piece_pct": 1, "new_pews_price": 300},
-  "teleport": {"fade_s": 3, "no_fight_s": 10, "max_stars": 0, "color": "#5ad8ff"},
-  "cabin_heal_s": 3
+  "hideout": {
+   "name": "The Sharters' Hideout",
+   "gives": "A door straight to the Undercroft, and thieves who steal for you. Not for sale : it comes when you take the Sharters."
+  }
+ }
 }

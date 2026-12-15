@@ -6,11 +6,14 @@ const LO={view:null};
 const LANDMARKS=[{n:'The Low market',x:LOWMKT.x,z:LOWMKT.z},{n:'The Hoard House',x:HOARD.x,z:HOARD.z},{n:'The quay',x:-30,z:128},{n:'Market Square',x:PLAZA.x,z:PLAZA.z},
   {n:'The castle',x:CASTLE.x,z:CASTLE.z},{n:'The Land Office',x:LANDOFFICE.x,z:LANDOFFICE.z},{n:"The Woodcutter's Hut",x:WOODHUT.x,z:WOODHUT.z},{n:'The goblin camp',x:GCAMP.x,z:GCAMP.z},
   {n:'Old Moss',x:GLADE.x,z:GLADE.z},{n:'The black brook',x:120,z:-640},{n:'The barrier',x:BARRIER.x,z:BARRIER.z}];
-const cabinWorld=id=>{ const c=CABINS[id]; return c&&c.pos?c.pos:null; };
+// a lot : a cabin (CABINS, BLDK) or a town lot (TOWNK, 18g)
+const LO_SECTIONS=[];   // more lists for Quill's menu (18g adds the town lots) : functions returning html rows
+function cabinWorld(id){ const c=CABINS[id]; if(c&&c.pos) return c.pos; const L=typeof TOWNK!=='undefined'&&TOWNK[id]; return L?L.pos:null; }
+function lotInfo(id){ return BLDK[id]||(typeof TOWNK!=='undefined'&&TOWNK[id])||{name:id,color:'#ffcf7a'}; }
 const cabinStatus=id=>{ if(bldOwned(id)) return 'Yours'; const why=bldCanBuy(id); return why||'For sale'; };
 // ---------- the maps : a piece of the world map around a lot we have, or the kingdom (section 6.4's island coordinates) for the far ones
-function loDrawLot(cv,id){ const g=cv.getContext('2d'), W=cv.width, H=cv.height, p=cabinWorld(id), c=BLDK[id]; g.fillStyle='#07050c'; g.fillRect(0,0,W,H);
-  if(p){ const span=id==='vaults'?140:260, k=W/span, M=mapBase, sc=M.S2; if(MAPSTATE.dirty) M.paint();
+function loDrawLot(cv,id){ const g=cv.getContext('2d'), W=cv.width, H=cv.height, p=cabinWorld(id), c=lotInfo(id); g.fillStyle='#07050c'; g.fillRect(0,0,W,H);
+  if(p){ const span=id==='vaults'||!BLDK[id]?150:260, k=W/span, M=mapBase, sc=M.S2; if(MAPSTATE.dirty) M.paint();
     const [px,py]=M.P(p.x,p.z); g.imageSmoothingEnabled=false; g.drawImage(M.c,px-span/2*sc,py-span*H/W/2*sc,span*sc,span*H/W*sc,0,0,W,H);
     const at=(x,z)=>[W/2+(x-p.x)*k,H/2+(z-p.z)*k];
     // the other cabins nearby, bought or not, and the landmarks
@@ -37,7 +40,7 @@ function loMain(){ return ()=>{ const own=bldOwned('thornhollow'); let rows='';
   let adds='';
   if(own) for(const a of BLD.additions){ const has=!!S.st.adds[a.id]; adds+=bRow(a.name,has?'Built. '+a.gives:a.gives,has?'BUILT':bldCost(a.price,a.mats),has?null:()=>bldOpen(loAdd(a.id))); }
   return {title:'THE LAND OFFICE',sub:'"Land, lots, roofs. Everything has a page in my books." Registers up to the ceiling, one green lamp, the bell on the counter.',
-    body:`<h3>THE CABINS · ONE PER BIOME</h3>${rows}${own?`<h3>THORNHOLLOW COTTAGE · ADDITIONS</h3>${adds}`:''}`}; }; }
+    body:`<h3>THE CABINS · ONE PER BIOME</h3>${rows}${own?`<h3>THORNHOLLOW COTTAGE · ADDITIONS</h3>${adds}`:''}${LO_SECTIONS.map(f=>f()).join('')}`}; }; }
 function loLot(id){ return ()=>{ const c=BLDK[id], st=cabinStatus(id), mine=st==='Yours', lack=bldLack(c.price,{}), can=!mine&&st==='For sale'&&!lack.length, placed=!!cabinWorld(id);
   let rows='';
   if(!mine) rows+=bRow(`Buy ${c.name}`,st!=='For sale'?st:lack.length?'Missing : '+lack.join(', '):'Master Quill signs, the place is yours.',bldCost(c.price),can?()=>loBuy(id):null);
@@ -66,7 +69,7 @@ function talkQuill(){ if(!S.st.quillMet){ S.st.quillMet=true;
 { const _dm=drawMinimap; drawMinimap=function(focus,yaw){ _dm(focus,yaw); const id=S.st.marked, p=id&&cabinWorld(id); if(!p) return;
   const cv=$('minimap'), g=cv.getContext('2d'), W=cv.width, k=(W/2)/MAPR, th=yaw+Math.PI, dx=p.x-focus.x, dz=p.z-focus.z;
   let x=(dx*Math.cos(th)-dz*Math.sin(th))*k, y=(dx*Math.sin(th)+dz*Math.cos(th))*k; const r=Math.hypot(x,y), R=W/2-14; if(r>R){ x*=R/r; y*=R/r; }
-  loPin(g,W/2+x,W/2+y,'#ffcf7a'); if(dxz(focus,p)<14){ S.st.marked=null; msg(`<b>${BLDK[id].name}</b>`,2); } }; }
+  loPin(g,W/2+x,W/2+y,'#ffcf7a'); if(dxz(focus,p)<14){ S.st.marked=null; msg(`<b>${lotInfo(id).name}</b>`,2); } }; }
 // ---------- the journal (J)
 { const _ql=QUEST.list; QUEST.list=function(){ const L=_ql.call(QUEST), st=S.st, t=L.find(g=>g.id==='thorn'); if(!t) return L;
     if(!bldOwned('thornhollow')){ t.s=`Somebody owns this land. Master Quill's Land Office, on the High Street : ${BLD.thornhollow_price.toLocaleString('en').replace(/,/g,' ')} $ (you have ${S.money} $).`; return L; }
