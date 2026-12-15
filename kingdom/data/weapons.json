@@ -1,0 +1,686 @@
+{
+ "_about": "Step 5 (design document 12.1-12.4, 6.6 #2). Weapons are forged by dwarves only, you never sew one. No level needed. attack, attack_speed (VA) and the specials are PROPOSÉ ; names are DÉCIDÉ. family -> the 'families' block (12.2) : reach_m is the doc's reach from the body, arc_deg the width of a swing, stamina the cost of a light hit, combo_hits and last_hit_mult the combo. smith : dagny (Common and Uncommon), ironroot (Rare and up). buy_price : a ready-made weapon at Dagny's. upgrade_from : the Common she raises one notch (6.6). The old balance.json weapons block stays for the older files ; this file wins.",
+ "families": {
+  "fists": {
+   "name": "Fists",
+   "reach_m": 1.2,
+   "arc_deg": 72,
+   "stamina": 8,
+   "combo_hits": 3,
+   "last_hit_mult": 1.3,
+   "hold": false
+  },
+  "short_blades": {
+   "name": "Short blade",
+   "reach_m": 1.5,
+   "arc_deg": 70,
+   "stamina": 8,
+   "combo_hits": 3,
+   "last_hit_mult": 1.3,
+   "hold": true
+  },
+  "heavy": {
+   "name": "Heavy",
+   "reach_m": 2.0,
+   "arc_deg": 95,
+   "stamina": 14,
+   "combo_hits": 2,
+   "last_hit_mult": 1.3,
+   "hold": true
+  },
+  "spears": {
+   "name": "Spear",
+   "reach_m": 3.0,
+   "arc_deg": 40,
+   "stamina": 10,
+   "combo_hits": 3,
+   "last_hit_mult": 1.3,
+   "hold": true
+  },
+  "whip": {
+   "name": "Whip",
+   "reach_m": 6.0,
+   "arc_deg": 50,
+   "stamina": 10,
+   "combo_hits": 2,
+   "last_hit_mult": 1.3,
+   "hold": true
+  },
+  "ranged": {
+   "name": "Ranged",
+   "reach_m": 30,
+   "arc_deg": 10,
+   "stamina": 10,
+   "combo_hits": 1,
+   "last_hit_mult": 1.0,
+   "hold": true
+  }
+ },
+ "reach_offset_m": 1.15,
+ "forge": {
+  "fee_by_rarity": [
+   20,
+   80,
+   400,
+   2500,
+   15000,
+   40000
+  ],
+  "game_hours_by_rarity": [
+   0,
+   1,
+   3,
+   6,
+   12,
+   24
+  ],
+  "game_hour_real_s": 30,
+  "dwarf_quality": 1.0
+ },
+ "weapons": {
+  "bare_fists": {
+   "name": "Bare Fists",
+   "rarity": -1,
+   "family": "fists",
+   "attack": 5,
+   "attack_speed": 2.0
+  },
+  "rusty_knife": {
+   "name": "Rusty Knife",
+   "rarity": 0,
+   "family": "short_blades",
+   "attack": 8,
+   "attack_speed": 1.6,
+   "materials": {
+    "scrap": 2
+   },
+   "smith": "dagny",
+   "buy_price": 30,
+   "look": {
+    "kind": "knife",
+    "blade": "#8a4a20",
+    "grip": "#141414"
+   }
+  },
+  "scrap_knuckles": {
+   "name": "Scrap Knuckles",
+   "rarity": 0,
+   "family": "fists",
+   "attack": 9,
+   "attack_speed": 1.9,
+   "materials": {
+    "scrap": 2
+   },
+   "smith": "dagny",
+   "buy_price": 30,
+   "look": {
+    "kind": "knuckles",
+    "blade": "#6a6a6a",
+    "grip": "#b09a70"
+   }
+  },
+  "nail_club": {
+   "name": "Nail Club",
+   "rarity": 0,
+   "family": "heavy",
+   "attack": 12,
+   "attack_speed": 1.0,
+   "materials": {
+    "timber": 2,
+    "nails": 10
+   },
+   "smith": "dagny",
+   "buy_price": 30,
+   "look": {
+    "kind": "club",
+    "blade": "#7a6a50",
+    "grip": "#5a4a34"
+   }
+  },
+  "goblin_hatchet": {
+   "name": "Goblin Hatchet",
+   "rarity": 1,
+   "family": "heavy",
+   "attack": 17,
+   "attack_speed": 1.2,
+   "materials": {
+    "scrap": 4
+   },
+   "smith": "dagny",
+   "upgrade_from": "nail_club",
+   "look": {
+    "kind": "axe",
+    "blade": "#c8c8b0",
+    "grip": "#e8dcc0",
+    "mark": "#e8c020"
+   }
+  },
+  "machete": {
+   "name": "Machete",
+   "rarity": 1,
+   "family": "short_blades",
+   "attack": 16,
+   "attack_speed": 1.4,
+   "materials": {
+    "iron": 2,
+    "hide": 1
+   },
+   "smith": "dagny",
+   "upgrade_from": "rusty_knife",
+   "special": {
+    "kind": "cuts_brambles",
+    "text": "Cuts Blackwood brambles (3 hits)."
+   },
+   "look": {
+    "kind": "machete",
+    "blade": "#2a2a2a",
+    "grip": "#6a2420"
+   }
+  },
+  "hunting_spear": {
+   "name": "Hunting Spear",
+   "rarity": 1,
+   "family": "spears",
+   "attack": 18,
+   "attack_speed": 1.1,
+   "materials": {
+    "timber": 3,
+    "iron": 1
+   },
+   "smith": "dagny",
+   "special": {
+    "kind": "long_reach",
+    "text": "Long reach."
+   },
+   "look": {
+    "kind": "spear",
+    "blade": "#8a8a90",
+    "grip": "#141010"
+   }
+  },
+  "chitin_dagger": {
+   "name": "Chitin Dagger",
+   "rarity": 1,
+   "family": "short_blades",
+   "attack": 18,
+   "attack_speed": 1.7,
+   "materials": {
+    "ant_chitin": 4
+   },
+   "smith": "dagny",
+   "upgrade_from": "rusty_knife",
+   "special": {
+    "kind": "crit_bonus",
+    "crit": 0.1,
+    "text": "+10 % crit."
+   },
+   "look": {
+    "kind": "knife",
+    "blade": "#6a3a1e",
+    "grip": "#3a2010"
+   }
+  },
+  "rune_knuckles": {
+   "name": "Rune knuckles",
+   "rarity": 2,
+   "family": "fists",
+   "attack": 22,
+   "attack_speed": 1.8,
+   "materials": {
+    "shard": 2,
+    "fur": 2
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "fist_damage_bonus",
+    "pct": 0.5,
+    "text": "+50 % to all fist damage."
+   },
+   "fist_damage_bonus": 0.5
+  },
+  "bog_axe": {
+   "name": "Bog Axe",
+   "rarity": 2,
+   "family": "heavy",
+   "attack": 30,
+   "attack_speed": 0.9,
+   "materials": {
+    "bog_bone": 3,
+    "iron": 2
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "knockback",
+    "m": 3,
+    "big_m": 1,
+    "text": "Pushes the target 3 m back (big ones 1 m)."
+   },
+   "look": {
+    "kind": "axe",
+    "blade": "#4a5a3a",
+    "grip": "#3a2618"
+   }
+  },
+  "chitin_mace": {
+   "name": "Chitin Mace",
+   "rarity": 2,
+   "family": "heavy",
+   "attack": 32,
+   "attack_speed": 0.9,
+   "materials": {
+    "soldier_chitin": 6
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "stun",
+    "chance": 0.15,
+    "s": 1,
+    "boss_cd_s": 15,
+    "text": "15 % to stun for 1 s."
+   },
+   "look": {
+    "kind": "club",
+    "blade": "#3a2a1a",
+    "grip": "#3a2618"
+   }
+  },
+  "dwarven_crossbow": {
+   "name": "Dwarven Crossbow",
+   "rarity": 2,
+   "family": "ranged",
+   "attack": 26,
+   "attack_speed": 0.7,
+   "materials": {
+    "iron": 3,
+    "brute_sinew": 2
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "ranged",
+    "text": "Shoots from afar."
+   },
+   "look": {
+    "kind": "crossbow",
+    "blade": "#6a6a70",
+    "grip": "#3a2618"
+   }
+  },
+  "harpoon": {
+   "name": "Harpoon",
+   "rarity": 2,
+   "family": "spears",
+   "attack": 28,
+   "attack_speed": 1.0,
+   "materials": {
+    "oxtoad_bone": 3,
+    "rope": 1
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "harpoon",
+    "later": true,
+    "text": "Thrown, pulls the enemy to you (right click, later)."
+   },
+   "look": {
+    "kind": "spear",
+    "blade": "#8a8a90",
+    "grip": "#3a2618"
+   }
+  },
+  "ironroot_hammer": {
+   "name": "Ironroot Hammer",
+   "rarity": 2,
+   "family": "heavy",
+   "attack": 38,
+   "attack_speed": 0.8,
+   "materials": {
+    "ironroot_iron": 4
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "golem_bonus",
+    "mult": 1.5,
+    "text": "x1.5 damage to Glacier Tortoises and crystal creatures."
+   },
+   "look": {
+    "kind": "club",
+    "blade": "#8a6a40",
+    "grip": "#3a2618"
+   }
+  },
+  "spore_staff": {
+   "name": "Spore Staff",
+   "rarity": 2,
+   "family": "spears",
+   "attack": 24,
+   "attack_speed": 1.1,
+   "materials": {
+    "capwood": 3
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "poison_cloud",
+    "later": true,
+    "text": "Throws a poison cloud (right click, later)."
+   },
+   "look": {
+    "kind": "spear",
+    "blade": "#c070ff",
+    "grip": "#d8c8b8"
+   }
+  },
+  "reed_sickle": {
+   "name": "Reed Sickle",
+   "rarity": 2,
+   "family": "short_blades",
+   "attack": 33,
+   "attack_speed": 1.3,
+   "materials": {
+    "iron": 2,
+    "reed_cloth": 2,
+    "leech_teeth": 4
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "lifesteal",
+    "pct": 0.05,
+    "text": "Lifesteal 5 %."
+   },
+   "look": {
+    "kind": "machete",
+    "blade": "#9a9a80",
+    "grip": "#3a2618"
+   }
+  },
+  "queens_stinger": {
+   "name": "Queen's Stinger",
+   "rarity": 3,
+   "family": "short_blades",
+   "attack": 34,
+   "attack_speed": 1.7,
+   "materials": {
+    "wingguard_stinger": 1
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "poison",
+    "dps": 3,
+    "s": 5,
+    "max": 5,
+    "text": "Poisons : 3 a second for 5 s, stacks 5 times."
+   },
+   "look": {
+    "kind": "knife",
+    "blade": "#d8c020",
+    "grip": "#3a2618"
+   }
+  },
+  "shock_lance": {
+   "name": "Shock Lance",
+   "rarity": 3,
+   "family": "spears",
+   "attack": 40,
+   "attack_speed": 1.1,
+   "materials": {
+    "drone_battery": 2,
+    "iron": 3
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "slow",
+    "pct": 30,
+    "s": 3,
+    "text": "A shock that slows (-30 % for 3 s)."
+   },
+   "look": {
+    "kind": "spear",
+    "blade": "#6ab0ff",
+    "grip": "#3a2618"
+   }
+  },
+  "ice_pick": {
+   "name": "Ice Pick",
+   "rarity": 2,
+   "family": "short_blades",
+   "attack": 36,
+   "attack_speed": 1.4,
+   "materials": {
+    "eternal_ice": 3,
+    "iron": 2
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "snow_bonus",
+    "pct": 0.2,
+    "text": "+20 % damage to snow creatures."
+   },
+   "look": {
+    "kind": "knife",
+    "blade": "#8fe4ff",
+    "grip": "#3a2618"
+   }
+  },
+  "frost_mace": {
+   "name": "Frost Mace",
+   "rarity": 3,
+   "family": "heavy",
+   "attack": 46,
+   "attack_speed": 0.8,
+   "materials": {
+    "frozen_heart": 1
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "freeze",
+    "chance": 0.2,
+    "s": 2,
+    "text": "20 % to freeze the enemy 2 s."
+   },
+   "look": {
+    "kind": "club",
+    "blade": "#8fd0f0",
+    "grip": "#3a2618"
+   }
+  },
+  "motor_crossbow": {
+   "name": "Khemdeck Motor Crossbow",
+   "rarity": 3,
+   "family": "ranged",
+   "attack": 40,
+   "attack_speed": 1.5,
+   "materials": {
+    "khemdeck_motor": 1
+   },
+   "smith": "varn",
+   "special": {
+    "kind": "burst",
+    "later": true,
+    "text": "Shoots from afar, in bursts (later)."
+   },
+   "look": {
+    "kind": "crossbow",
+    "blade": "#5a5a60",
+    "grip": "#3a2618"
+   }
+  },
+  "khemdeck_sawaxe": {
+   "name": "Khemdeck Sawaxe",
+   "rarity": 3,
+   "family": "heavy",
+   "attack": 52,
+   "attack_speed": 2.2,
+   "materials": {
+    "khemdeck_motor": 1,
+    "bleeder_teeth": 6
+   },
+   "smith": "varn",
+   "special": {
+    "kind": "bleed_noise",
+    "dps": 4,
+    "s": 4,
+    "noise_m": 40,
+    "text": "Makes them bleed, but loud : everything within 40 m hears you."
+   },
+   "look": {
+    "kind": "axe",
+    "blade": "#7a7a70",
+    "grip": "#3a2618"
+   }
+  },
+  "blood_blade": {
+   "name": "Blood Blade",
+   "rarity": 3,
+   "family": "short_blades",
+   "attack": 55,
+   "attack_speed": 1.3,
+   "materials": {
+    "ironroot_iron": 3,
+    "red_sap": 4
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "lifesteal",
+    "pct": 0.1,
+    "text": "Lifesteal 10 %."
+   },
+   "look": {
+    "kind": "machete",
+    "blade": "#8a0a1a",
+    "grip": "#3a2618"
+   }
+  },
+  "nail_gun": {
+   "name": "Nail Gun",
+   "rarity": 3,
+   "family": "ranged",
+   "attack": 48,
+   "attack_speed": 1.0,
+   "materials": {
+    "khemdeck_metal": 4,
+    "dwarf_powder": 2
+   },
+   "smith": "varn",
+   "special": {
+    "kind": "pierce",
+    "later": true,
+    "text": "Shoots from afar, goes through two enemies (later)."
+   },
+   "look": {
+    "kind": "crossbow",
+    "blade": "#6a6a6a",
+    "grip": "#3a2618"
+   }
+  },
+  "cloud_whip": {
+   "name": "Cloud Whip",
+   "rarity": 3,
+   "family": "whip",
+   "attack": 50,
+   "attack_speed": 1.8,
+   "materials": {
+    "cloud_plume": 5
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "islands",
+    "later": true,
+    "text": "Very long reach, stronger on the islands (later)."
+   },
+   "look": {
+    "kind": "spear",
+    "blade": "#e8f0ff",
+    "grip": "#3a2618"
+   }
+  },
+  "deathspitter": {
+   "name": "Deathspitter",
+   "rarity": 3,
+   "family": "ranged",
+   "attack": 58,
+   "attack_speed": 1.0,
+   "materials": {
+    "acid_mushroom": 3
+   },
+   "smith": "varn",
+   "special": {
+    "kind": "def_down",
+    "pct": 20,
+    "s": 6,
+    "max": 3,
+    "text": "Acid : -20 % Defense for 6 s, stacks 3 times."
+   },
+   "look": {
+    "kind": "crossbow",
+    "blade": "#7aff40",
+    "grip": "#3a2618"
+   }
+  },
+  "elders_axe": {
+   "name": "Elder's Axe",
+   "rarity": 4,
+   "family": "heavy",
+   "attack": 85,
+   "attack_speed": 1.0,
+   "materials": {
+    "elder_horn": 1
+   },
+   "smith": "ironroot",
+   "special": {
+    "kind": "ignore_def",
+    "pct": 0.3,
+    "text": "Ignores 30 % of Defense."
+   },
+   "look": {
+    "kind": "axe",
+    "blade": "#e0d0a0",
+    "grip": "#3a2618"
+   }
+  },
+  "hollow_blade": {
+   "name": "Hollow Rider's Blade",
+   "rarity": 5,
+   "family": "short_blades",
+   "attack": 92,
+   "attack_speed": 1.3,
+   "materials": {
+    "wraith_silk": 3,
+    "broken_blade": 1
+   },
+   "smith": "varn",
+   "special": {
+    "kind": "shadow",
+    "pct": 0.2,
+    "night_pct": 0.25,
+    "text": "Shadow damage (+20 % that ignores Defense). +25 % at night."
+   },
+   "look": {
+    "kind": "machete",
+    "blade": "#5ad8ff",
+    "grip": "#1a1e2a"
+   }
+  },
+  "cloak_fang": {
+   "name": "Cloak Fang",
+   "rarity": 5,
+   "family": "short_blades",
+   "attack": 110,
+   "attack_speed": 1.4,
+   "materials": {
+    "thousand_hide_shred": 1
+   },
+   "smith": "varn",
+   "special": {
+    "kind": "lifesteal",
+    "pct": 0.15,
+    "fear": true,
+    "text": "Lifesteal 15 %. Creatures fear you (later)."
+   },
+   "look": {
+    "kind": "machete",
+    "blade": "#c8c0b0",
+    "grip": "#3a2618"
+   }
+  }
+ },
+ "_weapons_8_29": "Step 5 : weapons 8 to 29 of the table (12.3), forged by Varn at Ironroot after Thane Gorrim joins. Specials marked later : true need systems that come with their biome (right click throws, projectiles, islands)."
+}

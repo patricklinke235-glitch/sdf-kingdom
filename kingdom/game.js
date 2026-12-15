@@ -5182,6 +5182,669 @@ function s1Finish(skip){ if(!SC.on) return; SC.on=false;
   setTimeout(()=>msg('<small style="font-size:12px;letter-spacing:.3em;color:#ffcf7a">FIRST GOAL</small><br>Fetch your sewing machine.<br><small style="font-size:12px;opacity:.7">J · journal</small>',4.5),skip?900:300); }
 { const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); sceneTick(dt); kingFlagTick(); }; }
 
+// ----- 16_clothes.js
+// ===================== 16 CLOTHES : step 5 of the build order (design document 11, 13, 14.1, 10.2, 10.8, 4.9, 4.10, 8.1).
+// Every piece you can sew or wear, its quality, the 7 slots, the sets, the hero's stats from all that, your level and XP.
+// The numbers live in data/fabrics.json, patterns.json, clothes.json, sets.json, machines.json (loaded here, so 00a_data.js stays as it is).
+// The sewing bench and its mini-game : 16b_sewing.js. The inventory screen (I) : 16c_inventory.js. Weapons and Dagny : 16d_weapons.js.
+const SEWD={fabrics:(await loadData('fabrics')).fabrics, patterns:await loadData('patterns'), clothes:await loadData('clothes'),
+  sets:await loadData('sets'), machines:await loadData('machines'), materials:(await loadData('materials')).materials};
+const PATTERNS=SEWD.patterns.patterns, CUT_SHAPES=SEWD.patterns.shapes, CLOTHES=SEWD.clothes.clothes, CGEAR=SEWD.clothes.creature_gear,
+  SETS=SEWD.sets.sets, MACHINES=SEWD.machines.machines, SHEARS=SEWD.machines.shears, SEWQ=SEWD.machines.quality, MINI=SEWD.machines.minigame;
+const SLOTS=['head','face','torso','hands','legs','feet','back'];
+const SLOT_NAME={head:'Head',face:'Face',torso:'Torso',hands:'Hands',legs:'Legs',feet:'Feet',back:'Back'};
+// ---------- the fabrics : the JSON fixes names, colours and rarities on the old FABRICS object (its ids stay, so the older files keep working)
+{ const hx=h=>parseInt(String(h).slice(1),16);
+  for(const [id,f] of Object.entries(SEWD.fabrics)){ const o=FABRICS[id]||(FABRICS[id]={}); o.n=f.name; o.r=f.rarity; o.c=hx(f.color); o.weave=f.weave; o.family=f.family;
+    if(f.style!=null) o.style=f.style; if(f.level!=null) o.level=f.level; if(f.leather_group) o.leather=true; if(f.say) o.say=o.say||f.say; }
+  for(const [id,m] of Object.entries(SEWD.materials)){ const o=FABRICS[id]||(FABRICS[id]={}); o.n=m.name; o.r=m.rarity; o.c=hx(m.color); o.weave=m.weave; o.family='material'; o.material=true; o.say=o.say||m.say; } }
+// a fabric is drawn with its weave (Jute looks like linen, Imp hide like leather)
+{ const _df=drawFabric; drawFabric=function(g,x0,y0,W,H,fab,col){ const f=FABRICS[fab]; if(f&&f.weave&&f.weave!==fab) return _df(g,x0,y0,W,H,f.weave,col===undefined?f.c:col); return _df(g,x0,y0,W,H,fab,col); }; }
+// ---------- the catalogue : named pieces, creature gear, and style pieces (any base pattern in any town fabric, 9.2)
+const STYLE_CACHE={};
+function styleDef(id){ if(STYLE_CACHE[id]) return STYLE_CACHE[id]; const [,pat,fab]=id.split(':'), P=PATTERNS[pat], F=FABRICS[fab]; if(!P||!F) return null;
+  const r=F.r, SP=SEWQ.style_piece;
+  return STYLE_CACHE[id]={name:F.n+' '+P.name, slot:P.slot, pattern:pat, fabric:fab, style_piece:true, rarity:r,
+    stats:{health:SP.health_by_rarity[r]||0, defense:SP.def_per_rank*(r+1), style:F.style||0}, recipe:{[fab]:P.fabrics}, unlock:'level', logo:'optional'}; }
+function pieceDef(id){ return CLOTHES[id]||CGEAR[id]||(id&&id.startsWith('style:')?styleDef(id):null); }
+function defRarity(d){ return d.rarity??(FABRICS[d.fabric]?FABRICS[d.fabric].r:0); }
+// the look a piece takes on the hero (03_actors.js knows 'tuque', 'balaclava', 'hoodie' ; 16 adds the rest)
+function lookOf(d){ return d.look||(PATTERNS[d.pattern]&&PATTERNS[d.pattern].look)||d.pattern; }
+// ---------- a piece you own : plain data (it can be saved), never a THREE object
+function makePiece(id,{q=1,logo=false,fab=null,sewn=true,starter=false,given=false}={}){ const d=pieceDef(id); if(!d) return null;
+  const no=starter?0:++PIECE_NO, f=fab||[d.fabric,d.fabric];
+  return {kind:'piece',uid:'pc'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),id,no,q:Math.round(q*100)/100,logo:!!logo,fab:f,r:defRarity(d),
+    name:d.name,pat:lookOf(d),dye:null,sockets:[],sewn,starter,given,gear:!!CGEAR[id]}; }
+const pieceNo=p=>p.no?'SDF N°'+String(p.no).padStart(3,'0'):'';
+// 4.9 : value = rarity base x quality x 1.2 with the logo
+function pieceValue(p){ return Math.round(SEWQ.value_base_by_rarity[p.r]*(p.q||1)*(p.logo?SEWQ.logo_value_mult:1)); }
+// a piece's own stats at its quality (10.8). Penalties stay fixed unless the data says otherwise (question E5 for Patrick)
+function pieceStats(p,qOver){ const d=pieceDef(p.id); if(!d) return {}; const q=qOver??(p.q||1), out={};
+  for(const [k,v] of Object.entries(d.stats||{})) out[k]=(v<0&&!SEWQ.penalties_scale_with_quality)?v:v*q;
+  if(p.logo&&!p.gear) out.style=(out.style||0)+SEWQ.style_piece.logo_style;
+  return out; }
+// ---------- level and XP (4.10) : XP to go from n to n+1 = 100 x n^1.6, level 50 at most. Sewing gives 10 x (rank + 1) x quality
+S.level=S.level||1; S.xp=S.xp||0; S.seenFabrics=S.seenFabrics||{};
+function xpNeed(n){ const X=SEWQ.xp_level; return Math.round(X.base*Math.pow(n,X.exp)); }
+function gainXP(n){ const X=SEWQ.xp_level; if(S.level>=X.max) return; S.xp+=n; let up=false;
+  while(S.level<X.max&&S.xp>=xpNeed(S.level)){ S.xp-=xpNeed(S.level); S.level++; up=true; }
+  if(up){ SFX.fanfare(); msg(`<small style="font-size:12px;letter-spacing:.3em;color:#ffcf7a">LEVEL ${S.level}</small><br>New patterns at your machine.`,3.2); }
+  if(typeof renderLevel==='function') renderLevel(); }
+function sewXP(p){ return Math.round(SEWQ.xp_sew_per_rank*(p.r+2)*(p.q||1)); }   // rank = index + 1, so (rank + 1) = index + 2
+// ---------- the sets (14.1) and the specials
+function setsOf(d){ return d.sets||[]; }
+function heroSets(){ const n={}; for(const p of Object.values(S.worn)){ const d=pieceDef(p.id); if(!d) continue; for(const s of setsOf(d)) n[s]=(n[s]||0)+1; if(p.logo) n.sdf=(n.sdf||0)+1; }
+  return Object.entries(SETS).map(([id,s])=>({id,name:s.name,color:s.color,n:n[id]||0,need:s.need,on:(n[id]||0)>=s.need,special:s.special})); }
+function heroHas(sp){ const s=heroStats(); return !!(s.specials&&s.specials[sp]); }
+// ---------- the hero's stats (10.2) : Life = (100 + sum of piece Life x q) x (1 + the % bonuses), the same for Defense and Attack
+const STAT_KEYS=['health','defense','attack','crit','lifesteal','poison_res','cold_res','damage_reduction','damage_bonus','style','speed_pct','attack_speed_pct','health_pct','defense_pct','attack_pct','all_pct'];
+heroStats=function(){ const H=BAL.hero, C=BAL.caps, w=(typeof weaponDef==='function'&&weaponDef(S.weapon))||BAL.weapons[S.weapon]||BAL.weapons.bare_fists, wq=S.weaponQ||1;
+  const s={health:H.health,defense:H.defense,attack:H.attack,speed_pct:0,attack_speed_pct:0,crit:H.crit,lifesteal:H.lifesteal,poison_res:H.poison_res,cold_res:H.cold_res,
+    damage_reduction:H.damage_reduction,damage_bonus:0,style:H.style,health_pct:0,defense_pct:0,attack_pct:0,all_pct:0,specials:{}};
+  const add=o=>{ for(const k of STAT_KEYS) if(o[k]) s[k]+=o[k]; };
+  for(const p of Object.values(S.worn)){ const d=pieceDef(p.id); if(!d) continue; add(pieceStats(p)); if(d.special) s.specials[d.special.id]=d.special; }
+  s.sets=heroSets(); for(const st of s.sets) if(st.on){ const D=SETS[st.id]; add(D.bonus||{}); if(D.special) s.specials[D.special.id]=D.special; }
+  s.attack+=w.attack*wq; s.weapon=w.name; if(w.special&&w.special.kind==='crit_bonus') s.crit+=w.special.crit;
+  const all=s.all_pct/100;
+  s.health*=1+s.health_pct/100+all; s.defense*=1+s.defense_pct/100+all; s.attack*=1+s.attack_pct/100+all;
+  s.speed_pct=H.speed_pct+s.speed_pct*(1+all); s.attack_speed=w.attack_speed*(1+s.attack_speed_pct/100)*(1+all);
+  if(S.fx.slow) s.speed_pct-=S.fx.slow.pct, s.attack_speed*=1-S.fx.slow.pct/100;
+  if(S.fx.armor) s.defense*=1-S.fx.armor.pct*S.fx.armor.n/100;
+  s.speed_pct=clamp(s.speed_pct,C.speed_min_pct,C.speed_max_pct); s.crit=Math.min(C.crit_max,s.crit); s.lifesteal=Math.min(C.lifesteal_max,s.lifesteal);
+  s.damage_reduction=Math.min(C.damage_reduction_max,s.damage_reduction); s.poison_res=Math.min(C.res_max,s.poison_res); s.cold_res=Math.min(C.res_max,s.cold_res);
+  s.health=Math.round(s.health); s.defense=Math.round(s.defense); s.attack=Math.round(s.attack); s.style=Math.round(s.style); return s; };
+// ---------- wearing and taking off (7 slots, 13.0). What you take off goes back in the bag
+function wearingSDF(){ return Object.values(S.worn).find(p=>p.sewn&&!p.starter)||null; }
+function wear(p){ const d=p&&pieceDef(p.id); if(!d||d.wearable===false||p.given||!S.pieces.includes(p)){ SFX.blip(); return false; }
+  S.worn[d.slot]=p; afterWear(); return true; }
+function unwear(slot){ if(!S.worn[slot]) return; delete S.worn[slot]; afterWear(); }
+function afterWear(){ S.wear=wearingSDF();   // the older files (pitch, the goals) ask "does he wear an SDF piece ?"
+  dressHero(); const m=heroMaxHp(); if(S.hp>m) S.hp=m; renderLife(); renderStats(); renderInv(); if(typeof setPunchSpeed==='function') setPunchSpeed(heroStats().attack_speed); }
+wearStats=function(p){ wear(p); };
+// ---------- what he wears shows on him (13.0). The Quaternius body is repainted (top, bottom, feet) ; hats, hood and cape are meshes
+const LOOK_HAT={tuque:'tuque',balaclava:'balaclava',hood:'hood'};
+function dressHero(){ const g=player.g, u=g&&g.userData; if(!u||!u.hum) return; const W=S.worn, fc=p=>p.dye?parseInt(p.dye.slice(1),16):FABRICS[p.fab[0]]?FABRICS[p.fab[0]].c:0x6a5a44;
+  const o={...u.o}; delete o.hoodie; const T=W.torso, L=W.legs, F=W.feet;
+  if(T){ if(lookOf(pieceDef(T.id))==='hoodie'){ o.top='hoodie'; o.hoodie={fab:[T.fab[0],T.fab[1]||T.fab[0]],no:T.no}; } else { o.top='robe'; o.topC=fc(T); o.fab=FABRICS[T.fab[0]].weave||'twill'; } } else o.top='bare';
+  if(L){ o.bottom=lookOf(pieceDef(L.id))==='pants'?'hose':'rags'; o.botC=fc(L); } else { o.bottom='rags'; o.botC=0x5a4a3a; }
+  if(F){ o.feet='boots'; o.bootC=F.id==='holey_shoes'?0x3a2a20:fc(F); } else o.feet='bare';
+  u.o=o; u.skin.material=humBodyMat(o);
+  if(T&&o.top==='hoodie') wearPiece(g,{pat:'hoodie',fab:o.hoodie.fab,no:T.no,r:T.r}); if(u.hood) u.hood.visible=!!(T&&o.top==='hoodie');
+  const hp=W.head||W.face, lk=hp&&LOOK_HAT[lookOf(pieceDef(hp.id))];
+  if(lk){ u.hairG.visible=true; buildHat(u.hat,lk,fc(hp),hp,u); } else if(u.hat){ u.hat.clear(); u.hairG.visible=true; if(typeof setHairTop==='function') setHairTop(u,true); }
+  const B=W.back, bl=B&&lookOf(pieceDef(B.id));
+  if(B&&(bl==='cape'||B.gear)) addCloak(g,fc(B),bl!=='cape'||B.id==='mantle'); else if(u.cloak){ u.cloak.parent.remove(u.cloak); u.cloak=null; }
+  if(u.aura){ g.remove(u.aura); u.aura=null; }   // 13.0 : rarity shows on the piece, not as a ring on the ground (the glow per rarity : later)
+  if(typeof LOOK!=='undefined'&&!LOOK.on) g.traverse(m=>{ if(m.isMesh) m.castShadow=true; }); }
+// ---------- the first pickup of a creature fabric opens its patterns (11.2), at any level
+function patternsFor(fab){ return Object.entries(CLOTHES).filter(([,d])=>d.unlock==='first_pickup'&&(d.fabric===fab||Object.keys(d.recipe||{}).includes(fab))).map(([id])=>id); }
+function seeFabric(fab){ if(S.seenFabrics[fab]) return; S.seenFabrics[fab]=true; const L=patternsFor(fab).filter(id=>CLOTHES[id].sewable!==false);
+  if(L.length) setTimeout(()=>msg(`<small style="font-size:12px;letter-spacing:.3em;color:#ffcf7a">NEW PATTERNS</small><br>${L.slice(0,4).map(id=>CLOTHES[id].name).join(', ')}${L.length>4?'…':''}`,3.4),1800); }
+// every fabric that lands in the bag counts, wherever it comes from (loot, Moss, the bins, a test) : checked a few times a second
+{ const _ul=updateLights; let tk=0; updateLights=function(dt,focus){ _ul(dt,focus); if((tk-=dt)>0) return; tk=.3; for(const [k,n] of Object.entries(S.mat)) if(n>0&&!S.seenFabrics[k]) seeFabric(k); }; }
+// ---------- the starting outfit (8.1) : the grey wool hoodie with a hole at the elbow, jute shorts held up by a rope, holey shoes
+for(const id of SEWD.clothes.starting_outfit){ const p=makePiece(id,{starter:true,sewn:false}); if(!p) continue; if(id==='grey_wool_hoodie') p.fab=['twill','twill']; S.pieces.push(p); S.worn[pieceDef(id).slot]=p; }
+for(const k of Object.keys(S.mat)) if(S.mat[k]>0) S.seenFabrics[k]=true;
+S.wear=wearingSDF(); dressHero(); S.hp=heroMaxHp(); renderLife();
+// ---------- the bag strip at the bottom : fabrics only now (the pieces are in the inventory screen, I)
+{ const _ri=renderInv; renderInv=function(){ _ri(); const e=$('inv'); if(!e) return; [...e.children].forEach(c=>{ if(/SDF N°/.test(c.textContent)) c.remove(); });
+  const n=S.pieces.filter(p=>!p.given&&!Object.values(S.worn).includes(p)).length;
+  if(n) e.insertAdjacentHTML('beforeend',`<div class="chip panel" style="color:#e8c070"><i></i><span style="color:var(--cream)">${n} piece${n>1?'s':''} in the bag <kbd>I</kbd></span></div>`); }; }
+// ---------- test hooks (the console) : __sdf.give('fur',3), __sdf.piece('hoodie',1.1)
+// the test hooks (__sdf) : 99_start makes __sdf after every file has loaded, so wait for it
+function sdfHook(f){ const t=()=>window.__sdf?f(window.__sdf):setTimeout(t,50); setTimeout(t,0); }
+sdfHook(T=>{ T.give=(k,n=1)=>{ S.mat[k]=(S.mat[k]||0)+n; seeFabric(k); renderInv(); }; T.piece=(id,q=1,logo=false)=>{ const p=makePiece(id,{q,logo}); S.pieces.push(p); renderInv(); return p; };
+  T.level=n=>{ S.level=n; S.xp=0; if(typeof renderLevel==='function') renderLevel(); }; T.wear=wear; T.stats=()=>heroStats(); });
+// the demo's hunt goal counted 2 furs for the mantle ; the mantle now takes 6 (choice E5-7)
+{ const _l=QUEST.list.bind(QUEST); QUEST.list=function(){ const need=(CLOTHES.mantle.recipe.fur||6); return _l().map(g=>{ const m=/\((\d+)\/2 fur\)/.exec(g.t||''); if(!m) return g;
+  const n=Math.min(need,(S.mat.fur||0)+S.pieces.filter(p=>p.id==='mantle').length*need); return {...g,t:g.t.replace(m[0],`(${n}/${need} fur)`)}; }); }; }
+
+// ----- 16b_sewing.js
+// ===================== 16b SEWING : the bench screen (16.9) and the sewing mini-game (11.4). Step 5 of the build order.
+// Pick a pattern and fabrics ; Sew = Cut, Stitch, Finish (about 30 s) ; Quick Sew = no game, 90 % (or the machine's cap).
+// quality = 0.80 + 0.40 x (0.35 cut + 0.45 stitch + 0.20 finish) / 100, capped by the machine (11.3). Numbers : data/machines.json.
+S.sew=S.sew||{machine:null,shears:null};
+// the machine at your cave : step 4 places the Treadle Machine (S.st.machine = 'placed') ; the Rusty Scissors come with it (choice E5-6)
+function benchMachine(){ if(S.st&&S.st.machine==='placed'){ if(!S.sew.machine) S.sew.machine='treadle'; if(!S.sew.shears) S.sew.shears='rusty'; } return S.st&&S.st.machine==='placed'?MACHINES[S.sew.machine]:null; }
+function benchShears(){ return SHEARS[S.sew.shears||'rusty']; }
+const SEWUI={open:false,game:null,sel:0,fab:{},fab2:{},logo:{},list:[]};
+{ const st=document.createElement('style'); st.textContent=`
+#bench{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1060px,96vw);height:min(640px,92vh);display:none;pointer-events:auto;z-index:20;padding:16px 18px;box-sizing:border-box;
+  background:linear-gradient(rgba(20,14,10,.9),rgba(12,9,20,.92)),repeating-linear-gradient(45deg,rgba(255,255,255,.02) 0 2px,transparent 2px 6px);font:14px Spectral,Georgia,serif;color:var(--cream)}
+#bench.on{display:flex;flex-direction:column}
+#bench h2{margin:0;font:900 20px Cinzel,serif;letter-spacing:.3em;color:var(--gold)}#bench .hd{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px dashed var(--line);padding-bottom:8px;margin-bottom:10px}
+#bench .hd small{font:600 12px Cinzel,serif;letter-spacing:.08em;color:rgba(239,233,223,.75)}
+#bench .cols{display:grid;grid-template-columns:300px 1fr 280px;gap:14px;flex:1;min-height:0}
+#bench .nb{overflow:auto;border:1px solid var(--line);background:rgba(232,220,192,.06);padding:6px}
+#bench .nb .sl{font:700 11px Cinzel,serif;letter-spacing:.3em;color:var(--gold);margin:8px 4px 3px}
+#bench .nb .it{display:flex;gap:8px;align-items:center;padding:4px 6px;cursor:pointer;border-left:3px solid transparent}
+#bench .nb .it:hover{background:rgba(255,255,255,.05)}#bench .nb .it.on{background:rgba(216,180,106,.16);border-left-color:var(--gold)}
+#bench .nb .it.lock{opacity:.42}#bench .nb .it canvas{flex:none;border:1px solid rgba(0,0,0,.5)}#bench .nb .it b{font:600 13px Cinzel,serif}#bench .nb .it i{font-size:11px;opacity:.7;display:block}
+#bench .mid{display:flex;flex-direction:column;align-items:center;gap:8px;overflow:auto}#bench .mid canvas.sw{border:2px solid rgba(0,0,0,.6);box-shadow:0 6px 20px rgba(0,0,0,.5)}
+#bench .mid .nm{font:700 18px Cinzel,serif;letter-spacing:.06em;text-align:center}#bench .mid .rr{font:700 11px Cinzel,serif;letter-spacing:.3em}
+#bench .pick{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}#bench .pick span{padding:2px 7px;border:1px solid var(--line);cursor:pointer;font:600 11px Cinzel,serif}#bench .pick span.on{background:rgba(216,180,106,.3)}#bench .pick span.no{opacity:.4}
+#bench .need{font:600 12px Cinzel,serif;color:var(--gold);text-align:center}#bench .why{color:#ff9a7a;font-style:italic;text-align:center}
+#bench .rt{border-left:1px dashed var(--line);padding-left:12px;overflow:auto}#bench .rt table{width:100%;border-collapse:collapse;font-size:13px}#bench .rt td{padding:2px 0}#bench .rt td:last-child{text-align:right;color:var(--gold)}
+#bench .rt h4{margin:10px 0 4px;font:700 11px Cinzel,serif;letter-spacing:.25em;color:var(--gold)}#bench .rt .sp{font-style:italic;font-size:13px}
+#bench .bt{display:flex;gap:10px;justify-content:center;margin-top:10px}#bench .bt button{font:700 14px Cinzel,serif;letter-spacing:.2em;padding:9px 22px;color:var(--cream);background:linear-gradient(rgba(90,50,140,.55),rgba(40,20,70,.75));border:1px solid var(--gold);cursor:pointer}
+#bench .bt button:disabled{opacity:.35;cursor:not-allowed}#bench .ft{margin-top:6px;text-align:center;font:11px Cinzel,serif;letter-spacing:.15em;color:rgba(239,233,223,.55)}
+#sewgame{position:fixed;inset:0;z-index:30;display:none;cursor:crosshair}#sewgame.on{display:block}#sewgame canvas{position:absolute;inset:0}
+#sewgame .card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,92vw);padding:20px 24px;text-align:center;display:none;font:15px Spectral,serif;color:var(--cream)}
+#sewgame .card.on{display:block}#sewgame .card h3{margin:4px 0;font:900 22px Cinzel,serif;letter-spacing:.12em}#sewgame .card .q{font:900 40px Cinzel,serif;color:var(--gold)}
+#sewgame .card table{margin:8px auto;border-collapse:collapse}#sewgame .card td{padding:2px 10px}#sewgame .card .bt button{font:700 13px Cinzel,serif;letter-spacing:.2em;padding:8px 18px;margin:6px;color:var(--cream);background:linear-gradient(rgba(90,50,140,.55),rgba(40,20,70,.75));border:1px solid var(--gold);cursor:pointer}
+#lvl{position:fixed;left:18px;bottom:62px;font:700 11px Cinzel,serif;letter-spacing:.2em;color:var(--gold);pointer-events:none;z-index:5}#lvl i{display:block;width:120px;height:3px;background:rgba(255,255,255,.15);margin-top:3px}#lvl i b{display:block;height:100%;background:var(--gold)}`;
+  document.head.appendChild(st);
+  const b=document.createElement('div'); b.id='bench'; b.className='panel'; document.body.appendChild(b);
+  const g=document.createElement('div'); g.id='sewgame'; g.innerHTML='<canvas></canvas><div class="card panel"></div>'; document.body.appendChild(g);
+  const l=document.createElement('div'); l.id='lvl'; document.body.appendChild(l); }
+function renderLevel(){ const e=$('lvl'); if(!e) return; const n=xpNeed(S.level); e.innerHTML=`Level ${S.level}<i><b style="width:${Math.min(100,S.xp/n*100)}%"></b></i>`; }
+renderLevel();
+// ---------- what the notebook lists : the named recipes you know, every base pattern (style pieces, 9.2), bandages
+function entryVisible(d){ const u=d.unlock||'level'; if(u==='never') return false; if(u==='level') return true;
+  if(u==='first_pickup') return !!S.seenFabrics[d.fabric];
+  if(u.startsWith('flag:')){ let o=S.st; for(const k of u.slice(5).split('.')) o=o&&o[k]; return !!o; } return false; }
+function benchEntries(){ const L=[];
+  for(const [id,d] of Object.entries(CLOTHES)) if(d.sewable!==false&&entryVisible(d)) L.push({kind:'named',id,d,slot:d.slot,lvl:d.unlock==='level'?PATTERNS[d.pattern].level:(d.level||0)});
+  for(const [pid,P] of Object.entries(PATTERNS)) if(!P.sacred) L.push({kind:'style',pattern:pid,P,slot:P.slot,lvl:P.level});
+  const so=s=>SLOTS.indexOf(s); L.sort((a,b)=>so(a.slot)-so(b.slot)||(a.kind==='named'?0:1)-(b.kind==='named'?0:1)||a.lvl-b.lvl);
+  L.push({kind:'bandage',slot:'bandage'}); return L; }
+// the town fabrics you could sew a style piece in (opened by level, 4.10)
+function townFabrics(){ return Object.entries(FABRICS).filter(([k,f])=>f.family==='town').map(([k])=>k); }
+const entryKey=e=>e.kind==='named'?e.id:e.kind==='style'?'style:'+e.pattern:'bandage';
+function entryFab(e){ if(e.kind!=='style') return null; const k=entryKey(e); if(SEWUI.fab[k]) return SEWUI.fab[k];
+  const ok=townFabrics().filter(f=>(FABRICS[f].level||1)<=S.level).sort((a,b)=>(S.mat[b]||0)-(S.mat[a]||0)); return SEWUI.fab[k]=ok[0]||'twill'; }
+function entryDef(e){ return e.kind==='named'?e.d:e.kind==='style'?styleDef(`style:${e.pattern}:${entryFab(e)}`):null; }
+function entryPieceId(e){ return e.kind==='named'?e.id:`style:${e.pattern}:${entryFab(e)}`; }
+function entryLogo(e,d){ const k=entryKey(e); if(d.logo==='forced'||d.logo==='required') return true; if(d.logo==='none') return false; return !!SEWUI.logo[k]; }
+// ---------- the fabrics a recipe takes from your bag : 'any' = any fabric (your pick for the hoodie pocket), 'leather' = the leather group (choice E5-3)
+const sewable=k=>FABRICS[k]&&!FABRICS[k].material&&FABRICS[k].family!=='mineral'&&!FABRICS[k].mineral;
+function resolveRecipe(rec,pick2){ const use={}, miss=[], left=k=>(S.mat[k]||0)-(use[k]||0);
+  for(const [k,n] of Object.entries(rec)){ if(k==='any'||k==='leather') continue; use[k]=(use[k]||0)+n; const h=S.mat[k]||0; if(h<use[k]) miss.push(`${use[k]-h} more ${FABRICS[k]?FABRICS[k].n:k}`); }
+  if(rec.leather){ const c=Object.keys(FABRICS).filter(k=>FABRICS[k].leather&&left(k)>=rec.leather).sort((a,b)=>left(b)-left(a))[0];
+    if(c) use[c]=(use[c]||0)+rec.leather; else miss.push(`${rec.leather} leather (Leather, Imp hide…)`); }
+  let second=null;
+  if(rec.any){ const c=(pick2&&sewable(pick2)&&left(pick2)>=rec.any)?pick2:Object.keys(S.mat).filter(k=>sewable(k)&&left(k)>=rec.any).sort((a,b)=>left(b)-left(a))[0];
+    if(c){ use[c]=(use[c]||0)+rec.any; second=c; } else miss.push(`${rec.any} more fabric (any)`); }
+  return {use,miss,second}; }
+// why you cannot sew it now ('' = you can)
+function lockReason(e){ const M=benchMachine(); if(!M) return 'No machine. Set yours up in the cave.';
+  if(e.kind==='bandage') return (S.bandages||0)>=BAL.bandage.max?`You carry ${BAL.bandage.max} already`:(S.mat.cotton||0)<1?'Bring 1 Linen':'';
+  const d=entryDef(e); if(!d) return 'Pick a fabric';
+  const lv=e.kind==='style'?Math.max(e.P.level,FABRICS[entryFab(e)].level||1):d.unlock==='level'?PATTERNS[d.pattern].level:(d.level||1);
+  if(S.level<lv) return `Level ${lv}`;
+  const r=defRarity(d); if(r>M.max_rarity&&!d.ignore_machine_rarity) return `Your ${M.name} can't take ${RARITY[r].n} fabric`;
+  const R=resolveRecipe(d.recipe,SEWUI.fab2[entryKey(e)]); if(R.miss.length) return 'Bring '+R.miss.join(', ');
+  return ''; }
+// ---------- open / close (04e_cave.js calls openSew at the machine ; 10_combat.js and 14 still call closeSew and sew)
+openSew=function(){ if(!benchMachine()){ msg('No machine. The Machine Stall in the Low sells one.',2.4); return; } SEWUI.open=true; UI.sewOpen=true; $('bench').classList.add('on'); renderBench(); };
+closeSew=function(){ SEWUI.open=false; if(!SEWUI.game) UI.sewOpen=false; $('bench').classList.remove('on'); };
+renderSew=function(){ if(SEWUI.open) renderBench(); };
+sew=function(i){ if(!SEWUI.open) return; SEWUI.sel=clamp(i,0,SEWUI.list.length-1); renderBench(); };
+// a small drawing of the pattern's cut line on its fabric, for the notebook
+function patIcon(shape,fab,sz=34,lock=false){ const c=document.createElement('canvas'); c.width=c.height=sz; const g=c.getContext('2d');
+  g.fillStyle=lock?'#4a4640':'#e8dcc0'; g.fillRect(0,0,sz,sz); const pts=CUT_SHAPES[shape]||CUT_SHAPES.cap;
+  g.beginPath(); pts.forEach(([x,y],i)=>i?g.lineTo(x*sz,y*sz):g.moveTo(x*sz,y*sz)); g.closePath();
+  if(fab&&!lock){ g.fillStyle=hx(FABRICS[fab].c); g.fill(); } g.strokeStyle=lock?'#8a8478':'#2a2018'; g.lineWidth=1.2; g.stroke(); return c; }
+function swatch(fab,sz,shape){ const c=document.createElement('canvas'); c.width=c.height=sz; c.className='sw'; const g=c.getContext('2d');
+  g.fillStyle='#5a4028'; g.fillRect(0,0,sz,sz); drawFabric(g,sz*.06,sz*.06,sz*.88,sz*.88,fab);
+  if(shape){ g.save(); g.setLineDash([7,5]); g.strokeStyle='rgba(255,255,255,.85)'; g.lineWidth=2; g.beginPath(); CUT_SHAPES[shape].forEach(([x,y],i)=>i?g.lineTo(x*sz,y*sz):g.moveTo(x*sz,y*sz)); g.closePath(); g.stroke(); g.restore(); }
+  return c; }
+const STAT_N={health:'Life',defense:'Defense',attack:'Attack',speed_pct:'Speed %',attack_speed_pct:'Attack speed %',crit:'Crit',lifesteal:'Lifesteal',poison_res:'Poison res.',cold_res:'Cold res.',damage_reduction:'Damage cut',damage_bonus:'Damage',style:'Style',health_pct:'Life %',defense_pct:'Defense %',attack_pct:'Attack %',all_pct:'All stats %'};
+const fmtStat=(k,v)=>['crit','lifesteal','damage_reduction','damage_bonus'].includes(k)?Math.round(v*100)+' %':(Math.round(v*10)/10);
+function renderBench(){ const B=$('bench'), M=benchMachine(), Sh=benchShears(); if(!B||!M) return; SEWUI.list=benchEntries(); SEWUI.sel=clamp(SEWUI.sel,0,SEWUI.list.length-1);
+  const e=SEWUI.list[SEWUI.sel], why=lockReason(e), d=entryDef(e);
+  B.innerHTML=`<div class="hd"><h2>THE BENCH</h2><small>${M.name} · quality up to ${Math.round(M.max_quality*100)} % · ${Sh.name} · Level ${S.level} (${S.xp} / ${xpNeed(S.level)} XP)</small></div>
+    <div class="cols"><div class="nb"></div><div class="mid"></div><div class="rt"></div></div>
+    <div class="bt"><button class="sw1" ${why?'disabled':''}>SEW <kbd>Enter</kbd></button><button class="qs" ${why||e.kind==='bandage'?'disabled':''}>QUICK SEW <kbd>Q</kbd></button></div>
+    <div class="ft"><kbd>↑</kbd><kbd>↓</kbd> pattern · <kbd>←</kbd><kbd>→</kbd> fabric · <kbd>L</kbd> logo · <kbd>Esc</kbd> close</div>`;
+  // the notebook (left)
+  const nb=B.querySelector('.nb'); let lastSlot='';
+  SEWUI.list.forEach((x,i)=>{ if(x.slot!==lastSlot){ lastSlot=x.slot; nb.insertAdjacentHTML('beforeend',`<div class="sl">${x.slot==='bandage'?'CARE':SLOT_NAME[x.slot].toUpperCase()}</div>`); }
+    const xd=entryDef(x), r=lockReason(x), lock=!!r&&!/^Bring/.test(r)&&!/^You carry/.test(r);
+    const it=document.createElement('div'); it.className='it'+(i===SEWUI.sel?' on':'')+(lock?' lock':'');
+    const nm=x.kind==='bandage'?'Bandages ×3':x.kind==='style'?x.P.name+' <span style="opacity:.6">(any town fabric)</span>':x.d.name;
+    const sub=x.kind==='bandage'?'1 Linen':r||(xd?RARITY[defRarity(xd)].n:'');
+    it.appendChild(patIcon(x.kind==='bandage'?'strip':(PATTERNS[x.kind==='style'?x.pattern:x.d.pattern]||{}).shape,x.kind==='bandage'?'cotton':xd&&xd.fabric,30,lock));
+    it.insertAdjacentHTML('beforeend',`<div><b style="color:${xd?RARITY[defRarity(xd)].c:'#e8dcc0'}">${nm}</b><i>${sub}</i></div>`);
+    it.onclick=()=>{ SEWUI.sel=i; SFX.blip(); renderBench(); }; nb.appendChild(it); });
+  const on=nb.querySelector('.it.on'); if(on) on.scrollIntoView({block:'nearest'});
+  // the cloth (centre)
+  const mid=B.querySelector('.mid'), rt=B.querySelector('.rt');
+  if(e.kind==='bandage'){ mid.appendChild(swatch('cotton',220,'strip')); mid.insertAdjacentHTML('beforeend',`<div class="nm">Bandages ×3</div><div class="need">Linen ×1 (you have ${S.mat.cotton||0}) · you carry ${S.bandages||0} / ${BAL.bandage.max}</div>${why?`<div class="why">${why}</div>`:''}`);
+    rt.innerHTML=`<h4>CARE</h4><div class="sp">Linen torn into strips (10.6). H : ${BAL.bandage.heal} Life in ${BAL.bandage.heal_s} s.</div>`; wireBench(e); return; }
+  const fab=d.fabric, shape=(PATTERNS[d.pattern]||{}).shape, R=resolveRecipe(d.recipe,SEWUI.fab2[entryKey(e)]), r=defRarity(d), logo=entryLogo(e,d);
+  mid.appendChild(swatch(fab,230,shape));
+  mid.insertAdjacentHTML('beforeend',`<div class="rr" style="color:${RARITY[r].c}">${RARITY[r].n.toUpperCase()} · ${SLOT_NAME[d.slot]}</div><div class="nm">${d.name}</div>`);
+  if(e.kind==='style'){ const pk=document.createElement('div'); pk.className='pick';
+    for(const f of townFabrics()){ const s=document.createElement('span'), lv=FABRICS[f].level||1; s.textContent=`${FABRICS[f].n} ${S.mat[f]||0}`; s.title=lv>S.level?'Level '+lv:'';
+      s.className=(f===fab?'on':'')+((S.mat[f]||0)<e.P.fabrics||lv>S.level?' no':''); s.style.color=RARITY[FABRICS[f].r].c; s.onclick=()=>{ SEWUI.fab[entryKey(e)]=f; renderBench(); }; pk.appendChild(s); }
+    mid.appendChild(pk); }
+  if(d.recipe.any){ const pk=document.createElement('div'); pk.className='pick'; pk.insertAdjacentHTML('beforeend','<span style="border:none;cursor:default">Pocket :</span>');
+    for(const f of Object.keys(S.mat).filter(k=>sewable(k)&&S.mat[k]>0)){ const s=document.createElement('span'); s.textContent=FABRICS[f].n; s.className=f===R.second?'on':''; s.onclick=()=>{ SEWUI.fab2[entryKey(e)]=f; renderBench(); }; pk.appendChild(s); }
+    mid.appendChild(pk); }
+  mid.insertAdjacentHTML('beforeend',`<div class="need">${Object.entries(d.recipe).map(([k,n])=>`${k==='any'?'Any fabric':k==='leather'?'Leather (any kind)':FABRICS[k].n} ×${n}${k!=='any'&&k!=='leather'?` <span style="opacity:.6">(you have ${S.mat[k]||0})</span>`:''}`).join(' · ')}</div>`);
+  mid.insertAdjacentHTML('beforeend',`<div class="pick"><span class="${logo?'on':''}" id="lgo">${d.logo==='forced'||d.logo==='required'?'SDF logo (always)':d.logo==='none'?'No logo':logo?'SDF logo ✓':'Plain, no logo'}</span></div>`);
+  if(why) mid.insertAdjacentHTML('beforeend',`<div class="why">${why}</div>`);
+  // what it will give (right) : a range from 80 % to the machine's cap
+  const tmp={id:entryPieceId(e),logo,r,q:1,fab:[fab]}, lo=pieceStats(tmp,SEWQ.q_min), hi=pieceStats(tmp,M.max_quality);
+  const rows=Object.keys(hi).map(k=>{ const a=fmtStat(k,lo[k]), b=fmtStat(k,hi[k]); return `<tr><td>${STAT_N[k]||k}</td><td>${a===b?a:a+' – '+b}</td></tr>`; }).join('');
+  const sets=setsOf(d).map(s=>`<span style="color:${SETS[s].color}">■</span> ${SETS[s].name} (${SETS[s].need} pieces)`).join('<br>');
+  const v0=Math.round(SEWQ.value_base_by_rarity[r]), vl=Math.round(v0*SEWQ.logo_value_mult);
+  rt.innerHTML=`<h4>THE PIECE</h4><table>${rows||'<tr><td class="dim">No stats</td><td></td></tr>'}</table>
+    ${d.special?`<h4>SPECIAL</h4><div class="sp">${d.special.text}</div>`:''}${sets?`<h4>SET</h4><div class="sp">${sets}</div>`:''}
+    ${d.gift_for?`<h4>A GIFT</h4><div class="sp">For ${d.gift_for}. Kept, never worn.${d.desc?' '+d.desc:''}</div>`:''}
+    <h4>VALUE AT 100 %</h4><table><tr><td>Plain</td><td>${v0} $</td></tr><tr><td>With the logo</td><td>${vl} $</td></tr></table>
+    <h4>NUMBER</h4><div class="sp">It will be SDF N°${String(PIECE_NO+1).padStart(3,'0')}.</div>
+    <h4>XP</h4><div class="sp">${sewXP({r,q:SEWQ.q_min})} – ${sewXP({r,q:M.max_quality})} XP</div>`;
+  const lg=B.querySelector('#lgo'); if(lg) lg.onclick=()=>toggleLogo();
+  wireBench(e); }
+function wireBench(e){ const B=$('bench'); B.querySelector('.sw1').onclick=()=>startSew(false); B.querySelector('.qs').onclick=()=>startSew(true); }
+function toggleLogo(){ const e=SEWUI.list[SEWUI.sel], d=entryDef(e); if(!d||d.logo!=='optional'){ SFX.blip(); return; } const k=entryKey(e); SEWUI.logo[k]=!SEWUI.logo[k]; SFX.sew(); renderBench(); }
+function cycleFab(dir){ const e=SEWUI.list[SEWUI.sel]; if(e.kind!=='style') return; const L=townFabrics(), i=L.indexOf(entryFab(e)); SEWUI.fab[entryKey(e)]=L[(i+dir+L.length)%L.length]; SFX.blip(); renderBench(); }
+function benchKey(code){ if(code==='Escape'||code==='KeyE'){ closeSew(); return; }
+  if(code==='ArrowDown'||code==='KeyS'){ SEWUI.sel=Math.min(SEWUI.list.length-1,SEWUI.sel+1); renderBench(); }
+  else if(code==='ArrowUp'||code==='KeyW'){ SEWUI.sel=Math.max(0,SEWUI.sel-1); renderBench(); }
+  else if(code==='ArrowLeft'||code==='KeyA') cycleFab(-1); else if(code==='ArrowRight'||code==='KeyD') cycleFab(1);
+  else if(code==='Enter'||code==='Space') startSew(false); else if(code==='KeyQ') startSew(true); else if(code==='KeyL') toggleLogo(); }
+// ---------- sewing it
+function bandageRecipe(){ return RECIPES.find(r=>r.id==='bandage'); }
+function startSew(quick){ const e=SEWUI.list[SEWUI.sel], why=lockReason(e); if(why){ SFX.blip(); msg(why,1.8); return; }
+  if(e.kind==='bandage'){ sewBandages(bandageRecipe()); renderBench(); return; }
+  const d=entryDef(e), plan={id:entryPieceId(e),d,logo:entryLogo(e,d),pick2:SEWUI.fab2[entryKey(e)],logoFree:d.logo==='optional'};
+  if(quick){ finishSew(plan,null); return; }
+  $('bench').classList.remove('on'); SEWUI.open=false; startMini(plan); }
+// quality (11.4) : the three scores, or Quick Sew. The machine caps it
+function sewQuality(scores){ const M=benchMachine(), w=MINI.weights; let q=scores?SEWQ.q_min+SEWQ.q_span*(w[0]*scores.cut+w[1]*scores.stitch+w[2]*scores.finish)/100:SEWQ.quick_sew_q;
+  q=Math.round(q*1000)/1000; return {raw:q,q:Math.min(q,M.max_quality),capped:q>M.max_quality}; }
+function finishSew(plan,scores){ const d=plan.d, R=resolveRecipe(d.recipe,plan.pick2); if(R.miss.length){ SFX.blip(); msg('Bring '+R.miss.join(', '),2); return null; }
+  for(const [k,n] of Object.entries(R.use)) S.mat[k]-=n;
+  const Q=sewQuality(scores), fab=[d.fabric,R.second||d.fabric];
+  const p=makePiece(plan.id,{q:Q.q,logo:plan.logo,fab}); S.pieces.push(p);
+  const xp=sewXP(p); gainXP(xp); SFX.loot(); if(p.r>=2) SFX.mythic();
+  toast(p.r,`<span class="no">${pieceNo(p)}</span>${p.name}`,`Quality ${Math.round(p.q*100)} %${Q.capped?' (your '+benchMachine().name+' caps it)':''} · +${xp} XP`);
+  renderInv(); renderGoals(); if(typeof autosave==='function') autosave();
+  if(!scores&&SEWUI.open) renderBench();
+  return {p,Q,xp}; }
+// ======================================================================= the mini-game (11.4) : Cut, Stitch, Finish
+const GAMEEL=()=>$('sewgame');
+function startMini(plan){ const el=GAMEEL(), cv=el.querySelector('canvas'); el.classList.add('on'); el.querySelector('.card').classList.remove('on');
+  UI.sewOpen=true; const d=plan.d, P=PATTERNS[d.pattern]||PATTERNS.beanie;
+  const G=SEWUI.game={plan,phase:'intro',t:0,scores:{cut:0,stitch:0,finish:0},cv,g:cv.getContext('2d'),fab:d.fabric,shape:CUT_SHAPES[P.shape]||CUT_SHAPES.cap,ncorners:clamp(P.corners||4,3,5),
+    mx:0,my:0,down:false,clicks:[],sparks:[],logoFree:plan.logoFree,logo:plan.logo,last:performance.now()};
+  const fc=document.createElement('canvas'); fc.width=fc.height=512; drawFabric(fc.getContext('2d'),0,0,512,512,G.fab); G.cloth=fc;
+  sizeGame(); cv.onmousemove=ev=>{ G.mx=ev.clientX; G.my=ev.clientY; }; cv.onmousedown=ev=>{ G.mx=ev.clientX; G.my=ev.clientY; G.down=true; G.clicks.push(1); initAudio(); }; cv.onmouseup=()=>{ G.down=false; };
+  addEventListener('resize',sizeGame); SFX.sew(); requestAnimationFrame(miniFrame); }
+function sizeGame(){ const G=SEWUI.game; if(!G) return; const W=G.cv.width=innerWidth, H=G.cv.height=innerHeight, side=Math.min(W,H)*.66;
+  G.W=W; G.H=H; G.side=side; G.x0=(W-side)/2; G.y0=(H-side)/2+H*.02;
+  // the cut line, resampled to 120 even points (closed)
+  const raw=G.shape.map(([x,y])=>[G.x0+x*side,G.y0+y*side]); let L=0; const seg=[]; for(let i=1;i<raw.length;i++){ const l=Math.hypot(raw[i][0]-raw[i-1][0],raw[i][1]-raw[i-1][1]); seg.push(l); L+=l; }
+  const N=120, pts=[]; for(let k=0;k<N;k++){ let s=k/N*L, i=0; while(i<seg.length-1&&s>seg[i]){ s-=seg[i]; i++; } const a=raw[i], b=raw[i+1], f=seg[i]?s/seg[i]:0; pts.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]); }
+  const reached=G.pts&&G.pts.length===N?G.reached:new Array(N).fill(false), dots=G.dots||new Array(N).fill(null);
+  G.pts=pts; G.len=L; G.reached=reached; G.dots=dots; G.tol=benchShears().tolerance_px*MINI.tolerance_scale*H/MINI.ref_height_px;
+  if(G.sx==null){ G.sx=pts[0][0]; G.sy=pts[0][1]; G.ang=Math.atan2(pts[1][1]-pts[0][1],pts[1][0]-pts[0][0]); } }
+function endMini(){ const G=SEWUI.game; if(!G) return; removeEventListener('resize',sizeGame); SEWUI.game=null; GAMEEL().classList.remove('on'); UI.sewOpen=false; }
+function miniKey(code){ const G=SEWUI.game; if(!G) return;
+  if(G.phase==='result'){ if(code==='KeyW'&&G.res&&G.res.p) wearFromCard(); else if(code==='Enter'||code==='Escape'||code==='KeyE'||code==='Space'){ endMini(); openSew(); } return; }
+  if(code==='Escape'){ if(G.phase==='intro'){ endMini(); openSew(); msg('Nothing cut. Your fabric is still in the bag.',2); } else miniDone(); return; }   // after the intro, Esc ends the run : the phases left score 0 (choice E5-11)
+  if(G.phase==='stitch'&&(code==='KeyE'||code==='Enter')) G.clicks.push(1);
+  if(G.phase==='finish'){ if(G.choose){ if(code==='KeyL'){ G.logo=true; G.choose=false; G.tt=0; } if(code==='KeyH'){ G.logo=false; G.choose=false; G.tt=0; } } else if(code==='Space'||code==='Enter'||code==='KeyE') G.clicks.push(1); } }
+function miniFrame(now){ const G=SEWUI.game; if(!G) return; const dt=Math.min(.05,(now-G.last)/1000); G.last=now; G.t+=dt;
+  if(G.phase==='intro'){ if(G.t>=MINI.intro_s){ G.phase='cut'; G.t=0; G.clicks.length=0; } }
+  else if(G.phase==='cut') cutTick(G,dt); else if(G.phase==='stitch') stitchTick(G,dt); else if(G.phase==='finish') finishTick(G,dt);
+  drawMini(G); if(SEWUI.game===G) requestAnimationFrame(miniFrame); }
+// ---- Cut : hold the mouse, the scissors go forward on their own, the mouse steers. Score = % of the line cut within the scissors' tolerance
+function cutTick(G,dt){ const sp=G.len/MINI.cut_s;
+  if(G.down){ const want=Math.atan2(G.my-G.sy,G.mx-G.sx); let da=((want-G.ang+Math.PI*3)%(Math.PI*2))-Math.PI; da=clamp(da,-MINI.turn_rate*dt,MINI.turn_rate*dt); G.ang+=da;
+    G.sx+=Math.cos(G.ang)*sp*dt; G.sy+=Math.sin(G.ang)*sp*dt; (G.trail=G.trail||[]).push([G.sx,G.sy]); G.cutT=(G.cutT||0)+dt;
+    if(Math.random()<dt*14) G.sparks.push({x:G.sx,y:G.sy,vx:RS(-60,60),vy:RS(-90,-20),t:0,c:hx(FABRICS[G.fab].c)}); }
+  for(let i=0;i<G.pts.length;i++) if(!G.reached[i]&&Math.hypot(G.pts[i][0]-G.sx,G.pts[i][1]-G.sy)<=G.tol) G.reached[i]=true;
+  const n=G.reached.filter(Boolean).length;
+  if(n>=G.pts.length-1||(G.cutT||0)>=MINI.cut_s*1.25||G.t>=MINI.cut_s*2.2){ G.scores.cut=Math.min(100,100*n/G.pts.length*(1+benchShears().cut_bonus)); G.phase='stitch'; G.t=0; G.clicks.length=0;
+    G.v=0; G.green=0; G.ph=Math.random()*6.28; G.ph2=Math.random()*6.28; G.rot=0; G.rotT=0; G.sewPh=0;
+    const n2=G.ncorners; G.corners=[]; for(let k=0;k<n2;k++) G.corners.push({t:1.6+(k+.5)*(MINI.stitch_s-2.6)/n2+RS(-.4,.4),done:false,miss:false}); SFX.good(); } }
+// ---- Stitch : Space is the pedal ; keep the needle's speed in the green. Click (or E) at each corner to turn the fabric
+function stitchTick(G,dt){ const M=MINI; G.v=clamp(G.v+(K('Space')?M.pedal_accel:-M.pedal_decel)*dt,0,1);
+  const c=clamp(.5+M.green_amp*Math.sin(G.t*M.green_speed*6.283+G.ph)+.08*Math.sin(G.t*M.green_speed*10.7+G.ph2),M.green_width/2,1-M.green_width/2); G.gc=c;
+  const inG=Math.abs(G.v-c)<=M.green_width/2; if(inG) G.green+=dt;
+  G.sewPh+=G.v*22*dt; if(G.sewPh>=1){ G.sewPh-=1; SFX.sew(); }
+  const k=Math.min(G.pts.length-1,Math.floor(G.t/M.stitch_s*G.pts.length)); for(let i=0;i<=k;i++) if(G.dots[i]==null) G.dots[i]=inG;
+  for(const cn of G.corners) if(!cn.done&&!cn.miss&&G.t>cn.t+M.corner_window_s){ cn.miss=true; SFX.blip(); }
+  while(G.clicks.length){ G.clicks.pop(); const cn=G.corners.find(x=>!x.done&&!x.miss&&Math.abs(G.t-x.t)<=M.corner_window_s); if(cn){ cn.done=true; G.rot+=Math.PI/2; SFX.good(); } }
+  G.rotT+=(G.rot-G.rotT)*Math.min(1,dt*10);
+  if(G.t>=M.stitch_s){ const miss=G.corners.filter(x=>!x.done).length; G.scores.stitch=clamp(100*G.green/M.stitch_s-M.corner_penalty*miss,0,100);
+    G.phase='finish'; G.t=0; G.clicks.length=0; G.tries=[]; G.tt=0; G.choose=G.logoFree; G.flash=null; G.rot=G.rotT=0; } }
+// ---- Finish : logo or plain hem ; a ring closes, click when it sits on the circle. 3 tries : perfect 100, good 70, miss 30
+function finishTick(G,dt){ const M=MINI; if(G.choose){ G.clicks.length=0; return; }
+  G.tt+=dt; if(G.flash) G.flash.t-=dt;
+  const R=G.side*.13, frac=(G.tt%M.ring_period_s)/M.ring_period_s, r=R*(2.3-1.9*frac); G.ring=r; G.R=R;
+  const score=s=>{ G.tries.push(s); G.flash={s,t:.5}; s>=100?SFX.good():s>=70?SFX.sew():SFX.blip(); G.tt=0; };
+  if(G.clicks.length){ G.clicks.length=0; const err=Math.abs(r-R)/R; score(err<=M.perfect_tol?M.finish_scores[0]:err<=M.good_tol?M.finish_scores[1]:M.finish_scores[2]); }
+  else if(G.tt>=M.ring_period_s) score(M.finish_scores[2]);
+  if(G.tries.length>=M.finish_tries&&(!G.flash||G.flash.t<=0)){ G.scores.finish=G.tries.reduce((a,b)=>a+b,0)/G.tries.length; miniDone(); } }
+function miniDone(){ const G=SEWUI.game; G.plan.logo=G.logo; const res=finishSew(G.plan,G.scores); G.phase='result'; G.res=res; showCard(G); }
+function showCard(G){ const c=GAMEEL().querySelector('.card'), r=G.res; c.classList.add('on');
+  if(!r){ c.innerHTML='<h3>The fabric ran short</h3><div class="bt"><button>BACK <kbd>Enter</kbd></button></div>'; c.querySelector('button').onclick=()=>{ endMini(); openSew(); }; return; }
+  const p=r.p, st=pieceStats(p), d=pieceDef(p.id), M=benchMachine(), sc=G.scores;
+  c.innerHTML=`<div class="rr" style="font:700 11px Cinzel,serif;letter-spacing:.3em;color:${RARITY[p.r].c}">${RARITY[p.r].n.toUpperCase()}</div><h3 style="color:${RARITY[p.r].c}">${p.name}</h3>
+    <div style="font:700 13px Cinzel,serif;letter-spacing:.2em;opacity:.8">${pieceNo(p)}${p.logo?' · SDF logo':''}</div>
+    <table><tr><td>Cut</td><td>${Math.round(sc.cut)}</td></tr><tr><td>Stitch</td><td>${Math.round(sc.stitch)}</td></tr><tr><td>Finish</td><td>${Math.round(sc.finish)}</td></tr></table>
+    <div>Quality</div><div class="q">${Math.round(p.q*100)} %</div>${r.Q.capped?`<div style="font-style:italic;opacity:.8">(${Math.round(r.Q.raw*100)} %, capped by your ${M.name} at ${Math.round(M.max_quality*100)} %)</div>`:''}
+    <table>${Object.entries(st).map(([k,v])=>`<tr><td>${STAT_N[k]||k}</td><td style="color:var(--gold)">${fmtStat(k,v)}</td></tr>`).join('')}</table>
+    <div style="opacity:.8">+${r.xp} XP · worth ${pieceValue(p)} $</div>
+    <div class="bt">${d.wearable!==false?'<button class="w">WEAR IT <kbd>W</kbd></button>':''}<button class="b">BACK TO THE BENCH <kbd>Enter</kbd></button></div>`;
+  const w=c.querySelector('.w'); if(w) w.onclick=wearFromCard; c.querySelector('.b').onclick=()=>{ endMini(); openSew(); }; SFX.fanfare&&p.q>=1.1&&SFX.mythic(); }
+function wearFromCard(){ const G=SEWUI.game, p=G&&G.res&&G.res.p; endMini(); if(p&&wear(p)) toast(p.r,p.name,'You wear it.'); }
+// ---- drawing : the table seen from above, the cloth, the line, the gauges
+function drawMini(G){ const g=G.g, W=G.W, H=G.H, sd=G.side, cx=G.x0+sd/2, cy=G.y0+sd/2;
+  g.fillStyle='#3a2a1a'; g.fillRect(0,0,W,H); g.globalAlpha=.08; for(let y=0;y<H;y+=9){ g.fillStyle=y%18?'#000':'#fff'; g.fillRect(0,y,W,3); } g.globalAlpha=1;
+  const vg=g.createRadialGradient(cx,cy,sd*.3,cx,cy,Math.max(W,H)*.7); vg.addColorStop(0,'rgba(255,200,120,.12)'); vg.addColorStop(1,'rgba(0,0,0,.7)'); g.fillStyle=vg; g.fillRect(0,0,W,H);
+  g.save(); g.translate(cx,cy); g.rotate(G.phase==='stitch'?G.rotT:0); g.translate(-cx,-cy);
+  g.shadowColor='rgba(0,0,0,.6)'; g.shadowBlur=24; g.drawImage(G.cloth,G.x0,G.y0,sd,sd); g.shadowBlur=0;
+  // the pattern's line in white dashes
+  g.setLineDash([10,7]); g.lineWidth=2.5; g.strokeStyle='rgba(255,255,255,.85)'; g.beginPath(); G.pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])); g.closePath(); g.stroke(); g.setLineDash([]);
+  if(G.phase==='cut'||G.phase==='intro'){ g.strokeStyle='rgba(20,12,8,.9)'; g.lineWidth=3; g.beginPath(); (G.trail||[]).forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])); g.stroke();
+    g.fillStyle='rgba(120,255,140,.5)'; G.pts.forEach((p,i)=>{ if(G.reached[i]){ g.beginPath(); g.arc(p[0],p[1],2.5,0,6.283); g.fill(); } });
+    g.save(); g.translate(G.sx,G.sy); g.rotate(G.ang); g.font='34px serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillStyle='#e8e8f0'; g.fillText('✂',0,0); g.restore();
+    g.strokeStyle='rgba(255,255,255,.25)'; g.beginPath(); g.arc(G.sx,G.sy,G.tol,0,6.283); g.stroke(); }
+  if(G.phase==='stitch'||G.phase==='finish'||G.phase==='result'){ G.pts.forEach((p,i)=>{ if(G.dots[i]==null) return; g.fillStyle=G.dots[i]?'#f0e6c8':'#c0503a'; g.fillRect(p[0]-3,p[1]-1.2,6,2.4); }); }
+  if(G.phase==='finish'||G.phase==='result'){ if(G.logo) drawSDF(g,cx,cy,sd*.16,'rgba(240,230,210,.92)',1.6); else { g.setLineDash([5,4]); g.strokeStyle='rgba(240,230,210,.8)'; g.lineWidth=2; g.strokeRect(cx-sd*.14,cy-sd*.08,sd*.28,sd*.16); g.setLineDash([]); }
+    if(G.phase==='finish'&&!G.choose){ g.lineWidth=3; g.strokeStyle='#e8c070'; g.beginPath(); g.arc(cx,cy,G.R,0,6.283); g.stroke(); g.strokeStyle='rgba(255,255,255,.9)'; g.lineWidth=2; g.beginPath(); g.arc(cx,cy,G.ring,0,6.283); g.stroke(); } }
+  g.restore();
+  for(let i=G.sparks.length-1;i>=0;i--){ const s=G.sparks[i]; s.t+=1/60; s.x+=s.vx/60; s.y+=s.vy/60; s.vy+=200/60; if(s.t>.8){ G.sparks.splice(i,1); continue; } g.strokeStyle=s.c; g.globalAlpha=1-s.t/.8; g.beginPath(); g.moveTo(s.x,s.y); g.lineTo(s.x+s.vx*.04,s.y+s.vy*.04); g.stroke(); } g.globalAlpha=1;
+  // the words and gauges
+  const title=(t,sub)=>{ g.textAlign='center'; g.fillStyle='#e8c070'; g.font='900 30px Cinzel,serif'; g.fillText(t,W/2,54); g.fillStyle='rgba(239,233,223,.8)'; g.font='italic 17px Spectral,serif'; g.fillText(sub,W/2,82); };
+  const bar=(f,col)=>{ g.fillStyle='rgba(0,0,0,.5)'; g.fillRect(W/2-160,96,320,6); g.fillStyle=col; g.fillRect(W/2-160,96,320*clamp(f,0,1),6); };
+  if(G.phase==='intro'){ title('CUT','Hold the mouse button : the scissors go on their own. Steer with the mouse. Esc : put the fabric back.'); }
+  else if(G.phase==='cut'){ title('CUT','Hold the button and steer along the dashes.'); bar((G.cutT||0)/(MINI.cut_s*1.25),'#e8c070'); }
+  else if(G.phase==='stitch'){ title('STITCH','Space is the pedal : keep the needle in the green. Click (or E) at each corner.'); bar(G.t/MINI.stitch_s,'#e8c070');
+    const gx=W-90, gy=H*.2, gh=H*.6; g.fillStyle='rgba(0,0,0,.55)'; g.fillRect(gx,gy,26,gh); g.fillStyle='rgba(90,200,110,.75)'; g.fillRect(gx,gy+gh*(1-G.gc-MINI.green_width/2),26,gh*MINI.green_width);
+    g.fillStyle='#fff'; g.fillRect(gx-6,gy+gh*(1-G.v)-2,38,4); g.font='700 11px Cinzel,serif'; g.fillStyle='#e8c070'; g.fillText('SPEED',gx+13,gy-10);
+    const tx=W/2-240, ty=H-70; g.fillStyle='rgba(0,0,0,.5)'; g.fillRect(tx,ty,480,8); const nx=tx+240; g.fillStyle='#fff'; g.fillRect(nx-1,ty-14,2,36);
+    for(const cn of G.corners){ const x=nx+(cn.t-G.t)*80; if(x<tx||x>tx+480) continue; g.fillStyle=cn.done?'#7aff8a':cn.miss?'#ff6a4a':'#e8c070'; g.font='22px serif'; g.fillText('⟳',x,ty+2); } }
+  else if(G.phase==='finish'){ if(G.choose) title('FINISH','L : stitch the SDF logo (+20 % value) · H : a plain hem');
+    else { title('FINISH',`Click (or Space) when the ring sits on the gold circle. Try ${Math.min(MINI.finish_tries,G.tries.length+1)} of ${MINI.finish_tries}.`);
+      if(G.flash&&G.flash.t>0){ g.font='900 34px Cinzel,serif'; g.fillStyle=G.flash.s>=100?'#7aff8a':G.flash.s>=70?'#e8c070':'#ff6a4a'; g.fillText(G.flash.s>=100?'PERFECT':G.flash.s>=70?'GOOD':'MISS',W/2,H-60); } } }
+  if(G.phase!=='intro'&&G.phase!=='result'){ g.textAlign='left'; g.font='600 14px Cinzel,serif'; g.fillStyle='rgba(239,233,223,.8)';
+    g.fillText(`Cut ${G.phase==='cut'?'…':Math.round(G.scores.cut)}   Stitch ${G.phase==='stitch'||G.phase==='cut'?'…':Math.round(G.scores.stitch)}`,24,H-24); } }
+// ---------- keys : the bench and the mini-game take every key while they are open (no punch, no roll behind them)
+{ const _ok=onKey; onKey=function(code,e){ if(SEWUI.game){ miniKey(code); return; } if(SEWUI.open){ benchKey(code); return; } return _ok(code,e); }; }
+// ---------- test hook : __sdf.sewSim({cut,stitch,finish}) sews the selected bench entry without the game ; __sdf.machine('master')
+sdfHook(T=>{
+  T.sewSim=(sc={cut:50,stitch:50,finish:50},id)=>{ if(id){ const i=benchEntries().findIndex(e=>entryPieceId(e)===id); if(i<0) return 'not on the bench : '+id; SEWUI.sel=i; } SEWUI.list=benchEntries(); const e=SEWUI.list[SEWUI.sel], why=lockReason(e); if(why) return why; const d=entryDef(e);
+    const r=finishSew({id:entryPieceId(e),d,logo:entryLogo(e,d),pick2:SEWUI.fab2[entryKey(e)]},sc); return r&&{id:r.p.id,q:r.p.q,xp:r.xp}; };
+  T.machine=k=>{ S.st.machine='placed'; S.sew.machine=k; return MACHINES[k]; }; T.sewQ=sewQuality; });
+
+// ----- 16c_inventory.js
+// ===================== 16c INVENTORY : the inventory screen (16.9). Step 5 of the build order. I opens and closes it.
+// Left : the 7 slots (click one to take it off). Middle : the bag (click a piece to wear it). Right : the piece you point at,
+// your totals, the sets and the weapon you hold. Takes the place of the small stats panel of step 2 (renderStats, toggleStats).
+const INVUI={open:false,hover:null};
+{ const st=document.createElement('style'); st.textContent=`
+#invs{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1060px,96vw);height:min(620px,92vh);display:none;pointer-events:auto;z-index:20;padding:16px 18px;box-sizing:border-box;
+  background:linear-gradient(rgba(20,14,10,.9),rgba(12,9,20,.92));font:14px Spectral,Georgia,serif;color:var(--cream)}
+#invs.on{display:flex;flex-direction:column}#invs h2{margin:0;font:900 20px Cinzel,serif;letter-spacing:.3em;color:var(--gold)}
+#invs .hd{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px dashed var(--line);padding-bottom:8px;margin-bottom:10px}#invs .hd small{font:600 12px Cinzel,serif;letter-spacing:.08em;opacity:.75}
+#invs .cols{display:grid;grid-template-columns:230px 1fr 290px;gap:14px;flex:1;min-height:0}
+#invs h4{margin:8px 0 5px;font:700 11px Cinzel,serif;letter-spacing:.25em;color:var(--gold)}
+#invs .slot,#invs .pc{position:relative;display:flex;gap:8px;align-items:center;padding:4px 6px;margin-bottom:4px;cursor:pointer;border:1px solid rgba(255,255,255,.08);background:rgba(232,220,192,.05)}
+#invs .slot:hover,#invs .pc:hover{background:rgba(216,180,106,.14)}#invs .slot canvas,#invs .pc canvas{flex:none;border:2px solid #555}
+#invs .slot b,#invs .pc b{font:600 12px Cinzel,serif;display:block}#invs .slot i,#invs .pc i{font-size:11px;opacity:.65;display:block}
+#invs .slot.empty{cursor:default;opacity:.5}#invs .corner{position:absolute;right:0;top:0;width:0;height:0;border-style:solid;border-width:0 12px 12px 0}
+#invs .bag{overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px;align-content:start}
+#invs .pc.gift{cursor:default}#invs .pc.gift i{color:#e8c070;opacity:.9}
+#invs .rt{border-left:1px dashed var(--line);padding-left:12px;overflow:auto}#invs table{width:100%;border-collapse:collapse;font-size:13px}#invs td{padding:1px 0}#invs td:last-child{text-align:right;color:var(--gold)}
+#invs .tip{min-height:120px;border:1px solid var(--line);padding:6px 8px;background:rgba(0,0,0,.25);font-size:13px}#invs .tip .nm{font:700 14px Cinzel,serif}#invs .tip .sp{font-style:italic}
+#invs .set{font-size:12px}#invs .set.on{color:#9be08a}#invs .wp{padding:2px 6px;cursor:pointer;font:600 12px Cinzel,serif;border-left:3px solid transparent}#invs .wp.on{border-left-color:var(--gold);background:rgba(216,180,106,.14)}
+#invs .ft{margin-top:6px;text-align:center;font:11px Cinzel,serif;letter-spacing:.15em;opacity:.55}`;
+  document.head.appendChild(st); const b=document.createElement('div'); b.id='invs'; b.className='panel'; document.body.appendChild(b); }
+// the piece's little picture : its pattern's cut shape in its fabric, framed in its rarity colour
+function pieceIcon(p,sz=34){ const d=pieceDef(p.id)||{}, P=PATTERNS[d.pattern]||{}, c=patIcon(P.shape||'cap',p.fab&&p.fab[0]||d.fabric,sz); c.style.borderColor=RARITY[p.r||0].c; return c; }
+function setCorner(p){ const d=pieceDef(p.id); const s=d&&setsOf(d)[0]||(p.logo?'sdf':null); return s&&SETS[s]?`<span class="corner" style="border-color:transparent ${SETS[s].color} transparent transparent"></span>`:''; }
+function pieceTip(p){ if(!p) return '<i style="opacity:.6">Point at a piece to see it.</i>'; const d=pieceDef(p.id)||{}, R=RARITY[p.r||0];
+  const st=Object.entries(pieceStats(p)).map(([k,v])=>`<tr><td>${STAT_N[k]||k}</td><td>${v>0?'+':''}${fmtStat(k,v)}</td></tr>`).join('');
+  const sets=setsOf(d).map(s=>SETS[s]&&SETS[s].name).filter(Boolean); if(p.logo) sets.push(SETS.sdf.name);
+  return `<div class="nm" style="color:${R.c}">${p.name}</div><div style="font-size:12px">${pieceNo(p)?pieceNo(p)+' · ':''}${R.n} · quality ${Math.round((p.q||1)*100)} %${p.logo?' · SDF logo':''}</div>
+    <table>${st}</table>${d.special?`<div class="sp">${d.special.text||d.special.id}</div>`:''}${sets.length?`<div style="font-size:12px">Set : ${sets.join(', ')}</div>`:''}
+    <div style="font-size:12px;opacity:.8">Worth ${pieceValue(p)} $${d.gift_for?' · a gift, keep it for '+(d.gift_for||'its owner'):''}</div>`; }
+const isGift=p=>{ const d=pieceDef(p.id); return !d||d.wearable===false||p.given; };
+renderStats=function(){ const e=$('invs'); if(!e||!INVUI.open) return; const s=heroStats(), W=S.worn, bag=S.pieces.filter(p=>!Object.values(W).includes(p)&&!p.given);
+  e.innerHTML=`<div class="hd"><h2>INVENTORY</h2><small>Level ${S.level} · ${S.money??0} $ · ${S.bandages||0} bandages</small></div><div class="cols">
+    <div class="sl"><h4>WORN</h4></div><div><h4>THE BAG · ${bag.length} PIECES</h4><div class="bag"></div></div><div class="rt"><h4>PIECE</h4><div class="tip"></div><h4>YOU</h4><table class="tot"></table><h4>SETS</h4><div class="sets"></div><h4>WEAPON</h4><div class="wps"></div></div></div>
+    <div class="ft">CLICK A PIECE TO WEAR IT · CLICK A SLOT TO TAKE IT OFF · I OR ESC TO CLOSE</div>`;
+  const tip=e.querySelector('.tip'), show=p=>{ INVUI.hover=p; tip.innerHTML=pieceTip(p); };
+  const row=(p,cls,sub)=>{ const it=document.createElement('div'); it.className=cls; it.appendChild(pieceIcon(p)); const t=document.createElement('div'); t.innerHTML=`<b style="color:${RARITY[p.r||0].c}">${p.name}</b><i>${sub}</i>${setCorner(p)}`; it.appendChild(t);
+    it.onmouseenter=()=>show(p); return it; };
+  const sl=e.querySelector('.sl'); for(const k of SLOTS){ const p=W[k];
+    if(!p){ const it=document.createElement('div'); it.className='slot empty'; it.innerHTML=`<div><b>${SLOT_NAME[k]}</b><i>nothing</i></div>`; sl.appendChild(it); continue; }
+    const it=row(p,'slot',SLOT_NAME[k]+' · '+Math.round((p.q||1)*100)+' %'); it.onclick=()=>{ unwear(k); SFX.blip(); }; sl.appendChild(it); }
+  const bg=e.querySelector('.bag'); bag.forEach(p=>{ const d=pieceDef(p.id)||{}, gift=isGift(p);
+    const it=row(p,'pc'+(gift?' gift':''),gift?'a gift : keep it':(SLOT_NAME[d.slot]||'')+' · '+Math.round((p.q||1)*100)+' %');
+    if(!gift) it.onclick=()=>{ if(wear(p)) SFX.sew(); }; bg.appendChild(it); });
+  if(!bag.length) bg.innerHTML='<i style="opacity:.6">Nothing in the bag. Sew at your machine.</i>';
+  show(INVUI.hover&&S.pieces.includes(INVUI.hover)?INVUI.hover:null);
+  const T=[['Life',s.health],['Defense',s.defense],['Attack',s.attack],['Speed',Math.round(s.speed_pct)+' %'],['Attack speed',s.attack_speed.toFixed(2)+' /s'],['Crit',Math.round(s.crit*100)+' %'],
+    ['Lifesteal',Math.round(s.lifesteal*100)+' %'],['Damage cut',Math.round(s.damage_reduction*100)+' %'],['Poison res.',s.poison_res],['Cold res.',s.cold_res],['Style',s.style]];
+  e.querySelector('.tot').innerHTML=T.map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+  const sets=s.sets.filter(x=>x.n); e.querySelector('.sets').innerHTML=sets.length?sets.map(x=>`<div class="set${x.on?' on':''}"><span style="color:${x.color}">■</span> ${x.name} ${Math.min(x.n,x.need)}/${x.need}${x.on&&x.special?' · '+x.special.text:''}</div>`).join(''):'<i style="font-size:12px;opacity:.6">No set yet.</i>';
+  const wp=e.querySelector('.wps'), own=typeof ownedWeapons==='function'?ownedWeapons():[{id:S.weapon,q:1,name:s.weapon}];
+  own.forEach(w=>{ const it=document.createElement('div'); it.className='wp'+(w.id===S.weapon?' on':''); it.textContent=w.name+(w.q&&w.q!==1?' · '+Math.round(w.q*100)+' %':'');
+    it.onclick=()=>{ if(typeof holdWeapon==='function'){ holdWeapon(w.id); SFX.blip(); renderStats(); } }; wp.appendChild(it); }); };
+toggleStats=function(on){ const e=$('invs'); if(!e) return; on=on??!INVUI.open; if(on&&(UI.dlg||UI.sewOpen||GAME.state!=='play')) return;
+  INVUI.open=on; UI.sewOpen=on; e.classList.toggle('on',on); if(on){ renderStats(); SFX.blip(); } };
+{ const _ok=onKey; onKey=function(code,e){ if(INVUI.open){ if(code==='KeyI'||code==='Escape'||code==='Tab') toggleStats(false); return; } return _ok(code,e); }; }
+
+// ----- 16d_weapons.js
+// ===================== 16d WEAPONS : the weapons (12), Dagny's Rolling Forge and Gideon's machines (9.4, 11.3). Step 5 of the build order.
+// A weapon gives its Attack and attack speed (x its quality) and its family's reach, arc, stamina and combo (data/weapons.json).
+// Dagny sells the Commons (30 $), forges from materials + a fee, raises a weapon one notch, sells iron and nails. Numbers : data/weapons.json, data/shops.json.
+var WPN=await loadData('weapons'), SHOPS=await loadData('shops');   // var : heroStats (16_clothes) asks for weaponDef before this file has loaded
+function weaponDef(id){ const w=WPN&&WPN.weapons[id]; if(!w) return null; const b=BAL.weapons[id]||{}; return {...b,...w,special:w.special&&w.special.kind==='fist_damage_bonus'?null:w.special}; }
+S.weapons=S.weapons||[{id:'bare_fists',q:1}]; S.weaponQ=S.weaponQ||1; S.forge=S.forge||[];
+function ownedWeapons(){ return S.weapons.map(o=>({...o,name:(weaponDef(o.id)||{}).name||o.id})); }
+function giveWeapon(id,q=WPN.forge.dwarf_quality){ if(!S.weapons.find(o=>o.id===id)) S.weapons.push({id,q}); }
+// the family : reach, arc, stamina, combo. The fists' numbers of step 2 stay the base ; hit reach = the family's reach + 1.15 m (the body)
+const FIST0={reach:CB.fists.reach_m,big:CB.fists.reach_big_m,arc:CB.fists.arc_deg,st:ST.cost_light_attack.fists,hits:CB.combo.hits,mult:CB.combo.third_hit_mult};
+function applyFamily(w){ const F=WPN.families[w.family];
+  if(!F||w.family==='fists'){ CB.fists.reach_m=FIST0.reach; CB.fists.reach_big_m=FIST0.big; CB.fists.arc_deg=FIST0.arc; ST.cost_light_attack.fists=FIST0.st; CB.combo.hits=FIST0.hits; CB.combo.third_hit_mult=FIST0.mult; return; }
+  CB.fists.reach_m=F.reach_m+WPN.reach_offset_m; CB.fists.reach_big_m=CB.fists.reach_m+(FIST0.big-FIST0.reach); CB.fists.arc_deg=F.arc_deg;
+  ST.cost_light_attack.fists=ST.cost_light_attack[w.family]??F.stamina; CB.combo.hits=F.combo_hits; CB.combo.third_hit_mult=F.last_hit_mult; }
+// the weapon in his hand : simple meshes (knife, knuckles), the goblins' club, axe and spear for the rest
+let WMESH=[];
+function weaponMesh(id){ const u=player.g&&player.g.userData; for(const m of WMESH) m.parent&&m.parent.remove(m); WMESH=[]; for(const r of KNUCKLES) r.visible=id==='rune_knuckles';
+  const w=weaponDef(id), L=w&&w.look; if(!u||!u.hands||!L||id==='rune_knuckles') return; const col=c=>parseInt((c||'#888888').slice(1),16);
+  if(L.kind==='knuckles'){ for(const h of u.hands) for(const y of[-.05,-.095]){ const r=part(G('knuck',()=>new THREE.TorusGeometry(.048,.012,4,10)),MC(col(L.blade)),0,y,.005,h,false); r.rotation.x=Math.PI/2; WMESH.push(r); } return; }
+  let g;
+  if(L.kind==='club') g=makeClub(); else if(L.kind==='axe') g=makeAxe(); else if(L.kind==='spear') g=makeSpear();
+  else { g=new THREE.Group(); const long=L.kind==='machete'?.46:.26;   // knife, dagger, machete : a grip and a flat blade
+    part(G('wgrip',()=>new THREE.BoxGeometry(.03,.12,.03)),MC(col(L.grip)),0,0,0,g); part(G('wblade'+long,()=>{ const b=new THREE.BoxGeometry(.012,long,.05); b.translate(0,long/2+.06,0); return b; }),MC(col(L.blade)),0,0,0,g); }
+  g.rotation.x=Math.PI/2; g.position.set(0,-.07,L.kind==='spear'?-.35:.01); u.hands[1].add(g); WMESH.push(g); }
+holdWeapon=function(id){ const w=weaponDef(id); if(!w) return; giveWeapon(id,id==='bare_fists'?1:WPN.forge.dwarf_quality); const o=S.weapons.find(x=>x.id===id);
+  S.weapon=id; S.weaponQ=o.q||1; S.knuckles=id==='rune_knuckles'; applyFamily(w); weaponMesh(id); setPunchSpeed(heroStats().attack_speed); renderStats(); };
+// the goblins drop scrap now (materials.json : "goblins, garage sales"). 1 each (choice E5-20)
+if(typeof killGoblin==='function'){ const _kg=killGoblin; killGoblin=function(c){ const r=_kg(c); if(c&&c.pos&&FABRICS.scrap) dropLoot(c.pos.clone().add(V3(RS(-.8,.8),0,RS(-.8,.8))),'scrap'); return r; }; }
+// ======================================================================= the shop panel (Dagny ; Gideon's machines and shears)
+const SHOPUI={open:false,who:null,tab:0,line:''};
+{ const st=document.createElement('style'); st.textContent=`
+#shop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,94vw);max-height:88vh;display:none;pointer-events:auto;z-index:20;padding:16px 20px;box-sizing:border-box;flex-direction:column;
+  background:linear-gradient(rgba(24,16,10,.92),rgba(14,10,18,.94));font:14px Spectral,Georgia,serif;color:var(--cream)}#shop.on{display:flex}
+#shop h2{margin:0;font:900 20px Cinzel,serif;letter-spacing:.25em;color:var(--gold)}#shop .ln{font-style:italic;opacity:.85;margin:4px 0 8px}
+#shop .hd{display:flex;justify-content:space-between;align-items:baseline}#shop .hd small{font:600 13px Cinzel,serif;color:var(--gold)}
+#shop .tabs{display:flex;gap:4px;border-bottom:1px dashed var(--line);margin-bottom:8px}#shop .tabs span{padding:4px 12px;cursor:pointer;font:700 12px Cinzel,serif;letter-spacing:.15em;opacity:.6}#shop .tabs span.on{opacity:1;border-bottom:2px solid var(--gold)}
+#shop .rows{overflow:auto;flex:1}#shop .row{display:flex;align-items:center;gap:10px;padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.06)}
+#shop .row .t{flex:1}#shop .row b{font:600 14px Cinzel,serif}#shop .row i{display:block;font-size:12px;opacity:.7}#shop .row .p{font:700 13px Cinzel,serif;color:var(--gold);white-space:nowrap}
+#shop button{font:700 12px Cinzel,serif;letter-spacing:.12em;padding:5px 12px;color:var(--cream);background:linear-gradient(rgba(90,50,140,.55),rgba(40,20,70,.75));border:1px solid var(--gold);cursor:pointer}#shop button:disabled{opacity:.35;cursor:not-allowed}
+#shop .ft{margin-top:6px;text-align:center;font:11px Cinzel,serif;letter-spacing:.15em;opacity:.55}`;
+  document.head.appendChild(st); const b=document.createElement('div'); b.id='shop'; b.className='panel'; document.body.appendChild(b); }
+const now_s=()=>performance.now()/1000;
+const matName=k=>(FABRICS[k]&&FABRICS[k].n)||k;
+function haveAll(m){ return Object.entries(m||{}).every(([k,n])=>(S.mat[k]||0)>=n); }
+function needTxt(m){ return Object.entries(m||{}).map(([k,n])=>`${n} ${matName(k)} (${S.mat[k]||0})`).join(', '); }
+function pay(n){ if((S.money||0)<n){ SFX.blip(); msg('Not enough money.',1.5); return false; } S.money-=n; renderMoney(); return true; }
+function wStats(w){ return `Attack ${w.attack} · ${w.attack_speed}/s · ${(WPN.families[w.family]||{}).name||w.family}${w.special?' · '+w.special.text:''}`; }
+// the tabs of each shop : [name, rows()]. A row = {name, sub, price, btn, ok, act}
+function shopTabs(who){ const D=SHOPS[who];
+  if(who==='dagny') return [
+    ['Buy',()=>D.sells_weapons.map(id=>{ const w=weaponDef(id), own=S.weapons.find(o=>o.id===id), pr=Math.round(w.buy_price*D.price_coef);
+      return {name:w.name,r:w.rarity,sub:wStats(w),price:own?'':pr+' $',btn:own?(S.weapon===id?'Held':'Hold'):'Buy',ok:own?S.weapon!==id:true,act:()=>{ if(own){ holdWeapon(id); return; } if(!pay(pr)) return; giveWeapon(id); holdWeapon(id); SFX.loot(); toast(w.rarity,w.name,'In your hand. '+wStats(w)); }}; })],
+    ['Forge',()=>D.forges.map(id=>{ const w=weaponDef(id), own=S.weapons.find(o=>o.id===id), fee=WPN.forge.fee_by_rarity[w.rarity], h=WPN.forge.game_hours_by_rarity[w.rarity], base=w.upgrade_from, hasBase=!base||S.weapons.find(o=>o.id===base);
+      const ord=S.forge.find(o=>o.id===id);
+      return {name:w.name,r:w.rarity,sub:wStats(w)+'<br>'+(base?'Raise your '+weaponDef(base).name+' + ':'')+needTxt(w.materials)+(h?` · ready in ${h} h (${h*WPN.forge.game_hour_real_s} s)`:''),price:fee+' $',
+        btn:ord?(ord.ready<=now_s()?'Take':Math.ceil(ord.ready-now_s())+' s'):own?'Owned':base?'Raise':'Forge',ok:ord?ord.ready<=now_s():!own&&hasBase&&haveAll(w.materials),
+        act:()=>{ if(ord){ collectForge(); return; } if(!pay(fee)) return; for(const [k,n] of Object.entries(w.materials)) S.mat[k]-=n; if(base){ S.weapons=S.weapons.filter(o=>o.id!==base); if(S.weapon===base) holdWeapon('bare_fists'); }
+          SFX.forge?SFX.forge():SFX.sew(); renderInv(); if(h) { S.forge.push({id,ready:now_s()+h*WPN.forge.game_hour_real_s}); msg(`Dagny : "Come back in ${h*WPN.forge.game_hour_real_s} seconds."`,2.2); } else { giveWeapon(id); holdWeapon(id); toast(w.rarity,w.name,'Forged. In your hand.'); } }}; })],
+    ['Supplies',()=>Object.entries(D.supplies).map(([k,pr])=>({name:matName(k),r:0,sub:'You have '+(S.mat[k]||0)+((FABRICS[k]&&FABRICS[k].say)?' · '+FABRICS[k].say:''),price:pr+' $',btn:'Buy 1',ok:true,act:()=>{ if(!pay(pr)) return; S.mat[k]=(S.mat[k]||0)+1; SFX.loot(); renderInv(); }}))],
+    ['Tools',()=>D.tools.map(t=>({name:t.name,r:0,sub:'Not yet. Dagny is still working on it.',price:'',btn:'Later',ok:false,act:()=>{}}))]];
+  return [   // Gideon : the machines and the shears (11.3). Level and price gate them
+    ['Machines',()=>Object.entries(MACHINES).map(([k,M])=>{ const cur=S.sew.machine||'treadle', has=cur===k, lvl=S.level>=M.level, better=M.max_quality>MACHINES[cur].max_quality;
+      return {name:M.name,r:M.max_rarity,sub:`Up to ${RARITY[M.max_rarity].n} fabric · quality up to ${Math.round(M.max_quality*100)} %`+(lvl?'':` · Level ${M.level}`),price:has?'':M.price+' $',btn:has?'Yours':'Buy',ok:!has&&lvl&&better,
+        act:()=>{ if(!pay(M.price)) return; S.sew.machine=k; SFX.loot(); toast(M.max_rarity,M.name,'Gideon brings it to your cave.'); }}; })],
+    ['Shears',()=>Object.entries(SHEARS).filter(([k,M])=>!M.sold_by).map(([k,M])=>{ const has=(S.sew.shears||'rusty')===k, lvl=S.level>=M.level;
+      return {name:M.name,r:0,sub:`Cut line ${M.tolerance_px} px wide${M.cut_bonus?' · +'+Math.round(M.cut_bonus*100)+' % cut':''}`+(lvl?'':` · Level ${M.level}`),price:has?'':M.price+' $',btn:has?'Yours':'Buy',ok:!has&&lvl&&M.tolerance_px>SHEARS[S.sew.shears||'rusty'].tolerance_px,
+        act:()=>{ if(!pay(M.price)) return; S.sew.shears=k; SFX.loot(); toast(0,M.name,'Wider cut line in the mini-game.'); }}; })]]; }
+function collectForge(){ const t=now_s(), done=S.forge.filter(o=>o.ready<=t); S.forge=S.forge.filter(o=>o.ready>t);
+  for(const o of done){ const w=weaponDef(o.id); giveWeapon(o.id); holdWeapon(o.id); SFX.loot(); toast(w.rarity,w.name,'Forged by Dagny. In your hand.'); } if(SHOPUI.open) renderShop(); }
+function renderShop(){ const e=$('shop'); if(!e||!SHOPUI.open) return; const who=SHOPUI.who, D=SHOPS[who]||{name:'Gideon Thrupp, Machine Stall'}, T=shopTabs(who); SHOPUI.tab=clamp(SHOPUI.tab,0,T.length-1);
+  e.innerHTML=`<div class="hd"><h2>${(D.name||'').toUpperCase()}</h2><small>${S.money??0} $</small></div><div class="ln">${SHOPUI.line}</div>
+    <div class="tabs">${T.map((t,i)=>`<span class="${i===SHOPUI.tab?'on':''}" data-i="${i}">${i+1} ${t[0].toUpperCase()}</span>`).join('')}</div><div class="rows"></div><div class="ft">ESC OR E TO LEAVE · 1-${T.length} TABS</div>`;
+  e.querySelectorAll('.tabs span').forEach(s=>s.onclick=()=>{ SHOPUI.tab=+s.dataset.i; SFX.blip(); renderShop(); });
+  const R=e.querySelector('.rows'); T[SHOPUI.tab][1]().forEach(r=>{ const d=document.createElement('div'); d.className='row';
+    d.innerHTML=`<div class="t"><b style="color:${RARITY[Math.max(0,r.r||0)].c}">${r.name}</b><i>${r.sub}</i></div><span class="p">${r.price}</span><button ${r.ok?'':'disabled'}>${r.btn}</button>`;
+    d.querySelector('button').onclick=()=>{ r.act(); renderShop(); renderStats(); }; R.appendChild(d); }); }
+function openShop(who,line){ if(UI.dlg||UI.sewOpen) return; SHOPUI.open=true; SHOPUI.who=who; SHOPUI.tab=0; SHOPUI.line=line||''; UI.sewOpen=true; $('shop').classList.add('on'); if(who==='dagny') collectForge(); renderShop(); SFX.blip(); }
+function closeShop(){ SHOPUI.open=false; UI.sewOpen=false; $('shop').classList.remove('on'); }
+{ const _ok=onKey; onKey=function(code,e){ if(SHOPUI.open){ if(code==='Escape'||code==='KeyE'||code==='Tab') closeShop(); else if(/^Digit[1-9]$/.test(code)){ SHOPUI.tab=+code.slice(5)-1; renderShop(); } return; } return _ok(code,e); }; }
+// Dagny : her first line once, then the shop. Gideon : the step 4 sale of the Treadle Machine first, then his stall
+{ const n=DUNMERE.npcs.dagny; if(n){ const D=SHOPS.dagny; n.talk.label=()=>'Trade with Dagny';
+    n.talk.act=()=>{ if(!S.st.metDagny){ S.st.metDagny=true; say('Dagny',D.first_line,()=>openShop('dagny',pickS(D.lines))); } else openShop('dagny','"'+pickS(D.lines)+'"'); }; }
+  const g=DUNMERE.npcs.gideon; if(g){ const _act=g.talk.act, _lb=g.talk.label;
+    g.talk.label=()=>S.st.machine==='none'?_lb():'Gideon\'s Machine Stall'; g.talk.act=()=>{ if(S.st.machine==='none') return _act(); openShop('gideon','"Machines, shears. All of it older than you. All of it works."'); }; } }
+sdfHook(T=>{ T.money=n=>{ S.money=n; renderMoney(); }; T.shop=who=>openShop(who); T.weapon=id=>{ giveWeapon(id); holdWeapon(id); return heroStats(); }; });
+
+// ----- 16e_specials.js
+// ===================== 16e SPECIALS : what the weapons, the pieces and the sets do beyond their stats (12.3, 13, 14.1). Step 5.
+// Weapon specials on each hit (knockback, stun, poison, bleed, slow, freeze, acid, ignore Defense, shadow, lifesteal),
+// the Gloomhounds that ignore you (Gloomfur Set by day, Pack Mother Cloak always), Moss Mantle regen, immunities,
+// Old Moss's Moss Mantle when he joins (13.9), and Varn's anvil at Ironroot for weapons 8 to 29 (after Thane Gorrim joins).
+// Specials marked later : true in the data (right-click throws, projectiles, islands, bag size, double jump…) wait for their systems.
+let SPC={}, SPC_T=0, CURSW=null; const HITQ=[];
+function refreshSpecials(){ SPC=heroStats().specials||{}; }
+const wSpecial=()=>{ const w=weaponDef(S.weapon); return w&&w.special||{}; };
+const isBigC=c=>!!(c.mother||c.gk==='boss'||c.kind==='rider'||c.bk==='brute');
+const canHurt=c=>c.kind==='hound'||c.kind==='goblin'||c.kind==='beast';
+// ---- lifesteal from the weapon adds to the clothes' (30 % cap, 12.3) ; cold immunity fills the cold resistance
+{ const _hs=heroStats; heroStats=function(){ const s=_hs(), w=typeof weaponDef==='function'&&weaponDef(S.weapon), C=BAL.caps;
+  if(w&&w.special&&w.special.kind==='lifesteal') s.lifesteal=Math.min(C.lifesteal_max,s.lifesteal+w.special.pct);
+  if(s.specials.cold_immune) s.cold_res=C.res_max; if(s.specials.poison_immune) s.poison_res=C.res_max; return s; }; }
+// ---- the damage of one hit : Defense ignored or lowered, shadow damage, the roll hit ; then the effects, once the swing is done
+{ const _hd=heroHitDamage; heroHitDamage=function(c,crit,mult=1){ const sp=wSpecial(), F=c.wfx||{}; let f=1;
+  if(sp.kind==='ignore_def') f*=1-sp.pct; if(F.defdown) f*=1-F.defdown.pct*F.defdown.n/100;
+  if(CURSW&&CURSW.roll&&SPC.roll_first_hit) mult*=1+SPC.roll_first_hit.pct/100;
+  if(sp.kind==='snow_bonus'&&c.snow) mult*=1+sp.pct; if(sp.kind==='golem_bonus'&&c.golem) mult*=sp.mult;
+  const d0=c.def; if(d0) c.def=d0*f; let n=_hd(c,crit,mult); c.def=d0;
+  if(sp.kind==='shadow'){ n+=Math.round(heroStats().attack*sp.pct); if(S.nightK>.5) n=Math.round(n*(1+sp.night_pct)); }
+  if(CURSW&&c.kind!=='dummy') HITQ.push(c); return n; }; }
+{ const _st=strike; strike=function(sw){ CURSW=sw; HITQ.length=0; const r=_st(sw); const L=[...HITQ]; HITQ.length=0; CURSW=null; for(const c of L) onHitFx(c); return r; }; }
+function fxOf(c){ return c.wfx||(c.wfx={}); }
+function stunC(c,s,label){ if(!canHurt(c)) return; if(isBigC(c)){ if((c.stunCd||0)>GAME.t) return; c.stunCd=GAME.t+15; }   // bosses : once every 15 s (10.5)
+  c.state='hurt'; c.t=Math.max(c.t||0,s); if(c.vel) c.vel.set(0,0,0); dmgNum(lockPoint(c,V3()),label,'crit'); }
+function onHitFx(c){ c.provokedT=GAME.t; if(c.dead||c.hp<=0) return; const sp=wSpecial(), F=fxOf(c), nx=c.pos.x-player.pos.x, nz=c.pos.z-player.pos.z, l=Math.hypot(nx,nz)||1;
+  if(sp.kind==='knockback'&&canHurt(c)&&c.vel){ const m=isBigC(c)?sp.big_m:sp.m; c.vel.set(nx/l*m*3.9,0,nz/l*m*3.9); if(c.state!=='strike'){ c.state='hurt'; c.t=Math.max(c.t||0,.35); } }
+  if(sp.kind==='stun'&&Math.random()<sp.chance) stunC(c,sp.s,'Stunned');
+  if(sp.kind==='freeze'&&Math.random()<sp.chance){ stunC(c,sp.s,'Frozen'); }
+  if(sp.kind==='poison'){ const p=F.poison||(F.poison={n:0,acc:0}); p.n=Math.min(sp.max,p.n+1); p.t=sp.s; p.dps=sp.dps; }
+  if(sp.kind==='bleed_noise'){ F.bleed={n:1,acc:0,t:sp.s,dps:sp.dps}; for(const o of CREATURES) if(!o.dead&&o!==c&&o.kind==='hound'&&!o.mother&&dxz(o.pos,player.pos)<sp.noise_m){ o.provokedT=GAME.t; if(o.state==='wander'||o.state==='idle') o.state='chase'; } }
+  if(sp.kind==='slow') F.slow={pct:sp.pct,t:sp.s};
+  if(SPC.slow_on_hit&&!(F.slow&&F.slow.pct>SPC.slow_on_hit.pct)) F.slow={pct:SPC.slow_on_hit.pct,t:SPC.slow_on_hit.s};   // Frost Gloves
+  if(sp.kind==='def_down'){ const d=F.defdown||(F.defdown={n:0,pct:sp.pct}); d.n=Math.min(sp.max,d.n+1); d.t=sp.s; } }
+// ---- the effects on the creatures, every frame : damage over time, the slow (a part of each step is taken back)
+function tickCreatureFx(dt){ for(const c of CREATURES){ const F=c.wfx; if(!F) continue; if(c.dead){ c.wfx=null; continue; }
+  for(const k of ['poison','bleed','burn']){ const p=F[k]; if(!p) continue; p.t-=dt; p.acc+=p.dps*p.n*dt; if(p.acc>=1){ const d=Math.floor(p.acc); p.acc-=d; c.hp-=d; p.show=(p.show||0)+d; }
+    if((p.tick=(p.tick||0)+dt)>=1&&p.show){ p.tick=0; dmgNum(lockPoint(c,V3()),p.show,''); p.show=0; } if(c.hp<=0&&!c.dead){ killCreature(c); break; } if(p.t<=0) F[k]=null; }
+  if(F.slow){ F.slow.t-=dt; if(c._lp){ const k=F.slow.pct/100; c.pos.x-=(c.pos.x-c._lp.x)*k; c.pos.z-=(c.pos.z-c._lp.z)*k; } if(F.slow.t<=0) F.slow=null; }
+  if(F.defdown){ F.defdown.t-=dt; if(F.defdown.t<=0) F.defdown=null; }
+  (c._lp||(c._lp=V3())).copy(c.pos); } }
+// ---- the Gloomhounds ignore you : Gloomfur Set by day, Pack Mother Cloak always. Never the Pack Mother. Hit one and it fights back (10 s)
+{ const _uh=updateHound; updateHound=function(c,dt,t){ const ign=!c.mother&&!c.dead&&(SPC.hounds_ignore||(SPC.hounds_ignore_day&&S.nightK<.5))&&!(c.provokedT&&GAME.t-c.provokedT<10);
+  if(!ign) return _uh(c,dt,t); if(c.state==='chase'||c.state==='wind'||c.state==='lunge') c.state='wander';
+  const gs=GAME.state; GAME.state='ignored'; try{ return _uh(c,dt,t); } finally{ GAME.state=gs; } }; }
+// ---- immunities (poison, cold) : the effect never lands
+{ const _ae=addEffect; addEffect=function(kind,o){ if(kind==='poison'&&SPC.poison_immune) return; if(kind==='freeze'&&SPC.cold_immune) return; return _ae(kind,o); }; }
+// ---- every frame : the cache of specials, the creatures' effects, the Moss Mantle's regen, Old Moss's gift
+{ const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); if(GAME.state!=='play') return;
+  if((SPC_T-=dt)<=0){ SPC_T=.25; refreshSpecials();
+    if(S.mossJoined&&!S.pieces.some(p=>p.id==='moss_mantle')){ const p=makePiece('moss_mantle',{q:1}); S.pieces.push(p); SFX.mythic(); toast(p.r,'Moss Mantle','Old Moss wraps you in his moss. +3 Life a second while you fight. Wear it : I.'); renderInv(); } }
+  tickCreatureFx(dt);
+  if(SPC.regen_in_combat&&player.fightT>0&&!player.dead){ const m=heroMaxHp(); if(S.hp<m){ S.hp=Math.min(m,S.hp+SPC.regen_in_combat.per_s*dt); renderLife(); } } }; }
+// ======================================================================= Varn's anvil (12.1) : Rare and better, after Thane Gorrim joins
+function forgeRow(id){ const w=weaponDef(id), own=S.weapons.find(o=>o.id===id), fee=WPN.forge.fee_by_rarity[w.rarity], h=WPN.forge.game_hours_by_rarity[w.rarity], ord=S.forge.find(o=>o.id===id), sec=h*WPN.forge.game_hour_real_s;
+  return {name:w.name,r:w.rarity,sub:wStats(w)+'<br>'+needTxt(w.materials)+(h?` · ready in ${h} h (${sec} s)`:''),price:fee+' $',
+    btn:ord?(ord.ready<=now_s()?'Take':Math.ceil(ord.ready-now_s())+' s'):own?'Owned':'Forge',ok:ord?ord.ready<=now_s():!own&&haveAll(w.materials),
+    act:()=>{ if(ord){ collectForge(); return; } if(!pay(fee)) return; for(const [k,n] of Object.entries(w.materials)) S.mat[k]-=n; SFX.forge?SFX.forge():SFX.sew(); renderInv();
+      if(h){ S.forge.push({id,ready:now_s()+sec}); msg(`Varn : "Come back in ${sec} seconds."`,2.2); } else { giveWeapon(id); holdWeapon(id); toast(w.rarity,w.name,'Forged. In your hand.'); } }}; }
+{ const _tabs=shopTabs; shopTabs=function(who){ if(who!=='varn') return _tabs(who); const D=SHOPS.varn;
+  return [['Forge',()=>D.forges.map(forgeRow)],['Your weapons',()=>ownedWeapons().map(o=>{ const w=weaponDef(o.id); return {name:w.name,r:Math.max(0,w.rarity),sub:wStats(w),price:'',btn:S.weapon===o.id?'Held':'Hold',ok:S.weapon!==o.id,act:()=>holdWeapon(o.id)}; })]]; }; }
+{ const it=INTERACT.find(o=>o.pos===SMITH.pos); if(it){ const _lb=it.label, _act=it.act;
+    it.label=()=>S.dw>=2?'Forge with Varn the smith':(typeof _lb==='function'?_lb():_lb);
+    it.act=()=>{ if(S.dw<2) return _act(); collectForge(); openShop('varn','"'+pickS(SHOPS.varn.lines)+'"'); }; } }
+
+// ----- 16f_dyes_minerals.js
+// ===================== 16f DYES, MINERALS, TOOLS : dyes (11.6), enchantment minerals (12.6), Dagny's sewing tools (12.1). Step 5.
+// Dye a piece from the inventory (I) : its colour changes, never its stats. Minerals go in a piece's holes : you set them on
+// clothes yourself (inventory), Varn sets them on weapons for a fee. Taking one out breaks it. Numbers : data/dyes_minerals.json.
+const DM=await loadData('dyes_minerals'), MINS=DM.minerals, DYES=DM.dyes;
+for(const [k,[n,c,src]] of Object.entries(DM.dye_materials)) if(!FABRICS[k]) FABRICS[k]={n,c:parseInt(c.slice(1),16),r:1,material:true,say:n+'. From '+src+'.'};
+for(const [id,m] of Object.entries(MINS)) m.mats.forEach((k,q)=>{ if(!FABRICS[k]) FABRICS[k]={n:(q?DM.qualities[q]+' ':'')+m.name,c:parseInt(m.color.slice(1),16),r:Math.min(5,1+q*2),mineral:true,material:true,say:DM.qualities[q]+' '+m.name+'.'}; });
+const holesOf=r=>(r||0)>=3?2:1;
+// ---- what the minerals add : clothes by stat (with the mineral's cap), the held weapon's own stones
+function stoneTotals(){ const by={}; for(const p of Object.values(S.worn)) for(const s of p.stones||[]){ const M=MINS[s.m]; if(M.cloth.later) continue; by[s.m]=Math.min(M.cloth.cap,(by[s.m]||0)+M.cloth.v[s.q]); } return by; }
+function heldStones(){ const o=S.weapons.find(x=>x.id===S.weapon); return (o&&o.stones)||[]; }
+{ const _hs=heroStats; heroStats=function(){ const s=_hs(), C=BAL.caps;
+  for(const [m,v] of Object.entries(stoneTotals())){ const st=MINS[m].cloth.stat;
+    if(st==='all_pct'){ s.health=Math.round(s.health*(1+v/100)); s.defense=Math.round(s.defense*(1+v/100)); s.attack=Math.round(s.attack*(1+v/100)); }
+    else if(st==='speed_pct') s.speed_pct=clamp(s.speed_pct+v,C.speed_min_pct,C.speed_max_pct);
+    else if(st==='poison_res'||st==='cold_res') s[st]=Math.min(C.res_max,s[st]+v); else s[st]=(s[st]||0)+v; }
+  for(const t of heldStones()){ const W=MINS[t.m].weapon;
+    if(W.kind==='attack_pct') s.attack=Math.round(s.attack*(1+W.v[t.q]/100)); if(W.kind==='attack_speed_pct') s.attack_speed*=1+W.v[t.q]/100;
+    if(W.kind==='lifesteal') s.lifesteal=Math.min(C.lifesteal_max,s.lifesteal+W.pct[t.q]); }
+  return s; }; }
+{ const _oh=onHitFx; onHitFx=function(c){ _oh(c); if(c.dead||c.hp<=0) return; const F=fxOf(c), nx=c.pos.x-player.pos.x, nz=c.pos.z-player.pos.z, l=Math.hypot(nx,nz)||1;
+  for(const t of heldStones()){ const W=MINS[t.m].weapon;
+    if(W.kind==='burn') F.burn={n:1,acc:0,t:W.s,dps:W.dps[t.q]};
+    if(W.kind==='slow'&&!(F.slow&&F.slow.pct>W.pct[t.q])) F.slow={pct:W.pct[t.q],t:W.s};
+    if(W.kind==='stun'&&Math.random()<W.chance[t.q]) stunC(c,W.s,'Stunned');
+    if(W.kind==='knockback'&&canHurt(c)&&c.vel&&!isBigC(c)){ c.vel.set(nx/l*W.m[t.q]*3.9,0,nz/l*W.m[t.q]*3.9); if(c.state!=='strike'){ c.state='hurt'; c.t=Math.max(c.t||0,.3); } } } }; }
+// ---- the inventory : dye and stone buttons under the piece you point at
+function ownedMinerals(){ const L=[]; for(const [id,m] of Object.entries(MINS)) m.mats.forEach((k,q)=>{ if((S.mat[k]||0)>0) L.push({id,q,k,n:S.mat[k]}); }); return L; }
+{ const _pt=pieceTip; pieceTip=function(p){ let h=_pt(p); if(!p||isGift(p)) return h; p.stones=p.stones||[];
+  const dyes=Object.entries(DYES).filter(([k,d])=>(S.mat[d.from]||0)>0);
+  h+=`<div style="margin-top:6px;font-size:12px">Dye : ${dyes.length?dyes.map(([k,d])=>`<span data-act="dye:${k}" title="${d.name}" style="display:inline-block;width:14px;height:14px;background:${d.color};border:1px solid #fff;cursor:pointer;vertical-align:middle;margin-right:3px"></span>`).join(''):'<i style="opacity:.6">no dye in the bag</i>'}${p.dye?` <span data-act="undye" style="cursor:pointer;text-decoration:underline">wash</span>`:''}</div>`;
+  const holes=holesOf(p.r), mins=ownedMinerals().filter(o=>!p.stones.some(s=>s.m===o.id));
+  h+=`<div style="font-size:12px">Holes ${p.stones.length}/${holes} : `+p.stones.map((s,i)=>`<span style="color:${MINS[s.m].color}">◆ ${DM.qualities[s.q]} ${MINS[s.m].name}</span> <span data-act="rm:${i}" style="cursor:pointer;opacity:.7">(take out : it breaks)</span>`).join(' ');
+  if(p.stones.length<holes) h+=mins.length?mins.map(o=>`<span data-act="set:${o.id}:${o.q}" style="cursor:pointer;color:${MINS[o.id].color};text-decoration:underline;margin-right:4px">set ${DM.qualities[o.q]} ${MINS[o.id].name}</span>`).join(''):'<i style="opacity:.6">no mineral in the bag</i>';
+  return h+'</div>'; }; }
+$('invs').addEventListener('click',e=>{ const b=e.target.closest('[data-act]'); const p=INVUI.hover; if(!b||!p) return; const [a,x,y]=b.dataset.act.split(':');
+  if(a==='dye'){ const d=DYES[x]; S.mat[d.from]--; p.dye=d.color; SFX.sew(); }
+  else if(a==='undye'){ p.dye=null; SFX.blip(); }
+  else if(a==='rm'){ p.stones.splice(+x,1); SFX.blip(); msg('The mineral breaks.',1.4); }
+  else if(a==='set'){ const M=MINS[x], k=M.mats[+y]; if((S.mat[k]||0)<1) return; S.mat[k]--; p.stones.push({m:x,q:+y}); SFX.good(); msg(`${DM.qualities[+y]} ${M.name} set.`,1.4); }
+  afterWear(); renderInv(); renderStats(); });
+// ---- Dagny's tools (12.1 : the names are DÉCIDÉ, the effects and prices PROPOSÉ). Needles change the stitch, the Tailor's Shears the cut
+S.sew.tools=S.sew.tools||{};
+{ const _sm=startMini, _em=endMini; let keep=null;
+  startMini=function(plan){ keep={g:MINI.green_width,c:MINI.corner_window_s}; for(const t of SHOPS.dagny.tools) if(S.sew.tools[t.id]&&t.effect){ if(t.effect.green_width_mult) MINI.green_width*=t.effect.green_width_mult; if(t.effect.corner_window_add_s) MINI.corner_window_s+=t.effect.corner_window_add_s; } return _sm(plan); };
+  endMini=function(){ if(keep){ MINI.green_width=keep.g; MINI.corner_window_s=keep.c; keep=null; } return _em(); }; }
+{ const _tabs=shopTabs; shopTabs=function(who){ const T=_tabs(who);
+  if(who==='dagny'){ const i=T.findIndex(t=>t[0]==='Tools'); if(i>=0) T[i]=['Tools',()=>SHOPS.dagny.tools.map(t=>{ const has=t.shears?S.sew.shears==='tailor'||SHEARS[S.sew.shears||'rusty'].tolerance_px>=SHEARS.tailor.tolerance_px:!!S.sew.tools[t.id];
+      return {name:t.name,r:0,sub:t.text,price:has?'':t.price+' $',btn:has?'Yours':'Buy',ok:!has,act:()=>{ if(!pay(t.price)) return; if(t.shears) S.sew.shears='tailor'; else S.sew.tools[t.id]=true; SFX.loot(); toast(0,t.name,t.text); }}; })]; }
+  if(who==='varn') T.push(['Set stones',()=>{ const o=S.weapons.find(x=>x.id===S.weapon), w=weaponDef(S.weapon); if(!o||S.weapon==='bare_fists') return [{name:'Hold a weapon first',r:0,sub:'Varn sets stones in the weapon in your hand.',price:'',btn:'—',ok:false,act:()=>{}}];
+    o.stones=o.stones||[]; const holes=holesOf(w.rarity), rows=o.stones.map((s,i)=>({name:DM.qualities[s.q]+' '+MINS[s.m].name,r:s.q*2,sub:'In your '+w.name+' · '+MINS[s.m].weapon.text,price:'',btn:'Take out',ok:true,act:()=>{ o.stones.splice(i,1); msg('The mineral breaks.',1.4); holdWeapon(S.weapon); }}));
+    if(o.stones.length<holes) for(const m of ownedMinerals().filter(m=>!o.stones.some(s=>s.m===m.id))){ const fee=DM.socket_fee_weapon[m.q];
+      rows.push({name:DM.qualities[m.q]+' '+MINS[m.id].name+' ('+m.n+')',r:m.q*2,sub:'Set it in your '+w.name+' · '+MINS[m.id].weapon.text+(MINS[m.id].weapon.later?' (later)':''),price:fee+' $',btn:'Set',ok:true,
+        act:()=>{ if(!pay(fee)) return; S.mat[m.k]--; o.stones.push({m:m.id,q:m.q}); SFX.forge?SFX.forge():SFX.good(); holdWeapon(S.weapon); renderInv(); }}); }
+    if(!rows.length) rows.push({name:`${w.name} : ${o.stones.length}/${holes} holes`,r:0,sub:'Bring minerals : Ember Crystals from your cave, the rest from the Underground.',price:'',btn:'—',ok:false,act:()=>{}});
+    return rows; }]);
+  return T; }; }
+
 // ----- 99_start.js
 // ===================== 99 START : always the last file. Everything above is loaded, so the loop can start
 const nMerged=sFlush(); farCullScan(); console.log('kingdom ready · merged meshes',nMerged,'· lights',LIGHT_SRC.length,'· solids',SOLIDS.length);

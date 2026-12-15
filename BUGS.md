@@ -139,3 +139,39 @@ Ce sont des choix faits avec le défaut du document, faciles à changer. **La r�
 | P72 | Le compteur « MEMBERS » | Caché jusqu'à ce qu'Old Moss rejoigne | `14_valley_flow.js` |
 | P73 | Les cinématiques | Bandes noires au format 2,35:1 pour toutes ; la boîte de dialogue reste au-dessus | `14_valley_flow.js` |
 | P74 | Le château | Une bannière grise sur sa grande tour, visible tout le jeu | `14_valley_flow.js` |
+
+## Étape 5 : choix en attente
+
+L'étape 5, « la couture et les armes » (sections 11, 12, 13, 14.1). Quand le document ne disait rien, on a pris un défaut simple. **La réponse de Patrick remplace le défaut.** Les chiffres sont dans `kingdom/data/` : on peut les changer sans toucher au code.
+
+| N° | Le choix | Ce qui a été fait en attendant | Où le changer |
+|---|---|---|---|
+| E5-1 | La rareté des tissus de créatures | Prise dans le document (ex. Gloomfur = Uncommon, vert). Les anciens noms de la démo restent dans le code : `twill` = Grey Wool, `cotton` = Linen, `fur` = Gloomfur, `hide` = Imp hide, `spore` = Glowcap felt | `data/fabrics.json` |
+| E5-2 | Le jute | Il existe, mais on ne peut pas encore en trouver. Le héros commence avec le Jute Shorts sur lui | `data/fabrics.json`, `jute` |
+| E5-3 | « 1 cuir » dans une recette | Veut dire : n'importe quel tissu du groupe cuir (Imp hide, cuir de rat mineur, cuir…) | `data/fabrics.json`, `leather_group` |
+| E5-4 | La limite de rareté de la machine | Elle regarde seulement le tissu principal de la pièce, pas le 2e tissu | `lockReason` dans `16b_sewing.js` |
+| E5-5 | Les cadeaux (Ember Coat, Glowcap Hood, Sacred Mantle) | La machine les coud même si le tissu est trop rare pour elle. On ne peut pas les porter : on les donne | `data/clothes.json` (`wearable`, `ignore_machine_rarity`) |
+| E5-6 | Les ciseaux du départ | Les Rusty Scissors viennent avec la Treadle Machine | `data/machines.json`, `shears.rusty` |
+| E5-7 | Le Sacred Mantle | 6 Gloomfur et niveau 2, comme le document (la démo en demandait 2). Le but de chasse affiche maintenant « n/6 » | `data/clothes.json`, `mantle` |
+| E5-8 | Les malus (stats négatives) | Ils ne changent pas avec la qualité. Seuls les bonus sont × la qualité | `data/machines.json`, `penalties_scale_with_quality` |
+| E5-9 | Le logo SDF | +5 Style sur chaque pièce qui le porte, et +20 % de valeur | `data/machines.json`, `quality` |
+| E5-10 | La ligne de coupe | La largeur des ciseaux × 3, sinon c'est presque impossible à la souris (6 px, c'est très mince) | `data/machines.json`, `minigame.tolerance_scale` |
+| E5-11 | Échap pendant le mini-jeu | Pendant l'intro : rien n'est coupé, le tissu reste dans le sac. Après : la pièce est cousue, les étapes pas faites valent 0 | `miniKey` dans `16b_sewing.js` |
+| E5-12 | Le temps de couture | Pas encore : il n'y a pas d'horloge de jeu. Les minutes par rareté sont gardées dans les données | `data/machines.json`, `sew_minutes_by_rarity` |
+| E5-13 | La sauvegarde | Pas encore : les pièces, les armes et le niveau disparaissent si on recharge la page | (étape à venir) |
+| E5-14 | L'XP | Seule la couture en donne : 10 × (rang + 1) × qualité. Pas d'XP pour les combats pour l'instant | `data/machines.json`, `xp_sew_per_rank` |
+| E5-15 | Hobb et l'Ember Coat | Il le prend peu importe la qualité | `data/clothes.json`, `ember` |
+| E5-16 | Le prix des armes Common chez Dagny | 30 $ chacune (le document ne donne pas de prix) | `data/weapons.json`, `buy_price` |
+| E5-17 | « Monter une arme d'un cran » | On donne l'ancienne arme + les matériaux + le prix : elle devient la nouvelle (ex. Nail Club → Goblin Hatchet) | `data/weapons.json`, `upgrade_from` |
+| E5-18 | Le temps de forge | Common : tout de suite. Uncommon : 1 heure de jeu = 30 secondes. Dagny la garde jusqu'à ton retour | `data/weapons.json`, `forge` |
+| E5-19 | Les familles d'armes | Portée = celle de la famille + 1,15 m (le corps). L'endurance et le nombre de coups du combo changent avec la famille. Toutes les armes utilisent encore le même geste (une seule animation de coup) | `data/weapons.json`, `families` |
+| E5-20 | D'où vient la ferraille (scrap) | Chaque goblin en lâche 1 | `killGoblin` dans `16d_weapons.js` |
+| E5-21 | Pas encore fait | Le temps de couture et la sauvegarde (voir E5-12, E5-13). Les pouvoirs qui attendent leur système : le double saut, la chute lente, le vol plané, la nage, la boue, la glace, la taille du sac, l'invisibilité, la vision de nuit, la peur, le clic droit (harpon, nuage de poison), les vrais projectiles, les îles, la Garde et le culte (étape 6). Les ronces de Blackwood n'existent pas encore, donc la machette ne coupe rien. La lueur de rareté des pièces au sol | — |
+| E5-22 | Les écrans | **I** ouvre l'inventaire (il remplace le petit panneau de stats). Le héros ne bouge pas pendant qu'un écran est ouvert. Gideon vend aussi les autres machines et ciseaux, avec un niveau minimum | `16c_inventory.js`, `16d_weapons.js` |
+| E5-23 | **Les pouvoirs faits** | Armes : repousse, assomme (les boss 1 fois toutes les 15 s), poison qui se cumule, saignement + bruit (les chiens à 40 m viennent), ralentit, gèle, acide (−Défense), ignore 30 % de la Défense, dégâts d'ombre (+25 % la nuit), vol de vie. Vêtements et sets : les Gloomhounds t'ignorent (set Gloomfur le jour, cape de la Pack Mother toujours ; jamais la Pack Mother ; si tu en frappes un, il se bat 10 s), +50 % au 1er coup après une roulade, Frost Gloves qui ralentissent, régénération du Moss Mantle en combat, immunités au poison et au froid | `16e_specials.js` |
+| E5-24 | Les armes 8 à 29 | Entrées avec les chiffres du tableau 12.3. Varn les forge à Ironroot quand Thane Gorrim s'est joint (frais et temps selon la rareté). Les matériaux qui n'existent pas encore sont nommés, leurs sources viendront avec leur biome. Les armes à distance frappent pour l'instant dans un cône étroit jusqu'à 30 m (pas de projectile) | `data/weapons.json`, `data/materials.json`, `shops.json` (`varn`) |
+| E5-25 | Varn forge à 110 % avec 3 Crystal Shards | Pas encore : il forge à 100 % | `data/weapons.json`, `forge.dwarf_quality` |
+| E5-26 | Le Moss Mantle (13.9) | Donné dans ton sac quand Old Moss se joint | `16e_specials.js` |
+| E5-27 | **Les teintures** (11.6) | Depuis l'inventaire (I), n'importe où (pas seulement à la machine). 1 teinture = 1 pièce. « wash » enlève la couleur. Les sources des teintures viendront avec leur biome. Le hoodie garde son motif de tissu | `data/dyes_minerals.json` |
+| E5-28 | **Les minéraux** (12.6) | Vêtements : posés par toi depuis l'inventaire, sans mini-jeu de sertissage pour l'instant. Armes : posés par Varn (50 / 150 / 400 $ selon Brut / Taillé / Pur). On peut en retirer un : il casse. Seul l'Ember Crystal brut se trouve déjà (ta grotte) ; il sert aussi au manteau de Hobb | `data/dyes_minerals.json`, `16f_dyes_minerals.js` |
+| E5-29 | **Les outils de Dagny** (les noms sont DÉCIDÉ) | Iron Needle 40 $ : la bande verte +25 %. Bone Needle 60 $ : 0,15 s de plus pour chaque coin. Tailor's Shears 120 $ : ligne de coupe 10 px et +3 % de coupe | `data/shops.json` (`dagny.tools`), `data/machines.json` (`shears.tailor`) |
