@@ -43,6 +43,16 @@ if(new URLSearchParams(location.search).has('bldtest')) setTimeout(()=>{ const L
     __bld.tp('thornhollow','vaults'); L('tp on',BLDTP.on);
     __sdf.hold(false); setTimeout(()=>{ L('in the vaults',JSON.stringify(__bld.where())); __sdf.hold(true); sim(20); L('after 20 frames',JSON.stringify(__bld.where()));
       __bld.tp('vaults','thornhollow'); __sdf.hold(false); setTimeout(()=>{ L('back home',JSON.stringify(__bld.where()));
-        S.st.chest.mat.timber=10; S.st.chest.mat.stone=5; S.money=20000; L('workshop lack',bldLack(1500,{timber:10}).join(',')||'none');
+        S.st.chest.mat.timber=10; S.st.chest.mat.stone=5; S.money=20000; L('workshop lack',bldLack(1500,{timber:10}).join(',')||'none'); S.st.chest.mat.timber=25;
+        loBuild('workshop'); talk(); loBuild('chapel'); talk(); L('adds',JSON.stringify(S.st.adds),'money',S.money,'chest',JSON.stringify(S.st.chest.mat));
+        addsTick(); L('workshop shown',ADD.workshop.g.visible,'solids on',ADD.chapel.solids.filter(x=>!x.off).length,'armory hidden',!ADD.armory.g.visible);
+        openChapel(); for(let k=0;k<3;k++) $('bld').querySelector('.row:not(.no):not(.on)').click(); L('pieces',JSON.stringify(S.st.chapelPieces),'cap',bldMemberCap(),'trust',bldTrustBonusPct()); bldClose();
+        L('lock : armory needs',bldLack(4000,{chitin:5,iron:5}).join(','));
         die(); setTimeout(()=>{ L('woke up',JSON.stringify(__bld.where()),'dead',player.dead); L('DONE'); },3200); },3400); },3400);
   }catch(e){ L('ERROR',e.message,e.stack.split('\n')[1]); } },1500);
+// ?play&probe&bldshot=thornhollow : stand in a cabin of yours for a screenshot (headless Chrome --screenshot)
+{ const q=new URLSearchParams(location.search), id=q.get('bldshot'); if(id&&q.has('probe')) setTimeout(()=>{ __sdf.hold(true); S.st.thornFound=true; S.st.thornLit=true;
+  for(const k of (q.get('own')||'thornhollow,vaults').split(',')) if(k) S.st.owned[k]=true; for(const k of (q.get('adds')||'').split(',')) if(k) S.st.adds[k]=1; if(q.has('pieces')) S.st.chapelPieces=BLD.chapel_pieces.map((_,i)=>i);
+  const c=CABINS[id]; if(c) bldPutHero(c.wake.p,c.wake.h+(+q.get('turn')||0),c.pocket||null); else bldPutHero(V3(THORNHOLLOW.x+(+q.get('dx')||0),0,THORNHOLLOW.z+(+q.get('dz')||0)),+q.get('h')||0);
+  __sdf.sim(200); if(q.has('cx')){ const T=THORNHOLLOW, y=hAt(T.x,T.z); camera.position.set(T.x+(+q.get('cx')),y+(+q.get('cy')),T.z+(+q.get('cz'))); camera.lookAt(T.x+(+q.get('lx')||0),y+1,T.z+(+q.get('lz')||0)); }
+  __sdf.draw(); console.log('[bld] shot',id); },1200); }
