@@ -682,7 +682,7 @@ const FRAME={north:{x:-1,z:0},south:{x:1,z:0},east:{x:0,z:-1},west:{x:0,z:1}};
 function docDir(dx,dz){ const n=-dx, e=-dz, a=Math.atan2(e,n); const W=['north','north-east','east','south-east','south','south-west','west','north-west'];
   return W[((Math.round(a/(Math.PI/4))%8)+8)%8]; }
 // ---------- world bounds (metres). The terrain grid, the hero clamp, the creature net and the minimap all follow these
-const WX0=-620, WX1=300, WZ0=-820, WZ1=215, CELL=2;
+const WX0=-1000, WX1=300, WZ0=-1300, WZ1=215, CELL=2;   // step 8 : grown doc north (x) and doc east (z) for the Moor, the Mire, the Random Forest and the Underground
 // ---------- the northern chain and the Peak (doc north = world -x). The ridge line is a heightfield ridge about 110 m high ;
 // its walkable foot is about 48 m inside the line. The Peak's summit stands just past the west edge of the grid
 const PEAK={x:-640,z:-200,h:240};
@@ -711,6 +711,30 @@ const WOODHUT={x:125,z:-625,w:9,d:8,ry:0};      // The Woodcutter's Hut, on the 
 const THORNHOLLOW={x:245,z:-770,w:8,d:6,ry:-.4};// Thornhollow Cottage, a hidden corner across the brook
 const HOUND_HOMES=[[40,-640],[150,-700],[-40,-700],[220,-600],[-130,-705]];   // the last one is nearest GCAMP : the Pack Mother's den
 const IMP_HOMES=[[0,-580],[190,-660],[-90,-770]];
+// ---------- step 8 (00.8, 7.2 to 7.14) : the rest of the island, biome by biome. Boxes in world metres (x0<x1, z0<z1).
+// The land past Blackwood is closed rock (about 75 m) except these boxes ; the passes below are the only ways between them.
+// 20_world8.js shapes the ground (biomeH, called by 02_terrain.js) ; the biome files (21_ to 29_) build what stands on it
+const MOOR={x0:-118,x1:330,z0:-1340,z1:-834};    // The Moor (7.2) : doc east of Blackwood, by the sea doc south and doc east
+const MOOR_SEA_X=246, EAST_SEA_Z=-1238;         // where the Moor slides into the sea
+const MIRE={x0:-600,x1:-146,z0:-1262,z1:-838};   // The Mire (7.5) : doc north of the Moor, in the middle of the island
+const RFOREST={x0:-962,x1:-618,z0:-1150,z1:-250};// The Random Forest (7.13) : doc north of the Mire, toward the Blood Quarter
+const UNDERGROUND={x0:-960,x1:-660,z0:-120,z1:140}; // The Underground (7.14) : a sealed hollow past the Peak, entered by fading in (never seen from outside)
+// the passes : a straight cut through the rock between two places (a and b, width w each side). h0/h1 : floor heights, or null = the ground at that end
+const BIOME_PASSES=[
+  {id:'bwgap',a:[126,-808],b:[128,-866],w:6,h0:17,h1:null},   // the one gap in Blackwood's doc east wall : the Moor road goes through
+];
+// the Moor's places
+const GREYFELL={x:100,z:-1068,r:6};             // Greyfell Tower : round, ruined, 18 m, black ivy, crows. The Bog Brute guards it
+const QUEENHILL={x:136,z:-1118,r:22,h:15,gate:-.62};   // the Queen's big anthill : a ring of earth (radius r, h high), open on one side (angle 'gate'), her crater inside
+const ANTHILLS=[[205,-1010,7],[-48,-1078,6],[62,-1192,8],[182,-1182,6],[-58,-890,6]];   // [x,z,height] the smaller anthills, worker ants round each
+const BLIGHTFIELD={x:194,z:-924,w:11,d:8,ry:.35}; // Blightfield Farm, by the road : a merchant
+const MILL={x:-46,z:-944,r:5,hill:5};           // Creakwind Mill, on a low butte near the old bridge
+const MILLSTONE={x:-34,z:-955,r:3.2};           // the big millstone, rolled out in front of the mill : the Millgrinder's nest
+const MOORBRIDGE={x:-8,z:-990};                 // the old stone bridge : the Moor road over the stream
+const SHEPHERD_RING={x:-72,z:-1172,r:12};       // a ring of standing stones in the mist ; one leans : the Stone Shepherd (Scroll Master)
+const MOORROAD_PTS=[[150,-575],[168,-612],[158,-662],[140,-722],[128,-778],[126,-826],[132,-872],[155,-905],[160,-945],[132,-984],[82,-1002],[30,-1000],[-8,-990],[-50,-1006],[-92,-1022]];   // out of Blackwood, doc east
+const MOORSTREAM_A=[[-100,-902],[-64,-934],[-30,-966],[-11.5,-985]];            // the stream, cut in two under the bridge
+const MOORSTREAM_B=[[-4.5,-995],[14,-1040],[28,-1100],[48,-1170],[88,-1228],[128,-1278]];
 // ---------- Dunmere (00.8, 5.2). Pads are reserved in 02_terrain.js before the house and shack loops
 const LOWMKT={x:16,z:102,w:16,d:13,ry:0};       // the Low market (reuses the old Rag Hut yard)
 const HOARD={x:-36,z:88,w:16,d:12,ry:.1};       // Mother Agathe's Hoard House
@@ -728,6 +752,7 @@ const HUTSPUR_PTS=[[150,-575],[134,-600],[WOODHUT.x+2,WOODHUT.z+5]];            
 const BROOK_PTS=[[-300,-650],[-150,-630],[0,-660],[120,-640],[280,-670]];           // the black brook : a 1.2 m groove, kind 'brook' (no ribbon)
 // ---------- step-4 story state : ONE namespace, S.st (08_game.js copies these in)
 const S_ST_DEFAULTS={scene:false,base:'cave',machine:'none',hobb:0,gateOpen:false,thornFound:false,thornhollowFound:false,bramNote:false,binSpins:0,firstFurOk:false,agatheGift:false,patterns:{ember:false},cultOpen:false};
+S_ST_DEFAULTS.step8={maps:{},queen:false,grinder:false,shepherd:false};   // step 8 : the biomes' story state (one sub-object, so the other steps' fields stay apart)
 function freshSt(){ return JSON.parse(JSON.stringify(S_ST_DEFAULTS)); }
 // ---------- new fabrics and the Ember Coat (one id each)
 FABRICS.oldfur={n:'Old Fur',c:0x6e5a48,r:0,say:'Stiff, smells of attic. Still warm.'};
@@ -777,7 +802,7 @@ function valleyH(x,z,h){
   h=lerp(h,-6,smooth((x-222)/40)*smooth((z+497)/10));               // doc south : the valley slides into the sea
   const bw=smooth((-z-508)/16); if(bw>0) h=lerp(h,17+(fbm2(x*.02+7,z*.02)-.5)*8,bw);   // Blackwood's floor
   { const r=1-smooth((Math.abs(z-RIDGE_Z)-2)/7); if(r>0) h+=r*9*smooth((Math.abs(x-BARRIER.x-3)-10)/8); }   // the bank, open at the barrier
-  if(z<-500) h+=60*smooth((-x-296)/16)+45*smooth((x-266)/14)+45*smooth((-z-790)/14);   // Blackwood's rims
+  h=biomeH(x,z,h);                                                  // Blackwood's rims, then the land past them (step 8, 20_world8.js)
   const d=chainD(x,z); if(d<48) h+=CHAIN_H*(1-smooth((d-8)/40))*(.8+fbm2(x*.025+3,z*.025)*.4);
   const dp=Math.hypot(x-PEAK.x,z-PEAK.z); if(dp<115) h+=PEAK.h*(1-smooth((dp-20)/95));
   return h; }
@@ -789,7 +814,8 @@ function addRoad(ctrl,w,kind,name){ const curve=new THREE.CatmullRomCurve3(ctrl.
   const r={pts,w,kind,name}; ROADS.push(r); return r; }
 const MAIN=addRoad([[4,124],[-3,108],[8,88],[-4,70],[6,50],[-2,30],[10,10],[0,-10],[-12,-32],[4,-56],[-6,-80],[2,-102],[0,-122],[0,-141]],7,'main','the King\'s Road');
 const CAVEPATH=addRoad(CAVEPATH_PTS,4.5,'dirt','the cave path');   // the old Blackwood path, on to your cave (the safe path, 7.3)
-const MOORROAD=addRoad([[2,-30],[30,-34],[62,-46],[95,-58],[128,-66],[150,-72],[165,-58],[160,-30],[140,-14],[112,-20],[88,-38],[62,-46]],5,'dirt','the Moor road');
+const SOUTHTRACK=addRoad([[2,-30],[30,-34],[62,-46],[95,-58],[128,-66],[150,-72],[165,-58],[160,-30],[140,-14],[112,-20],[88,-38],[62,-46]],5,'dirt','the south track');   // (the old 'Moor road' loop : step 8 moved the name to the real Moor)
+const MOORROAD=addRoad(MOORROAD_PTS,4.5,'dirt','the Moor road');   // step 8 : out of Blackwood to the Moor (7.2)
 const HOLLOWPATH=addRoad([[-95,28],[-104,0],[-100,-30],[-112,-62],[-118,-95],[-124,-125],[-130,-150],[-134,-164]],4,'dirt','the Hollow path');
 const DEEPROAD=addRoad([[165,-58],[174,-84],[170,-110],[163,-128],[160,-138]],5,'dirt','the Deep road');
 const SHOREPATH=addRoad([[-60,118],[-30,114],[-3,110],[30,116],[56,124]],4,'dirt','the shore');
@@ -797,6 +823,7 @@ const SHOREPATH=addRoad([[-60,118],[-30,114],[-3,110],[30,116],[56,124]],4,'dirt
 const EXITROAD=addRoad(EXITROAD_PTS,4.5,'dirt','the old road');
 const BWTRAIL=addRoad(BWTRAIL_PTS,3,'dirt','the Blackwood trail'), HUTSPUR=addRoad(HUTSPUR_PTS,2.6,'dirt','the hut path');
 const BROOK=addRoad(BROOK_PTS,3,'brook','the black brook'); for(const p of BROOK.pts) p.h-=1.2;
+biomeRoads();                                                       // step 8 : the biomes' roads and streams (20_world8.js)
 // road samples bucketed for quick distance queries
 const RB={}; const rbk=(x,z)=>Math.floor(x/10)+','+Math.floor(z/10);
 for(const r of ROADS) r.pts.forEach((p,i)=>{ const k=rbk(p.x,p.z); (RB[k]=RB[k]||[]).push({p,r,i}); });
@@ -846,7 +873,7 @@ function reservePads(){
   addPad(CASTLE.x,CASTLE.z,CASTLE.w+20,CASTLE.d+20,0,2,16,43.5);
   reservePads();
   addPad(PLAZA.x,PLAZA.z,26,22,0,1,7);
-  addPad(128,-94,22,22,0,1,9); // the ruined tower on the moor
+  biomePads();                 // step 8 : the biomes' pads (20_world8.js ; the old moor ruin moved there as Greyfell Tower)
   addPad(HEART.x,HEART.z,18,18,0,1,6); addPad(IRONROOT.x,IRONROOT.z+12,36,24,0,2,8); // the crystal heart, the dwarf court
   // the chapel + market stalls come first so houses make room
   HOUSES.push({...addPad(-36,-46,12,18,.25,2,6),chapel:true,wealth:3,fl:1,roof:'slate'});
@@ -912,9 +939,10 @@ const terrain=(()=>{
     if(x>85&&z>-300) c.lerp(n2>.5?MOOR1:MOOR2,smooth((x-85)/30)*.75*smooth((z+300)/40));
     { const g=glimK(x,z); if(g>0) c.lerp(n2>.58?GLM2:n>.55?GLM3:GLM1,g*.85); }
     if(z<-500){ const b=smooth((-z-510)/12); if(b>0) c.lerp(n2>.55?BW2:BW1,b*.85); }
+    biomeTint(c,x,z,h,n,n2);                                          // step 8 : the biomes' ground colours (20_world8.js)
     if(z>60&&z<118&&x>-90) c.lerp(n>.45?MUD:DIRT,smooth((z-60)/16)*.55*(1-smooth((z-112)/8)));
     { const hk=hollowK(x,z); if(hk>0) c.lerp(n2>.58?HOL2:n>.5?HOL3:HOL1,smooth(hk*1.4)*.92); const ik=1-smooth((Math.hypot(x-IRONROOT.x,z-IRONROOT.z)-24)/22); if(ik>0) c.lerp(ASH,ik*.7); }
-    const sl=Math.hypot(hr-hl,hu-hd)/(2*CELL); if(sl>.55) c.lerp(ROCK,smooth((sl-.55)/.4));
+    const sl=Math.hypot(hr-hl,hu-hd)/(2*CELL); if(sl>.55) c.lerp(ROCK,smooth((sl-.55)/.4)*(1-biomeNoRock(x,z)));   // step 8 : an anthill's steep earth stays ochre (20_world8.js)
     const shore=z>coastZ(x)-18||x>205; if(h<3.2&&shore) c.lerp(SAND,smooth((3.2-h)/1.6)); if(h<.6&&shore) c.lerp(WET,smooth((.6-h)/1));
     const hm=hollowK(x,z)>.2?HMUD:DIRT; const rw=ROADW[k]; if(rw>0){ const nr=roadNear(x,z); c.lerp(nr.r&&nr.r.kind==='brook'?BROOKC:hm,rw*.85); }
     for(const p of padsAt(x,z)){ if(inPad(p,x,z,p.margin+2)){ c.lerp(hm,.35); break; } }
@@ -2011,7 +2039,7 @@ const SHROOM_MAT2=new THREE.MeshLambertMaterial({color:0x0a2a30,emissive:new THR
   fr.geo(G('logSeat',()=>new THREE.CylinderGeometry(.35,.38,3.2,7)),BARK,3.4,.35,1.2,0,.4,Math.PI/2);
   FIRES.push({x:GLADE.x,y:y+.35,z:GLADE.z,s:1.4,big:true}); lightSrc(GLADE.x,y+1.6,GLADE.z,0xff7a2a,90,2.5); addSolid(GLADE.x,GLADE.z,2.4,2.4); }
 // ---------- ruined tower on the moor + graves
-const RUIN={x:128,z:-94};
+const RUIN={x:GREYFELL.x,z:GREYFELL.z};   // step 8 : the demo's moor ruin is Greyfell Tower now (7.2), on the real Moor
 { const y=hAt(RUIN.x,RUIN.z), fr=new Frame(RUIN.x,y,RUIN.z,.3); const R=5;
   const g=new THREE.CylinderGeometry(R,R*1.05,16,14,6,true); const p=g.attributes.position; for(let i=0;i<p.count;i++){ const yy=p.getY(i), a=Math.atan2(p.getX(i),p.getZ(i)); if(yy>0) p.setY(i,yy-(Math.sin(a*3)*.5+.5)*9-Math.random()*1.5); } g.computeVertexNormals();
   const uv=g.attributes.uv; for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*R*6.28/2.5,uv.getY(i)*16/2.5);
@@ -3872,6 +3900,7 @@ const mapBase=(()=>{ const S2=Math.min(2,900/Math.max(WX1-WX0,WZ1-WZ0)), W=Math.
   const ground=document.createElement('canvas'); ground.width=W; ground.height=H; const gg0=ground.getContext('2d');
   const id=gg0.createImageData(W,H); for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const wx=WX0+x/S2, wz=WZ0+y/S2; const h=hAt(wx,wz); const i=(y*W+x)*4;
     let r,gg,b; if(h<.2){ r=10;gg=30;b=70; } else if(wz<RIDGE_Z-4&&wx>BLACKWOOD.x0-10){ r=30;gg=24;b=44; } else { const k=clamp(h/60,0,1); r=40+k*30; gg=48+k*20; b=36+k*30; const gk=glimK(wx,wz); if(gk>0){ r=lerp(r,52,gk*.6); gg=lerp(gg,36,gk*.6); b=lerp(b,70,gk*.6); } }
+    { const bc=biomeMapC(wx,wz,h); if(bc){ r=bc[0]; gg=bc[1]; b=bc[2]; } }   // step 8 : the biomes past Blackwood (20_world8.js)
     id.data[i]=r; id.data[i+1]=gg; id.data[i+2]=b; id.data[i+3]=255; }
   gg0.putImageData(id,0,0);
   const c=document.createElement('canvas'); c.width=W; c.height=H; const g=c.getContext('2d'); const P=(x,z)=>[(x-WX0)*S2,(z-WZ0)*S2];
@@ -3940,7 +3969,7 @@ const BEAST_K={imp:{hp:55,h:1.3,chase:5.4,walk:1.7,reach:2.1,wind:.4,strike:.22,
 function spawnBeast(kind,x,z,v){ const K=BEAST_K[kind], g=makeBeast(kind,K.h,v); scene.add(g);
   const c={kind:'beast',bk:kind,K,g,home:V3(x,0,z),pos:V3(x+RS(-3,3),0,z+RS(-3,3)),hp:K.hp,max:K.hp,state:'wander',t:RS(0,3),cd:0,tgt:null,vel:V3(),dead:false,seen:false,h:RS(0,6),staggerAcc:0};
   c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); CREATURES.push(c); return c; }
-if(KIT_OK){ for(const [x,z] of IMP_HOMES) for(let i=0;i<3;i++) spawnBeast('imp',x+RS(-5,5),z+RS(-5,5),1+i%3); spawnBeast('brute',128,-84,1); }
+if(KIT_OK){ for(const [x,z] of IMP_HOMES) for(let i=0;i<3;i++) spawnBeast('imp',x+RS(-5,5),z+RS(-5,5),1+i%3); spawnBeast('brute',GREYFELL.x+4,GREYFELL.z+12,1); }   // step 8 : the Bog Brute guards Greyfell Tower (7.2)
 
 // the Hollow Rider : skeleton on a spectral horse, the Moor at night
 const RIDER=(()=>{ const g=new THREE.Group(); const horse=makeQuad({kind:'horse',h:1.6,mat:ghostMat(0x3ab8ff,1),eye:0x9af0ff}); g.add(horse);
@@ -3948,7 +3977,7 @@ const RIDER=(()=>{ const g=new THREE.Group(); const horse=makeQuad({kind:'horse'
   su.legs.forEach((L,i)=>{ L.rotation.set(-1.25,0,(i?-1:1)*.35); L.userData.knee.rotation.x=1.6; }); su.arms[0].rotation.set(-.7,0,.2); su.arms[0].userData.elbow.rotation.x=-.8;
   const sword=makeGreatsword(); sword.rotation.x=Math.PI/2; sword.position.y=-.06; su.hands[1].add(sword);
   scene.add(g); g.visible=false;
-  const c={kind:'rider',g,horse,sk,sword,pos:V3(MOORROAD.pts[0].x,0,MOORROAD.pts[0].z),hp:240,max:240,state:'patrol',t:0,cd:0,wp:0,h:0,speed:0,dead:false,seen:false,vis:0,staggerAcc:0,slashed:false};
+  const c={kind:'rider',g,horse,sk,sword,pos:V3(riderPath()[0].x,0,riderPath()[0].z),hp:240,max:240,state:'patrol',t:0,cd:0,wp:0,h:0,speed:0,dead:false,seen:false,vis:0,staggerAcc:0,slashed:false};
   compactRig(c.g); CREATURES.push(c); return c; })();
 // ---------- Old Moss
 const MOSS_G=makeOldMoss(); MOSS_G.position.set(GLADE.x+2.6,hAt(GLADE.x+2.6,GLADE.z+1.2),GLADE.z+1.2); MOSS_G.rotation.y=-1.9; compactRig(MOSS_G); scene.add(MOSS_G); MOSS_G.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
@@ -4108,7 +4137,7 @@ function updateRider(c,dt,t){
       else if(c.tele!=null&&c.hitT==null){ c.tele+=dt; if(d>RIDER_K.warn_at_m+5) c.tele=null; }
       if(c.tele!=null&&c.hitT==null&&c.tele>=RIDER_K.warn_min_s&&d<RIDER_K.slash_at_m&&!c.slashed){ c.slashed=true; su.swingT=su.swingD=.34; SFX.slash(); c.hitT=RIDER_K.hit_delay_s;
         c.state='pass'; c.t=1.3; c.passTo=V3(c.pos.x+dx/(d||1)*16,0,c.pos.z+dz/(d||1)*16); } if(d>6) c.slashed=false; } }
-  else { $('boss').classList.toggle('on',false); c.state='patrol'; if(c.hitT==null) c.tele=null; const P=MOORROAD.pts; let wp=P[c.wp]; if(dxz(c.pos,wp)<2.5){ c.wp=(c.wp+3)%P.length; wp=P[c.wp]; } target=wp; sp=5.5; }
+  else { $('boss').classList.toggle('on',false); c.state='patrol'; if(c.hitT==null) c.tele=null; const P=riderPath(); let wp=P[c.wp]; if(dxz(c.pos,wp)<2.5){ c.wp=(c.wp+3)%P.length; wp=P[c.wp]; } target=wp; sp=5.5; }
   if(target){ const tx=target.x-c.pos.x, tz=target.z-c.pos.z; c.h+=angDiff(Math.atan2(tx,tz),c.h)*Math.min(1,dt*(c.state==='pass'?1.2:3)); }
   c.speed=lerp(c.speed,sp,Math.min(1,dt*2)); c.pos.x+=Math.sin(c.h)*c.speed*dt; c.pos.z+=Math.cos(c.h)*c.speed*dt; collide(c.pos,1.0);
   c.pos.x=clamp(c.pos.x,0,185); c.pos.z=clamp(c.pos.z,-125,10);
@@ -5166,6 +5195,482 @@ function s1Finish(skip){ if(!SC.on) return; SC.on=false;
   renderGoals(); renderInv(); renderLife(); renderMoney();
   setTimeout(()=>msg('<small style="font-size:12px;letter-spacing:.3em;color:#ffcf7a">FIRST GOAL</small><br>Fetch your sewing machine.<br><small style="font-size:12px;opacity:.7">J · journal</small>',4.5),skip?900:300); }
 { const _ul=updateLights; updateLights=function(dt,focus){ _ul(dt,focus); sceneTick(dt); kingFlagTick(); }; }
+
+// ----- 20_world8.js
+// ===================== 20 WORLD 8 : step 8 ("Le reste de l'île"), the shared part. The ground past Blackwood (biomeH, called by
+// 02_terrain.js while it builds the height grid), the biomes' roads, pads and ground colours, each biome's light, fog and sky (16.4),
+// the zone names, the far mountains, and the small helpers every biome's creatures use.
+// IMPORTANT : biomeH, landH, biomeRoads, biomePads, biomeTint and biomeMapC run BEFORE this file (from 02 and 07). They are function
+// declarations and read only 01e constants ; what they keep goes in 'var' slots (a 'const' here is not ready yet when they run).
+var BIOME_R, BIOME_TINT;
+function boxK(x,z,b,e){ return smooth((x-b.x0)/e)*smooth((b.x1-x)/e)*smooth((z-b.z0)/e)*smooth((b.z1-z)/e); }
+function segDT(x,z,a,b){ const vx=b[0]-a[0], vz=b[1]-a[1], L=vx*vx+vz*vz||1, t=clamp(((x-a[0])*vx+(z-a[1])*vz)/L,0,1); return [Math.hypot(x-a[0]-vx*t,z-a[1]-vz*t),t]; }
+// ---------- the ground. Blackwood keeps its doc north and doc south rims ; its doc east edge is now a thick wall of rock with one gap
+function biomeH(x,z,h){
+  if(z>-498&&x>-598) return h;
+  if(z<-500) h+=(60*smooth((-x-296)/16)+45*smooth((x-266)/14))*(1-smooth((-z-812)/6));
+  const far=Math.max(smooth((-z-816)/6),smooth((-x-604)/8)); if(far<=0) return h;
+  return lerp(h,landH(x,z,true),far); }
+// the land past the old valley : closed rock, the biome boxes, the passes. pass=false : without the passes (their own end heights)
+function landH(x,z,pass){
+  const n=fbm2(x*.012+11,z*.012-4), n2=fbm2(x*.045+3,z*.045+8);
+  let h=72+n*34+(n2-.5)*6;                                          // the closed rock
+  h=lerp(h,-6,Math.max(smooth((z-150)/40),smooth((x-288)/12),smooth((-z-1286)/12)));   // the rock goes down into the sea at the edges
+  let k;
+  if((k=boxK(x,z,MOOR,14))>0){ let m=19+(n-.5)*16+(n2-.5)*3;       // the Moor : low rolling heath
+    { const d=Math.hypot(x-MILL.x,z-MILL.z); m+=MILL.hill*(1-smooth((d-MILL.r*2.2)/16)); }   // Creakwind Mill's butte
+    { const d=Math.hypot(x-QUEENHILL.x,z-QUEENHILL.z), a=Math.atan2(x-QUEENHILL.x,z-QUEENHILL.z), g=Math.abs(angDiff(a,QUEENHILL.gate));   // the Queen's anthill : a ring with a crater, open at the gate
+      const dr=d-QUEENHILL.r*.72, ring=(1-smooth((Math.abs(dr)-QUEENHILL.r*.12)/(QUEENHILL.r*(dr>0?.5:.3))))*smooth((g-.16)/.14); m+=QUEENHILL.h*ring; if(d<QUEENHILL.r*.6) m=lerp(m,m-1.2,1-smooth(d/(QUEENHILL.r*.5))); }
+    m=lerp(m,-6,smooth((x-MOOR_SEA_X)/34)); m=lerp(m,-6,smooth((EAST_SEA_Z-z)/30)); h=lerp(h,m,k); }
+  if((k=boxK(x,z,MIRE,16))>0){ let m=4.6+(n2-.5)*1.4;             // the Mire : a knee-deep basin (its water is the Mire file's)
+    if(typeof MIRE_ISLES!=='undefined') for(const [ix,iz,ir] of MIRE_ISLES){ const d=Math.hypot(x-ix,z-iz); if(d<ir+10) m=Math.max(m,lerp(7.6+(n2-.5),m,smooth((d-ir+2)/8))); }
+    h=lerp(h,m,k); }
+  if((k=boxK(x,z,RFOREST,16))>0) h=lerp(h,32+(n-.5)*22+(n2-.5)*3,k);   // the Random Forest : rolling woodland, higher up
+  if((k=boxK(x,z,UNDERGROUND,18))>0) h=lerp(h,24+(n-.5)*14+(n2-.5)*4,k);   // the Underground : a closed hollow
+  if(pass) for(const P of BIOME_PASSES){ const [d,t]=segDT(x,z,P.a,P.b); if(d>P.w+10) continue;
+    if(P._h0==null){ P._h0=P.h0??landH(P.a[0],P.a[1],false); P._h1=P.h1??landH(P.b[0],P.b[1],false); }
+    const ph=lerp(P._h0,P._h1,smooth(t)), kk=1-smooth((d-P.w)/10); if(ph<h) h=lerp(h,ph,kk); }
+  return h; }
+// is (x,z) in the land past the old valley (where the biome colours and the minimap colours take over)
+function farLand(x,z){ return z<-816||x<-604; }
+// ---------- roads and streams (from 02, before the road buckets). A stream is a 'brook' : a groove with no ribbon, always going down
+function biomeRoads(){ BIOME_R={};
+  const stream=(pts,name)=>{ const r=addRoad(pts,3,'brook',name); let lo=1e9; for(const p of r.pts){ lo=Math.min(lo,p.h); p.h=lo-1.3; } return r; };
+  BIOME_R.moorA=stream(MOORSTREAM_A,'the moor stream'); BIOME_R.moorB=stream(MOORSTREAM_B,'the moor stream'); }
+// ---------- pads (from 02, before the height grid)
+function biomePads(){
+  addPad(GREYFELL.x,GREYFELL.z,24,24,0,1,9);                                       // Greyfell Tower (the demo's ruin, moved)
+  { const P=BLIGHTFIELD; addPad(P.x,P.z,26,22,P.ry,1,7); }                          // Blightfield Farm : the yard
+  addPad(MILL.x,MILL.z,14,14,0,1,8);                                                // Creakwind Mill, on its butte
+  addPad(MILLSTONE.x,MILLSTONE.z,12,12,0,1,6,PADS[PADS.length-1].h);
+  addPad(SHEPHERD_RING.x,SHEPHERD_RING.z,30,30,0,1,8); }                            // the Stone Shepherd's ring
+// ---------- ground colours (from 02's colour loop)
+// where the slope must not turn the ground to grey rock (the anthills are steep earth)
+function biomeNoRock(x,z){ const d=Math.hypot(x-QUEENHILL.x,z-QUEENHILL.z); return 1-smooth((d-QUEENHILL.r*1.05)/6); }
+function biomeTint(c,x,z,h,n,n2){ if(!farLand(x,z)&&!(z<-780&&Math.abs(x-126)<20)) return;
+  if(!BIOME_TINT){ const C=v=>new THREE.Color(v); BIOME_TINT={rock:C(0x3e3a40),rock2:C(0x4c4648),heather:C(0x5a3e5e),dead:C(0x7a7650),heath:C(0x4e5038),ochre:C(0x8a5a34),sand:C(0x8a7a58),
+    mud:C(0x1e2418),weed:C(0x4a6a24),bank:C(0x2e3424),moss:C(0x3e4a2c),leaf:C(0x2a3a1c),leaf2:C(0x3a4a20),ug:C(0x2e2620),ug2:C(0x1e1814)}; }
+  const T=BIOME_TINT, far=Math.max(smooth((-z-812)/10),smooth((-x-600)/10)); if(far<=0) return;
+  c.lerp(n2>.5?T.rock:T.rock2,far*.9);
+  let k;
+  if((k=boxK(x,z,MOOR,14))>0){ const m=n2>.62?T.heather:n>.52?T.dead:n2<.36?T.heather:T.heath; c.lerp(m,k*.92);
+    const dq=Math.hypot(x-QUEENHILL.x,z-QUEENHILL.z); if(dq<QUEENHILL.r*1.15) c.lerp(T.ochre,k*(1-smooth((dq-QUEENHILL.r)/(QUEENHILL.r*.2)))*.85); }
+  if((k=boxK(x,z,MIRE,16))>0) c.lerp(h<5.4?(n2>.55?T.weed:T.mud):n2>.5?T.moss:T.bank,k*.92);
+  if((k=boxK(x,z,RFOREST,16))>0) c.lerp(n2>.55?T.leaf2:T.leaf,k*.9);
+  if((k=boxK(x,z,UNDERGROUND,18))>0) c.lerp(n2>.5?T.ug:T.ug2,k*.95);
+  if(h<3.2&&(x>200||z<-1200)) c.lerp(T.sand,smooth((3.2-h)/1.6)); }
+// the minimap's ground colour past the old valley (07_ui.js) : null = keep the usual one
+function biomeMapC(x,z,h){ if(!farLand(x,z)||h<.2) return null;
+  if(boxK(x,z,MOOR,14)>.5) return [78,62,70]; if(boxK(x,z,MIRE,16)>.5) return [34,52,30]; if(boxK(x,z,RFOREST,16)>.5) return [30,56,30];
+  if(boxK(x,z,UNDERGROUND,18)>.5) return [20,16,14]; return [44,40,46]; }
+// ---------- the far mountains (02) had cones standing where the new land is : rebuilt past the new edge of the grid
+(function farMountains8(){ const geos=[], top=new THREE.Color(1,1,1), base=new THREE.Color(.62,.6,.7), RSd=(i)=>((i*7919)%97+97)%97/97;
+  const cone=(x,z,r,h,seg=9)=>{ const g=new THREE.ConeGeometry(r,h,seg,6,true); jitter(g,r*.12); g.translate(x,h/2-30,z); const p=g.attributes.position, cl=new Float32Array(p.count*3), cc=new THREE.Color();
+    for(let i=0;i<p.count;i++){ cc.copy(base).lerp(top,clamp((p.getY(i)+30)/h,0,1)); cl[i*3]=cc.r; cl[i*3+1]=cc.g; cl[i*3+2]=cc.b; } g.setAttribute('color',new THREE.BufferAttribute(cl,3)); g.deleteAttribute('uv'); g.deleteAttribute('normal'); geos.push(g.index?g.toNonIndexed():g); };
+  for(let z=-1250;z<=250;z+=110) cone(WX0-170+RSd(z)*40,z,160,170+RSd(z+3)*120);   // doc north : the Blood Quarter's and the Whitepeaks' heights, far behind
+  cone(WX0-260,-300,240,420,11); cone(WX0-200,-800,200,300);
+  const old=FARMTN.geometry; FARMTN.geometry=mergeGeometries(geos); old.dispose(); })();
+
+// ---------- each biome's light, fog and sky (16.4). Weight = how deep the camera's focus is in the box ; the day/night mix stays the game's
+const BIOME_ATMO=[
+  {id:'moor',box:MOOR,e:40,fog:[0xa8a080,0x2a3040],dens:[.0058,.0072],sky:0x6e6a80,mist:0x9a9aa0,hemi:.95,moon:.7,top:0x4e4e5a},
+];
+const BLIND={t:0,col:new THREE.Color(0xd8d4c8),dens:.09};    // flour dust, a summoned fog : you see 5 to 10 m for a few seconds
+const _w8c=new THREE.Color(), _w8c2=new THREE.Color();
+function biomeWeights(p){ const out={}; for(const A of BIOME_ATMO) out[A.id]=boxK(p.x,p.z,A.box,A.e); return out; }
+function biomeAtmo(dt,focus){ const k=smooth(S.nightK||0);
+  for(const A of BIOME_ATMO){ const w=boxK(focus.x,focus.z,A.box,A.e); if(w<=.001) continue;
+    _w8c.set(A.fog[0]).lerp(_w8c2.set(A.fog[1]),k); scene.fog.color.lerp(_w8c,w); scene.fog.density=lerp(scene.fog.density,lerp(A.dens[0],A.dens[1],k),w);
+    if(A.sky!=null){ _w8c.set(A.sky).multiplyScalar(lerp(1,.35,k)); SKYU.hor.value.lerp(_w8c,w*.75); SKYU.mid.value.lerp(_w8c,w*.55); SKYU.cd.value.lerp(_w8c2.set(A.mist??A.sky).multiplyScalar(lerp(.9,.3,k)),w*.6); }
+    if(A.stars!=null){ SKYU.stars.value=lerp(SKYU.stars.value,A.stars,w); SKYU.aur.value=lerp(SKYU.aur.value,0,w); }
+    hemi.intensity*=lerp(1,A.hemi??1,w); if(A.moon!=null) moon.intensity*=lerp(1,A.moon,w);
+    if(A.top!=null){ SKYU.top.value.lerp(_w8c.set(A.top),w); SKYU.mid.value.lerp(_w8c,w); SKYU.hor.value.lerp(_w8c,w); } }
+  if(BLIND.t>0){ BLIND.t-=dt; const b=clamp(BLIND.t/.6,0,1); scene.fog.color.lerp(BLIND.col,b*.85); scene.fog.density=lerp(scene.fog.density,BLIND.dens,b); }
+  WATERU.fogC.value.copy(scene.fog.color); WATERU.fogD.value=scene.fog.density; }
+{ const _ul=updateLights; updateLights=function(dt,focus){ if(GAME.state!=='title') biomeAtmo(dt,focus); return _ul(dt,focus); }; }
+// ---------- zone names : the biomes, then the old ones (the valley's doc south band was called 'the Moor' in the demo : it is the South Downs now)
+const ZONES8=[];   // {name, test(p)} : the biome files add theirs, the first match wins
+{ const _zn=zoneName; zoneName=function(p){ for(const Z of ZONES8) if(Z.test(p)) return Z.name; const n=_zn(p); return n==='THE MOOR'?'THE SOUTH DOWNS':n; }; }
+ZONES8.push({name:'BLACKWOOD',test:p=>p.z<-806&&p.z>-834&&Math.abs(p.x-126)<16});
+
+// ---------- the creatures' shared bits (on top of 06c's vSpawn, vMelee, vSign...)
+// a balance entry may give a difficulty range : each one placed gets its own difficulty inside it (edge of the biome low, deep high)
+function bStats(key,diff){ const B=BAL.creatures[key]; if(diff==null||B.health) return creatureStats(key); const d0=B.difficulty; B.difficulty=Math.round(diff); const st=creatureStats(key); B.difficulty=d0; return st; }
+function bSpawn(kind,key,g,x,z,o={}){ const [px,pz]=vFree(x,z,o.rad||.6); const c=vSpawn(kind,key,g,px,pz,o); if(o.diff!=null){ const st=bStats(key,o.diff); c.hp=c.max=st.health; c.def=st.defense; c.diff=Math.round(o.diff); } return c; }
+// how deep (0 at the edge, 1 in the middle) a point is in a box : the difficulty goes from the biome's edge value to its deep value
+function bDepth(x,z,b){ const m=Math.min(x-b.x0,b.x1-x,z-b.z0,b.z1-z), r=Math.min(b.x1-b.x0,b.z1-b.z0)/2; return clamp(m/r,0,1); }
+function bDiff(key,depth){ const R=BAL.creatures[key].difficulty_range||[BAL.creatures[key].difficulty,BAL.creatures[key].difficulty]; return lerp(R[0],R[1],depth); }
+// a ground attack announced by a ring that fills (10.9.7 : never less than 0.4 s). Owned by a creature, ticked by it
+function bAoe(c,x,z,r,wind,dmg,min,o={}){ (c.aoes=c.aoes||[]).push({x,z,r,wind,t:wind,dmg,min,o,sign:(c.signs=c.signs||[]).find(s=>!s.visible&&!s.userData.busy)||(()=>{ const s=vSignMake(o.col||0xff7a3a); c.signs.push(s); return s; })()});
+  const A=c.aoes[c.aoes.length-1]; A.sign.userData.busy=true; return A; }
+function bTickAoe(c,dt){ if(!c.aoes) return; for(let i=c.aoes.length-1;i>=0;i--){ const A=c.aoes[i]; A.t-=dt; vSignShow(A.sign,A.x,A.z,A.r,1-A.t/A.wind);
+    if(A.t<=0){ A.sign.visible=false; A.sign.userData.busy=false; c.aoes.splice(i,1);
+      const p=V3(A.x,hAt(A.x,A.z)+.3,A.z); burst(p,A.o.col||0xff7a3a,40,6,.8); SHAKE=Math.max(SHAKE,dxz(player.pos,p)<A.r+6?.6:.15);
+      if(!c.dead&&dxz(player.pos,p)<A.r&&!player.iframe&&!(A.o.jump&&player.hop>.5)){ if(hurtPlayer(A.dmg,p,A.min||0)){ if(A.o.fx) A.o.fx(); } }
+      if(A.o.then) A.o.then(A); } } }
+function bClearAoe(c){ if(c.aoes) for(const A of c.aoes){ A.sign.visible=false; A.sign.userData.busy=false; } c.aoes=[]; }
+// the boss bar (the Hollow Rider's), lent to a big one while you fight it
+function bBossBar(c,on){ const el=$('boss'); if(!el) return; if(on){ el.classList.add('on'); el.querySelector('.n').textContent=c.bname.toUpperCase(); el.querySelector('i').style.width=Math.max(0,c.hp/c.max*100)+'%'; c.barOn=true; }
+  else if(c.barOn){ el.classList.remove('on'); el.querySelector('.n').textContent='THE HOLLOW RIDER'; c.barOn=false; } }
+// dead : falls, then comes back after its respawn time once you are away
+function bDead(c,dt,away=50,fall=vFall){ c.respawn-=dt; bClearAoe(c); if(c.g.visible) fall(c,dt); if(c.respawn<=0&&dxz(player.pos,c.home)>away){ vRevive(c,c.state0||'idle'); c.angry=false; if(c.onRevive) c.onRevive(c); } }
+function bFar(c,show=110){ const d=dxz(c.pos,camera.position); c.g.visible=d<show; return d>show+20&&c.state!=='chase'&&!vBusy(c); }
+// a dying Scroll Master or story boss does not die : onDie(c) answers true to keep it standing (it yields instead)
+{ const _kc=killCreature; killCreature=function(c){ if(c.onDie&&c.onDie(c)) return; return _kc(c); }; }
+
+// ---------- bodies : the ant (workers, soldiers, the Wingguard, the Queen, the Millgrinder). Unit size : about 2.3 m long, 1 m high
+const ANT_G={};
+function antGeo(k,f){ return ANT_G[k]||(ANT_G[k]=f()); }
+function makeAnt(o){ const g=new THREE.Group(), body=new THREE.Group(), u=g.userData; g.add(body); body.position.y=.62; u.body=body; u.phase=Math.random()*6; u.legs=[]; u.kind='ant';
+  const skin=new THREE.MeshLambertMaterial({color:o.col,emissive:new THREE.Color(o.sheen||0x000000),emissiveIntensity:o.sheen?.35:0,flatShading:true});
+  const dark=new THREE.MeshLambertMaterial({color:new THREE.Color(o.col).multiplyScalar(.55),emissive:new THREE.Color(0),flatShading:true});
+  const eyeM=new THREE.MeshLambertMaterial({color:0x111111,emissive:new THREE.Color(o.eye||0xff3a1a),emissiveIntensity:o.eye?1.4:.6});
+  const sph=antGeo('s',()=>new THREE.SphereGeometry(1,10,8)), leg=antGeo('l',()=>{ const c=new THREE.CylinderGeometry(.035,.05,1,5); c.translate(0,-.5,0); return c; });
+  const head=new THREE.Group(); head.position.set(0,.12,.86); body.add(head); u.head=head;
+  part(sph,skin,0,0,0,head).scale.set(.27,.24,.3);
+  for(const s of[-1,1]){ part(sph,eyeM,s*.18,.08,.14,head).scale.setScalar(.07);
+    const m=part(antGeo('md',()=>{ const k=new THREE.ConeGeometry(.06,.42,5); k.rotateX(Math.PI/2); k.translate(0,0,.2); return k; }),dark,s*.1,-.1,.2,head); m.rotation.y=-s*.45; (u.mand=u.mand||[]).push(m);
+    const an=part(antGeo('an',()=>{ const k=new THREE.CylinderGeometry(.015,.02,.7,4); k.translate(0,.35,0); return k; }),dark,s*.08,.18,.12,head); an.rotation.set(.9,0,-s*.5); }
+  part(sph,skin,0,0,.36,body).scale.set(.24,.2,.34);                       // thorax
+  part(sph,skin,0,.02,.02,body).scale.set(.1,.1,.12);                      // waist
+  const gas=part(sph,skin,0,.14,-.56,body); gas.scale.set(.46,.4,.62); u.gaster=gas;   // abdomen
+  part(sph,dark,0,.3,-.56,body).scale.set(.36,.16,.5);
+  for(let i=0;i<3;i++) for(const s of[-1,1]){ const piv=new THREE.Group(); piv.position.set(s*.16,0,.5-i*.2); body.add(piv);
+    const up=part(leg,dark,0,0,0,piv); up.scale.set(1,.55,1); up.rotation.z=s*2.2; const knee=new THREE.Group(); knee.position.set(s*.44,.32,0); piv.add(knee);
+    const lo=part(leg,dark,0,0,0,knee); lo.scale.set(1,.95,1); lo.rotation.z=-s*.28; piv.rotation.y=s*(i-1)*.5; u.legs.push({piv,s,i,ry:piv.rotation.y}); }
+  if(o.wings){ const wm=new THREE.MeshLambertMaterial({color:0x3a1a5a,emissive:new THREE.Color(0x5a2a8a),emissiveIntensity:.5,transparent:true,opacity:.55,side:THREE.DoubleSide,depthWrite:false});
+    u.wings=[]; for(let i=0;i<4;i++){ const s=i%2?1:-1, w=new THREE.Group(); w.position.set(s*.12,.22,.42-(i>1?.2:0)); body.add(w);
+      const m=part(antGeo('wg',()=>{ const p=new THREE.PlaneGeometry(1.3,.36); p.translate(.65,0,0); p.rotateX(-Math.PI/2); return p; }),wm,0,0,0,w,false); m.scale.x=s*(i>1?.8:1); u.wings.push({w,s}); } }
+  if(o.crown){ for(let i=0;i<7;i++){ const a=i/7*6.28; part(antGeo('cr',()=>new THREE.ConeGeometry(.04,.22,4)),eyeM,Math.sin(a)*.17,.25,Math.cos(a)*.17,head); } }
+  g.scale.setScalar(o.s); return g; }
+function animAnt(g,speed,dt,t,pose=0){ const u=g.userData; u.phase+=dt*(2+speed*3.4/Math.max(.6,g.scale.x)); const k=Math.min(1,speed/2);
+  for(const L of u.legs){ const p=u.phase+(L.i%2?Math.PI:0)+(L.s>0?Math.PI:0); L.piv.rotation.y=L.ry+Math.sin(p)*.42*k*L.s; L.piv.rotation.z=Math.max(0,Math.cos(p))*.25*k*L.s; }
+  u.body.position.y=.62+Math.abs(Math.sin(u.phase))*.03*k; u.body.rotation.x=lerp(u.body.rotation.x,-pose*.5,Math.min(1,dt*8));
+  if(u.mand){ const m=u.bite?.8+Math.sin(t*30)*.3:.4+Math.sin(t*2+u.phase)*.05; u.mand[0].rotation.y=m; u.mand[1].rotation.y=-m; }
+  u.gaster.rotation.x=Math.sin(t*1.3+u.phase)*.06;
+  if(u.wings) for(const W of u.wings) W.w.rotation.z=W.s*(Math.sin(t*38+(W.s>0?0:1))*.5+.15); }
+function bAntFall(c,dt){ const g=c.g; c.dT+=dt; g.rotation.z=lerp(g.rotation.z,Math.PI*.95,Math.min(1,dt*6)); if(c.dT>1.4) g.position.y-=dt*.25*g.scale.x; if(c.dT>1.6&&c.dT<1.7) dissolve(c.pos.clone().add(V3(0,.3,0)),c.fadeC||0x8a5a34,24); if(c.dT>2.2) g.visible=false; }
+// the Hollow Rider (08_game.js) rides the Moor's stretch of the Moor road, not the Blackwood stretch (step 8)
+var RIDER_P; function riderPath(){ return RIDER_P||(RIDER_P=MOORROAD.pts.filter(p=>p.z<-860)); }
+// ---------- test hook : ?w8=x,z,yaw[,night] puts the hero there once the game runs (for screenshots and probes)
+{ const q=new URLSearchParams(location.search).get('w8'); if(q) setTimeout(()=>{ const [x,z,yaw,nt]=q.split(',').map(Number); player.pos.set(x,hAt(x,z),z); player.h=yaw||0; cam.yaw=player.h;
+    cam.pos.set(x-Math.sin(cam.yaw)*8,player.pos.y+5,z-Math.cos(cam.yaw)*8); cam.look.copy(player.pos); camera.position.copy(cam.pos); farCullTick(cam.pos); if(nt){ S.nightTarget=S.nightK=1; } },400); }
+// vMelee (06c) with a turn speed and a callback when the blow lands (poison, push...)
+function bMelee(c,dt,o,dx,dz,d){
+  if(c.state==='wind'){ vFace(c,dx,dz,dt,o.turn||8); if(c.t<=0){ c.state='strike'; c.t=o.strike; c.hit=false; } return 0; }
+  if(c.state==='strike'){ if(o.lunge) moveCreature(c,Math.sin(c.h),Math.cos(c.h),o.lunge,dt,c.rad); if(!c.hit&&c.t<o.strike*.5){ c.hit=true; const dd=Math.hypot(player.pos.x-c.pos.x,player.pos.z-c.pos.z), fr=((player.pos.x-c.pos.x)*Math.sin(c.h)+(player.pos.z-c.pos.z)*Math.cos(c.h))/(dd||1)>.2;
+      if(dd<o.reach+.35+(c.rad>1?c.rad*.5:0)&&fr&&!player.iframe&&hurtPlayer(o.dmg,c.pos,o.min||0)&&o.onHit) o.onHit(c); }
+    if(c.t<=0){ c.state='recover'; c.t=o.rec||.4; c.cd=o.cd+Math.random()*.5; } return o.lunge||0; }
+  if(c.state==='recover'){ if(c.t<=0) c.state='chase'; return 0; }
+  c.state='chase'; if(d>o.reach*.8){ if(o.speed){ moveCreature(c,dx,dz,o.speed,dt,c.rad); vFace(c,dx,dz,dt,o.turn||8); } return o.speed||0; }
+  vFace(c,dx,dz,dt,o.turn||8); if(c.cd<=0){ c.state='wind'; c.t=o.wind; if(o.onWind) o.onWind(c); } return 0; }
+// the big ones do not flinch at every hit (10.9.6) : c.noFlinch sends the hit to c.onHit instead of 06c's vHit
+{ const _ap=addPoise; addPoise=function(c,sw,max){ if(c.noFlinch){ c.seen=true; c.angry=true; if(c.onHit) c.onHit(c,sw); return false; } return _ap(c,sw,max); }; }
+// a charged hit breaks a big one's announced attack (10.9.6) : the default onHit of the bosses
+function bStaggerOnCharged(c,sw){ if(sw&&sw.charged&&/wind$/.test(c.state)){ bClearAoe(c); c.state='stagger'; c.t=.9; SFX.growl(); msg(c.bname+' reels !',1.2); } }
+function st8(){ if(!S.st.step8) S.st.step8=JSON.parse(JSON.stringify(S_ST_DEFAULTS.step8)); return S.st.step8; }
+// a person standing in a biome (04d's npc() lives inside its own block) : a body, a solid, a talk spot
+function npc8(name,look,x,z,h,r=2.4){ const g=makeFolk(look), gy=hAt(x,z); g.position.set(x,gy,z); g.rotation.y=h; if(typeof compactRig==='function') compactRig(g); scene.add(g);
+  const n={name,g,solid:addSolid(x,z,.8,.8)}; n.talk=addInteract({pos:V3(x,gy,z),r,label:()=>'Talk to '+name,act:()=>{}}); return n; }
+{ const q=new URLSearchParams(location.search).get('w8eval'); if(q) setTimeout(()=>{ try{ console.log('W8EVAL '+JSON.stringify(eval(q))); }catch(e){ console.log('W8EVAL error '+e.message); } },+(new URLSearchParams(location.search).get('w8t')||900)); }
+
+// ----- 21_moor.js
+// ===================== 21 MOOR : The Moor (7.2). Doc east of Blackwood, out through the one gap in its wall, down to the sea.
+// Heather and dead grass, standing stones, a pale mist ; the old road, the stone bridge over the stream, Creakwind Mill on its butte,
+// Blightfield Farm (a merchant), Greyfell Tower (the demo's ruin, moved here, with the Bog Brute) and the ants : the Queen's big anthill,
+// smaller hills with their workers, soldier ants, the Wingguards. Level 28 at the edge to 42 deep. The ground is 20_world8.js's.
+ZONES8.unshift({name:'GREYFELL TOWER',test:p=>Math.hypot(p.x-GREYFELL.x,p.z-GREYFELL.z)<24},
+  {name:'THE QUEEN\'S HILL',test:p=>Math.hypot(p.x-QUEENHILL.x,p.z-QUEENHILL.z)<QUEENHILL.r+6},
+  {name:'CREAKWIND MILL',test:p=>Math.hypot(p.x-MILL.x,p.z-MILL.z)<22},
+  {name:'BLIGHTFIELD FARM',test:p=>Math.hypot(p.x-BLIGHTFIELD.x,p.z-BLIGHTFIELD.z)<24});
+ZONES8.push({name:'THE MOOR',test:p=>boxK(p.x,p.z,MOOR,14)>.5});
+FABRICS.antchitin={n:'Ant Chitin',c:0x6a3a1e,r:1,say:'Hard, brown, light. Ant plates.'};
+FABRICS.wgstinger={n:'Wingguard Stinger',c:0x3a1a5a,r:3,say:'A black needle as long as your hand. For the Queen\'s Stinger.'};
+FABRICS.grindmandible={n:'Grinder Mandible',c:0x4a2a14,r:3,say:'A jaw as big as a scythe, white with flour.'};
+Object.assign(VDOT,{workerant:'#c89050',soldierant:'#e05a3a',wingguard:'#b07cff',antqueen:'#ff9a2e',millgrinder:'#e8e0c8',stoneshepherd:'#9a9aa0'});
+const MOOR8={workers:[],soldiers:[],hills:[],stream:[],sails:null,stone:null,crows:null};
+const MOORMAT={ochre:new THREE.MeshLambertMaterial({color:0x8a5a34,flatShading:true}),hole:MC(0x140c08),ivy:new THREE.MeshLambertMaterial({color:0x10140e,flatShading:true,side:THREE.DoubleSide}),
+  standing:new THREE.MeshLambertMaterial({color:0x5e5a55,flatShading:true}),glyph:glowMat(0x2a2a2e,0xb8c0d0,.7),straw:MC(0x8a7a48),deadcrop:MC(0x5a4a2a),flour:MC(0xd8d2c4),
+  water:new THREE.MeshLambertMaterial({color:0x1a2632,emissive:new THREE.Color(0x0c1a24),emissiveIntensity:1,transparent:true,opacity:.86,depthWrite:false}),crow:MC(0x0a0a0c)};
+const moorIn=(x,z,k=.9)=>boxK(x,z,MOOR,14)>k&&hAt(x,z)>2.2;
+const moorFree=(x,z,c=1.5)=>moorIn(x,z)&&freeGround(x,z,c)&&slopeAt(x,z)<.5&&Math.hypot(x-QUEENHILL.x,z-QUEENHILL.z)>QUEENHILL.r+6;
+
+// ---------- the stream and its water (two pieces : it goes under the bridge)
+for(const r of [BIOME_R.moorA,BIOME_R.moorB]){ const pts=r.pts, n=pts.length, pos=[], idx=[];
+  for(let i=0;i<n;i++){ const p=pts[i], q=pts[Math.min(i+1,n-1)], o=pts[Math.max(i-1,0)], tx=q.x-o.x, tz=q.z-o.z, tl=Math.hypot(tx,tz)||1, nx=-tz/tl, nz=tx/tl;
+    for(const s of[-1.3,1.3]) pos.push(p.x+nx*s,p.h+.55,p.z+nz*s); }
+  for(let i=0;i<n-1;i++){ const a=i*2; idx.push(a,a+2,a+1,a+1,a+2,a+3); }
+  const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); geo.setIndex(idx); geo.computeVertexNormals();
+  const m=new THREE.Mesh(geo,MOORMAT.water); m.renderOrder=1; scene.add(m); farCull(m); MOOR8.stream.push(m); }
+
+// ---------- heather and dead grass : low clumps, instanced
+(()=>{ const geo=jitter(new THREE.IcosahedronGeometry(.45,0),.16), mat=new THREE.MeshLambertMaterial({flatShading:true}), N=9000, im=new THREE.InstancedMesh(geo,mat,N);
+  const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(), c=new THREE.Color(); let k=0;
+  for(let t=0;t<N*4&&k<N;t++){ const x=RS(MOOR.x0+12,MOOR_SEA_X), z=RS(EAST_SEA_Z,MOOR.z1-12); if(!moorIn(x,z,.85)||hAt(x,z)<2.6||slopeAt(x,z)>.55) continue;
+    const n=roadNear(x,z); if(n.r&&n.d<n.r.w/2+1) continue; if(padsAt(x,z).some(p=>inPad(p,x,z,p.margin))) continue; if(Math.hypot(x-QUEENHILL.x,z-QUEENHILL.z)<QUEENHILL.r*1.05) continue;
+    e.set(0,rnd()*6,0); q.setFromEuler(e); const s=RS(.5,1.2); m4.compose(V3(x,hAt(x,z)-.1,z),q,V3(s*RS(1,1.8),s*RS(.35,.6),s)); im.setMatrixAt(k,m4);
+    if(rnd()<.55) c.setHex(0x3e2844).offsetHSL(RS(-.02,.02),RS(-.05,.05),RS(-.06,.04)); else c.setHex(0x5e5a3a).offsetHSL(RS(-.02,.02),RS(-.08,0),RS(-.08,.02)); im.setColorAt(k,c); k++; }
+  im.count=k; im.receiveShadow=true; scene.add(im); farCull(im); })();
+// a few dead and twisted trees, far apart (the moor is open)
+plantForest('dead',scatter(60,{x0:MOOR.x0+20,x1:MOOR_SEA_X-10,z0:EAST_SEA_Z+10,z1:MOOR.z1-20},(x,z)=>moorFree(x,z,3),22),3,c=>c.setHSL(.08,.2,.2));
+plantForest('twisted',scatter(26,{x0:MOOR.x0+20,x1:MOOR_SEA_X-10,z0:EAST_SEA_Z+10,z1:MOOR.z1-20},(x,z)=>moorFree(x,z,3)&&x<120,30),3,c=>c.setHSL(RS(.08,.14),.25,RS(.16,.24)));
+
+// ---------- standing stones, alone or in short rows
+const MOORSTONES=[];
+{ const spots=scatter(42,{x0:MOOR.x0+16,x1:MOOR_SEA_X-8,z0:EAST_SEA_Z+8,z1:MOOR.z1-16},(x,z)=>moorFree(x,z,2.5)&&Math.hypot(x-SHEPHERD_RING.x,z-SHEPHERD_RING.z)>30,14);
+  spots.forEach((s,i)=>{ const h=RS(2.2,4.6), w=RS(.8,1.4), d=RS(.5,.8), y=hAt(s.x,s.z); const fr=new Frame(s.x,y,s.z,s.ry);
+    fr.geo(G('mstone'+(i%5),()=>jitter(new THREE.BoxGeometry(1,1,1,2,3,1),.12)),MOORMAT.standing,0,h/2-.3,0,RS(-.08,.08),0,RS(-.1,.1),w,h,d);
+    addSolid(s.x,s.z,w+.2,d+.2,s.ry,y+h); MOORSTONES.push(s); }); }
+
+// ---------- the anthills : the Queen's (a ring of earth in the ground, 20_world8.js) and the small ones (cones)
+function anthill(x,z,h,big=false){ const y=hAt(x,z), r=h*.62, fr=new Frame(x,y,z,RS(0,6));
+  fr.geo(G('ahill',()=>{ const P=[]; for(let i=0;i<=10;i++){ const t=i/10; P.push(new THREE.Vector2(Math.max(.02,Math.sqrt(1-t*t*.97)*(1-.3*t)),t)); } return jitter(new THREE.LatheGeometry(P,12),.05); }),MOORMAT.ochre,0,-.4,0,0,0,0,r,h,r);   // a beehive : round shoulders (ref 05)
+  for(let i=0;i<4;i++){ const a=i*1.7+.4, k=RS(.25,.6); fr.geo(G('ahole',()=>new THREE.CircleGeometry(.5,8)),MOORMAT.hole,Math.sin(a)*r*Math.sqrt(1-k*k*.97)*(1-.3*k)*1.01,h*k-.4,Math.cos(a)*r*Math.sqrt(1-k*k*.97)*(1-.3*k)*1.01,0,a,0,1.2,1.2,1); }
+  addSolid(x,z,r*1.8,r*1.8,0,y+h); MOOR8.hills.push({x,z,r,h}); }
+for(const [x,z,h] of ANTHILLS) anthill(x,z,h);
+{ const Q=QUEENHILL, y0=hAt(Q.x,Q.z);   // the gate of the Queen's hill : two fire bowls, two posts with skulls of beasts
+  for(const s of[-1,1]){ const a=Q.gate+s*.3, x=Q.x+Math.sin(a)*Q.r*1.02, z=Q.z+Math.cos(a)*Q.r*1.02, y=hAt(x,z), fr=new Frame(x,y,z,a);
+    fr.cyl(.5,.3,.9,MAT.stone,0,.45,0,8); FIRES.push({x,y:y+1,z,s:.9}); lightSrc(x,y+1.8,z,0xff7a2a,60,2); addSolid(x,z,1.1,1.1); }
+  for(let i=0;i<10;i++){ const a=Q.gate+Math.PI+RS(-1.9,1.9), r=Q.r*RS(.75,.95), x=Q.x+Math.sin(a)*r, z=Q.z+Math.cos(a)*r, y=hAt(x,z);   // holes in the ring's flanks
+    new Frame(x,y+.05,z,a).geo(G('ahole',()=>new THREE.CircleGeometry(.5,8)),MOORMAT.hole,0,.5,0,-.6,0,0,RS(1.2,2.2),RS(1.2,2.2),1); }
+  MOOR8.queenY=y0; }
+
+// ---------- Greyfell Tower : the demo's ruin (04b_nature.js) grown to 18 m, black ivy, a crown of broken merlons, crows
+{ const G0=GREYFELL, y=hAt(G0.x,G0.z), fr=new Frame(G0.x,y,G0.z,.3);
+  for(let i=0;i<7;i++){ const a=i/7*6.28+.2, h=RS(1.6,3.4); fr.box(1.4,h,1.1,MAT.stone,Math.sin(a)*4.9,14.2+h/2,Math.cos(a)*4.9,1,0,a,0); }   // merlons on the broken top (16 to 18 m)
+  for(let i=0;i<26;i++){ const a=RS(0,6.28), yy=RS(.5,14), w=RS(1.2,3.4), h=RS(1.6,5);   // black ivy over the stones
+    fr.geo(G('ivy'+(i%3),()=>jitter(new THREE.PlaneGeometry(1,1,3,3),.18)),MOORMAT.ivy,Math.sin(a)*5.12,yy+h/2,Math.cos(a)*5.12,0,a,0,w,h,1,false); }
+  const crows=new THREE.Group(); crows.position.set(G0.x,y+19,G0.z);
+  for(let i=0;i<9;i++){ const c=new THREE.Group(); part(G('crowB',()=>new THREE.ConeGeometry(.16,.6,5).rotateX(Math.PI/2)),MOORMAT.crow,0,0,0,c,false);
+    for(const s of[-1,1]) part(G('crowW',()=>{ const p=new THREE.PlaneGeometry(.7,.28); p.translate(.35,0,0); p.rotateX(-Math.PI/2); return p; }),new THREE.MeshLambertMaterial({color:0x0a0a0c,side:THREE.DoubleSide}),0,0,0,c,false).scale.x=s;
+    c.userData={r:RS(5,11),a:RS(0,6.28),s:RS(.4,.8)*(rnd()<.5?1:-1),y:RS(-3,4),ph:RS(0,6)}; crows.add(c); }
+  scene.add(crows); MOOR8.crows=crows; }
+
+// ---------- the old stone bridge over the stream : two parapets along the road, the arch's faces go down into the stream's cut
+{ const B=MOORBRIDGE, P=MOORROAD.pts; let i=0, bd=1e9; P.forEach((p,j)=>{ const dd=(p.x-B.x)**2+(p.z-B.z)**2; if(dd<bd){ bd=dd; i=j; } });
+  const a=P[Math.max(0,i-3)], b=P[Math.min(P.length-1,i+3)], ry=Math.atan2(b.x-a.x,b.z-a.z), y=P[i].h, fr=new Frame(B.x,y,B.z,ry);
+  for(const s of[-1,1]){ fr.box(.55,1.1,13,MAT.stone,s*2.85,.45,0,1); fr.box(.7,.25,13.4,MAT.stone,s*2.85,1.05,0,1);
+    for(const e of[-1,1]) fr.box(.8,1.6,.8,MAT.stone,s*2.85,.7,e*6.6,1);
+    fr.box(.6,2.6,4.2,MAT.stone,s*2.85,-1.4,-4.4,1); fr.box(.6,2.6,4.2,MAT.stone,s*2.85,-1.4,4.4,1); fr.box(.55,.8,4.8,MAT.stone,s*2.85,-.4,0,1); fr.box(.05,1.7,4.6,MAT.dark,s*2.6,-1.6,0,0);
+    const c=Math.cos(ry), sn=Math.sin(ry); addSolid(B.x+c*s*2.85,B.z-sn*s*2.85,.6,13.2,ry,y+1.3); } }
+
+// ---------- Creakwind Mill (on its butte) and the big millstone in front : the Millgrinder's nest
+{ const M=MILL, y=hAt(M.x,M.z), face=Math.atan2(MOORBRIDGE.x-M.x,MOORBRIDGE.z-M.z), fr=new Frame(M.x,y,M.z,face);
+  fr.cyl(3.7,4.6,12,MAT.stone,0,6,0,12,1); fr.cyl(.2,4.9,4.2,MAT.shingle,0,14.1,0,12,1); fr.box(1.6,2.6,.5,MAT.plankD,0,1.3,4.35,1);
+  for(const [h,a] of [[5,.9],[8,-.7],[10.5,.3]]) fr.box(.8,1.1,.4,MAT.dark,Math.sin(a)*4.1,h,Math.cos(a)*4.1,0,0,a,0);
+  for(let i=0;i<8;i++) fr.box(.9,.6,.6,MOORMAT.flour,RS(-3,3),.3,RS(5,7.5),0,0,RS(0,3),0);   // flour sacks by the door
+  addSolid(M.x,M.z,8.6,8.6,0,y+14); lightSrc(M.x+Math.sin(face)*5,y+2.6,M.z+Math.cos(face)*5,0xffb060,30,1.5);
+  // the sails : torn, they still turn on their own in the wind (a live group)
+  const sails=new THREE.Group(); sails.position.set(M.x+Math.sin(face)*4.6,y+10.2,M.z+Math.cos(face)*4.6); sails.rotation.y=face; const hub=new THREE.Group(); sails.add(hub);
+  const cloth=new THREE.MeshLambertMaterial({color:0xb0a488,side:THREE.DoubleSide,flatShading:true});
+  part(G('mhub',()=>new THREE.CylinderGeometry(.5,.5,.9,8).rotateX(Math.PI/2)),MAT.beam,0,0,0,hub);
+  for(let i=0;i<4;i++){ const arm=new THREE.Group(); arm.rotation.z=i*Math.PI/2; hub.add(arm); part(G('marm',()=>new THREE.BoxGeometry(.3,9,.25).translate(0,4.6,0)),MAT.beam,0,0,.3,arm);
+    const cl=part(G('msail'+(i%2),()=>{ const p=new THREE.PlaneGeometry(1.9,6.2,2,5); p.translate(1.1,5.4,0); const a=p.attributes.position; for(let k=0;k<a.count;k++) if(Math.random()<.18) a.setY(k,a.getY(k)-Math.random()*1.5); return p; }),cloth,0,0,.42,arm,false); }
+  scene.add(sails); MOOR8.sails=hub;
+  // the millstone : lying flat on a stone ring, it turns ; touching it hurts (10.11)
+  const S0=MILLSTONE, sy=hAt(S0.x,S0.z), ring=new Frame(S0.x,sy,S0.z,0); ring.cyl(S0.r+.5,S0.r+.7,.6,MAT.stone,0,.3,0,16,1);
+  const stone=new THREE.Mesh(G('mstoneW',()=>{ const c=new THREE.CylinderGeometry(S0.r,S0.r,.9,20); return c; }),MAT.stoneW); stone.position.set(S0.x,sy+1.05,S0.z); stone.castShadow=true; scene.add(stone);
+  const eye=new THREE.Mesh(G('mstoneE',()=>new THREE.CylinderGeometry(.55,.55,.95,10)),MAT.dark); stone.add(eye); MOOR8.stone=stone; addSolid(S0.x,S0.z,S0.r*1.5,S0.r*1.5,0,sy+1.6); }
+
+// ---------- Blightfield Farm : a low house, a barn, a well, a fenced field of dead crops ; the farmer buys what the Moor gives
+{ const F=BLIGHTFIELD, y=hAt(F.x,F.z), fr=new Frame(F.x,y,F.z,F.ry);
+  fr.box(9,3.2,6.5,MAT.stoneW,0,1.6,0,1); for(const s of[-1,1]) fr.box(9.8,.35,4.3,MAT.thatch,0,4.15,s*1.65,1,s*.62,0,0); fr.box(9,1.3,.3,MAT.stoneW,0,3.6,0,1);
+  fr.box(1.2,2.2,.2,MAT.plankD,0,1.1,3.3,1); fr.box(.9,.9,.2,MAT.dark,2.6,1.8,3.3,0); fr.box(.9,.9,.2,MAT.dark,-2.6,1.8,3.3,0);
+  fr.box(7,4.2,9,MAT.plank,-11,2.1,-1,1); for(const s of[-1,1]) fr.box(4.6,.3,9.8,MAT.shingle,-11+s*1.9,5.1,-1,1,0,0,-s*.55);
+  fr.cyl(.9,1,.9,MAT.stone,5.5,.45,5,10,1); fr.box(.15,2,.15,MAT.beam,4.8,1.4,5,0); fr.box(.15,2,.15,MAT.beam,6.2,1.4,5,0); fr.box(1.7,.15,.15,MAT.beam,5.5,2.4,5,0);
+  addSolid(F.x,F.z,9.4,7,F.ry,y+4.5); { const c=Math.cos(F.ry), s=Math.sin(F.ry); addSolid(F.x-11*c-1*s,F.z+11*s-1*c,7.4,9.4,F.ry,y+5); addSolid(F.x+5.5*c+5*s,F.z-5.5*s+5*c,1.9,1.9,0,y+1); }
+  lightSrc(F.x+Math.sin(F.ry)*3.6,y+2.4,F.z+Math.cos(F.ry)*3.6,0xffa050,34,1.4);
+  // the field : rows of dead stalks inside a broken fence, doc south of the house
+  const fx=F.x+Math.sin(F.ry)*18, fz=F.z+Math.cos(F.ry)*18, ff=new Frame(fx,hAt(fx,fz),fz,F.ry);
+  for(let r=-5;r<=5;r++) for(let k=-7;k<=7;k++){ if(rnd()<.3) continue; ff.box(.08,RS(.5,1.2),.08,MOORMAT.deadcrop,k*1.3+RS(-.2,.2),.4,r*1.6,0,RS(-.3,.3),0,RS(-.3,.3)); }
+  for(const s of[-1,1]){ for(let k=-10;k<=10;k+=2.5) if(rnd()<.8) ff.box(.14,1.1,.14,MAT.beam,s*11,.5,k,0); ff.box(.08,.1,20,MAT.beam,s*11,.8,0,0,RS(-.05,.05),0,RS(-.04,.04)); }
+  // the farmer : buys chitin, stingers and the Millgrinder's jaw (balance.json, shops8)
+  const nx=F.x+Math.sin(F.ry)*4.6+Math.cos(F.ry)*1.5, nz=F.z+Math.cos(F.ry)*4.6-Math.sin(F.ry)*1.5;
+  const far=npc8('Old Wynn Blight',folkLook('poor'),nx,nz,F.ry,2.6);
+  far.talk.label=()=>moorSellable()?'Sell to Old Wynn Blight':'Talk to Old Wynn Blight';
+  far.talk.act=()=>{ const n=moorSell(); if(n>0) say('Old Wynn Blight',['Chitin, a stinger... the ants took my field, I\'ll take their shells.','There. '+n+' $ for the lot. Do not tell the Queen.']);
+    else say('Old Wynn Blight',['Nothing grows here since the ants came. Only stones and heather.','Bring me what you take off the ants : chitin, stingers. I pay.','And keep off the mill. Something lives under the big stone.']); }; }
+function moorSellable(){ const B=BAL.shops8&&BAL.shops8.blightfield; return B?Object.keys(B.buys).some(k=>(S.mat[k]||0)>0):false; }
+function moorSell(){ const B=BAL.shops8&&BAL.shops8.blightfield; if(!B) return 0; let n=0; for(const [k,p] of Object.entries(B.buys)){ const c=S.mat[k]||0; if(c>0){ n+=c*p; S.mat[k]=0; } }
+  if(n>0){ S.money=(S.money||0)+n; renderMoney(); renderInv(); SFX.loot&&SFX.loot(); } return n; }
+
+// ---------- the Stone Shepherd's ring : nine stones carved with maps, one leans over a stair going down
+{ const R=SHEPHERD_RING, y0=hAt(R.x,R.z);
+  for(let i=0;i<9;i++){ const a=i/9*6.28, x=R.x+Math.sin(a)*R.r, z=R.z+Math.cos(a)*R.r, y=hAt(x,z), lean=i===0, fr=new Frame(x,y,z,a);
+    fr.geo(G('mstone'+(i%5),()=>null),MOORMAT.standing,0,2.2,0,lean?.42:0,0,0,1.5,4.6,.8);
+    for(let k=0;k<3;k++) fr.box(.9,.05,.04,MOORMAT.glyph,RS(-.3,.3),RS(1.2,3.6),-.42,0,0,0,RS(-.6,.6));
+    if(lean){ fr.box(1.8,.1,2.2,MAT.dark,0,.06,1.6,0); } addSolid(x,z,1.6,.9,a,y+4.6); }
+  ZONES8.unshift({name:'THE STONE SHEPHERD\'S RING',test:p=>Math.hypot(p.x-R.x,p.z-R.z)<R.r+4}); }
+
+// =====================================================================================================================
+// ---------- the ants
+function antClick(c){ if(dxz(c.pos,player.pos)<22) beep(2600,.06,'square',.02,0,.8); }
+function antAlarm(c){ const M=VM('workerant'); for(const s of MOOR8.soldiers) if(!s.dead&&dxz(s.pos,c.pos)<M.call_soldiers_m) s.angry=true;
+  for(const w of MOOR8.workers) if(!w.dead&&w.hill===c.hill) w.angry=true; if(dxz(c.pos,player.pos)<30){ beep(1900,.08,'square',.025,0,.9); beep(2300,.08,'square',.025,.1,.9); } }
+// the shared frame of every ant : dead, far, hurt, then its brain ; then ground, shove, its own attacks, the legs
+function antTick(c,dt,t,brain){ const g=c.g, u=g.userData;
+  if(c.dead){ if(c.pool){ if(g.visible) bAntFall(c,dt); return; } bDead(c,dt,c.away||45,bAntFall); return; }
+  c.t-=dt; c.cd-=dt; if(bFar(c,c.show||110)&&!c.angry) return;
+  const dx=player.pos.x-c.pos.x, dz=player.pos.z-c.pos.z, d=Math.hypot(dx,dz); let r=[0,0]; u.bite=false;
+  if(c.state==='hurt'){ vKnock(c,dt); if(c.t<=0){ c.state='chase'; if(!c.angry){ c.angry=true; if(c.vk==='workerant') antAlarm(c); } } }
+  else if(c.state==='stagger'){ vKnock(c,dt); if(c.t<=0) c.state='chase'; }
+  else r=brain(c,dt,t,dx,dz,d);
+  bTickAoe(c,dt); if(!c.fly) vShove(c,d,dx,dz); c.pos.y=hAt(c.pos.x,c.pos.z); g.position.set(c.pos.x,c.pos.y+(c.fly||0),c.pos.z); g.rotation.y=c.h; u.bite=u.bite||vBusy(c); animAnt(g,r[0],dt,t,r[1]); }
+function workerBrain(c,dt,t,dx,dz,d){ const B=VB('workerant'), M=B.moves;
+  const near=c.hill&&Math.hypot(player.pos.x-c.hill.x,player.pos.z-c.hill.z)<c.hill.r+M.hill_alarm_m;
+  if(!c.angry&&near&&vSees(c,M.sight_m,M.leash_m)){ c.angry=true; antAlarm(c); }
+  if(c.angry||vBusy(c)||c.state==='recover'){
+    if(!vBusy(c)&&c.state!=='recover'&&!vSees(c,M.sight_m*1.8,M.leash_m)){ c.angry=false; c.state='return'; return [0,0]; }
+    c.seen=true; const s=bMelee(c,dt,{speed:M.speed_mps,reach:M.bite.reach_m,wind:M.bite.wind_s,strike:.2,dmg:B.attacks.bite,cd:M.bite.cd_s,lunge:3,rec:.4,onWind:antClick},dx,dz,d); return [s,c.state==='wind'?.6:0]; }
+  if(c.state==='return'){ if(vHome(c,dt,M.speed_mps)>1.5) return [M.speed_mps,0]; c.state='idle'; c.hp=c.max; c.seen=false; }
+  c.state='idle'; return [vWander(c,dt,M.wander_m,1.6),0]; }
+function soldierBrain(c,dt,t,dx,dz,d){ const B=VB('soldierant'), M=B.moves, A=M.acid; c.acd=(c.acd??RS(1,A.cd_s))-dt;
+  const see=vSees(c,M.sight_m,M.leash_m)||(c.angry&&vSees(c,M.sight_m*1.8,M.leash_m));
+  if(c.state==='awind'){ vFace(c,dx,dz,dt,M.turn_per_s); if(Math.random()<dt*30) GLOWP.spawn(c.pos.x+vRS(-.4,.4),c.pos.y+1.2,c.pos.z+vRS(-.4,.4),0,vRS(.4,1.2),0,.4,.14,COL(0x9aff3a).multiplyScalar(2),1,0,0,.95);
+    if(c.t<=0){ c.state='recover'; c.t=.5; c.acd=A.cd_s; } return [0,.7]; }
+  if(see||vBusy(c)||c.state==='recover'){ c.seen=true;
+    if(!vBusy(c)&&c.state!=='recover'&&c.acd<=0&&d>A.range_m[0]&&d<A.range_m[1]){ c.state='awind'; c.t=A.wind_s;   // it rears and aims : the acid lands where you stood (ring, 0.7 s)
+      bAoe(c,player.pos.x,player.pos.z,A.radius_m,A.wind_s,B.attacks.acid,0,{col:0x9aff3a,fx:()=>{ addEffect('armor',{pct:A.def_down_pct,s:A.def_down_s}); msg('Acid ! Your defense drops.',1.4); }}); if(d<30) beep(420,.3,'sawtooth',.03,0,1.4); return [0,.7]; }
+    if(vBusy(c)||c.state==='recover') return [bMelee(c,dt,{reach:M.shears.reach_m,wind:M.shears.wind_s,strike:.24,dmg:B.attacks.shears,cd:M.shears.cd_s,lunge:2.5,rec:.55,turn:M.turn_per_s},dx,dz,d),c.state==='wind'?.5:0];
+    // slow to turn (7.2) : it only walks where it faces, so you can circle it
+    c.state='chase'; const dh=angDiff(Math.atan2(dx,dz),c.h); c.h+=clamp(dh,-M.turn_per_s*dt,M.turn_per_s*dt);
+    if(d>M.shears.reach_m*.85){ if(Math.abs(dh)<.8){ moveCreature(c,Math.sin(c.h),Math.cos(c.h),M.speed_mps,dt,c.rad); return [M.speed_mps,0]; } return [1.2,0]; }
+    if(Math.abs(dh)<.45&&c.cd<=0){ c.state='wind'; c.t=M.shears.wind_s; if(d<25) beep(900,.12,'square',.03,0,.6); } return [0,0]; }
+  if(c.state!=='idle'&&vHome(c,dt,M.speed_mps)>2) return [M.speed_mps,0]; if(c.state!=='idle'){ c.state='idle'; c.angry=false; c.hp=c.max; c.seen=false; }
+  return [vWander(c,dt,5,1.4),0]; }
+function wingBrain(c,dt,t,dx,dz,d){ const B=VB('wingguard'), M=B.moves, D=M.dive, St=M.sting; c.dcd=(c.dcd??D.cd_s*.5)-dt;
+  c.fly=lerp(c.fly||M.fly_m,c.state==='dive'?.5:c.state==='dwind'?M.fly_m+2.4:c.state==='wind'||c.state==='strike'?1.2:M.fly_m+Math.sin(t*2+c.h)*.4,Math.min(1,dt*(c.state==='dive'?10:3)));
+  const see=vSees(c,M.sight_m,M.leash_m);
+  if(c.state==='dwind'){ vFace(c,dx,dz,dt,10); if(Math.random()<dt*40) GLOWP.spawn(c.pos.x+vRS(-.5,.5),c.pos.y+c.fly,c.pos.z+vRS(-.5,.5),0,vRS(-.3,.3),0,.35,.16,COL(0xb07cff).multiplyScalar(2.4),1,0,0,.95);
+    if(c.t<=0){ c.state='dive'; c.t=D.time_s; c.hit=false; c.cdir=V3(dx/(d||1),0,dz/(d||1)); SFX.growl(); } return [0,-.5]; }
+  if(c.state==='dive'){ moveCreature(c,c.cdir.x,c.cdir.z,D.speed_mps,dt,c.rad); if(!c.hit&&d<2&&!player.iframe){ c.hit=true; hurtPlayer(B.attacks.dive,c.pos); } if(c.t<=0){ c.state='recover'; c.t=.7; c.dcd=D.cd_s; } return [D.speed_mps,.4]; }
+  if(see||vBusy(c)||c.state==='recover'){ c.seen=true;
+    if(!vBusy(c)&&c.state!=='recover'&&c.dcd<=0&&d>D.range_m[0]&&d<D.range_m[1]){ c.state='dwind'; c.t=D.wind_s; if(d<40){ beep(180,.8,'sawtooth',.035,0,2); } return [0,0]; }   // it climbs and buzzes 0.8 s, then dives
+    return [bMelee(c,dt,{speed:M.speed_mps,reach:St.reach_m,wind:St.wind_s,strike:.2,dmg:B.attacks.sting,cd:St.cd_s,lunge:2,rec:.5,onWind:o=>{ if(dxz(o.pos,player.pos)<25) beep(1200,.25,'sawtooth',.02,0,1.2); },
+      onHit:()=>{ addEffect('poison',{dps:St.poison_dps,s:St.poison_s}); }},dx,dz,d),c.state==='wind'?-.6:0]; }
+  if(vHome(c,dt,M.speed_mps)>3) return [M.speed_mps,0]; c.hp=c.max; c.seen=false; return [vWander(c,dt,10,2.4),0]; }
+CREATURE_UPDATE.workerant=(c,dt,t)=>antTick(c,dt,t,workerBrain);
+CREATURE_UPDATE.soldierant=(c,dt,t)=>antTick(c,dt,t,soldierBrain);
+CREATURE_UPDATE.wingguard=(c,dt,t)=>antTick(c,dt,t,wingBrain);
+
+// ---------- The Ant Queen (chief, sacred, 46) : in the crater of her hill. She wakes when you come in, never leaves it
+function queenBrain(c,dt,t,dx,dz,d){ const B=VB('antqueen'), M=B.moves, Q=QUEENHILL, inside=Math.hypot(player.pos.x-Q.x,player.pos.z-Q.z)<Q.r*.66;
+  c.lay=(c.lay??M.lay.every_s)-dt; c.acd=(c.acd??3)-dt; c.ccd=(c.ccd??6)-dt; const fight=!player.dead&&GAME.state==='play'&&(inside||c.angry&&d<Q.r*1.2);
+  if(c.state==='sleep'){ if(fight&&d<M.wake_m+4||c.angry){ c.state='roar'; c.t=1.2; c.angry=true; SFX.growl(); beep(90,1.2,'sawtooth',.05,0,1.6); msg('<b>The Ant Queen</b> rises from her eggs.',2.6); } return [0,.2]; }
+  bBossBar(c,fight&&d<40);
+  if(c.state==='roar'){ vFace(c,dx,dz,dt,2); if(c.t<=0) c.state='chase'; return [0,-.6]; }
+  if(c.state==='cwind'){ vFace(c,dx,dz,dt,1); if(c.t<=0){ c.state='recover'; c.t=.9; } return [0,-.9]; }
+  if(c.state==='qacid'){ vFace(c,dx,dz,dt,2); if(c.t<=0){ c.state='recover'; c.t=.5; } return [0,.6]; }
+  if(!fight){ if(!vBusy(c)&&c.state!=='recover'){ c.angry=false; if(vHome(c,dt,1.5)<1.5){ c.state='sleep'; c.hp=Math.min(c.max,c.hp+c.max*.02*dt); } return [1.5,0]; } }
+  // she lays : three workers come out of the eggs (pooled, they do not come back by themselves)
+  if(c.lay<=0&&!vBusy(c)){ c.lay=M.lay.every_s; let n=0; for(const w of MOOR8.queenBrood) if(w.dead&&n<M.lay.workers){ n++; vRevive(w,'chase'); w.angry=true; w.dead=false; w.hold=null;
+      const a=c.h+vRS(-1,1); w.pos.set(c.pos.x+Math.sin(a)*4,0,c.pos.z+Math.cos(a)*4); w.pos.y=hAt(w.pos.x,w.pos.z); w.g.visible=true; vDirt(w.pos,0x6a4a2a,14); }
+    if(n){ msg('The Queen lays : workers crawl out of the eggs.',2); beep(300,.5,'square',.03,0,1.5); } }
+  if(!vBusy(c)&&c.state!=='recover'){
+    if(c.ccd<=0&&d<Q.r*.8){ c.state='cwind'; c.t=M.crush.wind_s; c.ccd=M.crush.cd_s; bAoe(c,player.pos.x,player.pos.z,M.crush.radius_m,M.crush.wind_s,B.attacks.crush,B.minimum.crush,{col:0xff5a2a,jump:false}); SFX.growl(); return [0,-.9]; }   // she rears up and comes down on you
+    if(c.acd<=0&&d>M.mandibles.reach_m*.7){ c.state='qacid'; c.t=M.royal_acid.wind_s; c.acd=M.royal_acid.cd_s; const R=M.royal_acid;
+      bAoe(c,player.pos.x,player.pos.z,R.radius_m,R.wind_s,B.attacks.royal_acid,B.minimum.royal_acid,{col:0x9aff3a,fx:()=>{ addEffect('armor',{pct:R.def_down_pct,s:R.def_down_s}); msg('Royal acid : your defense drops.',1.6); }}); beep(380,.5,'sawtooth',.04,0,1.5); return [0,.6]; } }
+  const s=bMelee(c,dt,{speed:1.6,reach:M.mandibles.reach_m,wind:M.mandibles.wind_s,strike:.26,dmg:B.attacks.mandibles,min:B.minimum.mandibles,cd:M.mandibles.cd_s,lunge:3,rec:.6,turn:M.turn_per_s,onWind:o=>beep(700,.2,'square',.04,0,.6)},dx,dz,d);
+  // never out of her crater
+  { const hx=c.pos.x-Q.x, hz=c.pos.z-Q.z, hd=Math.hypot(hx,hz), R=Q.r*.5; if(hd>R){ c.pos.x=Q.x+hx/hd*R; c.pos.z=Q.z+hz/hd*R; } }
+  return [s,c.state==='wind'?.5:0]; }
+CREATURE_UPDATE.antqueen=(c,dt,t)=>{ if(c.dead) bBossBar(c,false); antTick(c,dt,t,queenBrain); };
+
+// ---------- The Millgrinder (mini-boss, 38) : an enormous soldier ant nested under the millstone. The stone turns ; touching it hurts
+function grinderBrain(c,dt,t,dx,dz,d){ const B=VB('millgrinder'), M=B.moves, P=M.push; c.pcd=(c.pcd??3)-dt; c.fcd=(c.fcd??M.flour.every_s*.5)-dt;
+  const see=vSees(c,M.sight_m,M.leash_m)||c.angry&&vSees(c,M.leash_m,M.leash_m+6); bBossBar(c,see&&d<35);
+  if(c.state==='pwind'){ vFace(c,dx,dz,dt,4); if(c.t<=0){ c.state='push'; c.t=P.time_s; c.hit=false; c.cdir=V3(dx/(d||1),0,dz/(d||1)); SFX.growl(); } return [0,-.7]; }
+  if(c.state==='push'){ moveCreature(c,c.cdir.x,c.cdir.z,P.speed_mps,dt,c.rad); if(!c.hit&&d<c.rad+1.4&&!player.iframe){ c.hit=true;
+      if(hurtPlayer(B.attacks.push,c.pos,B.minimum.push)){ const sx=MILLSTONE.x-player.pos.x, sz=MILLSTONE.z-player.pos.z, sl=Math.hypot(sx,sz)||1, k=Math.min(P.shove_m,Math.max(0,sl-MILLSTONE.r-.6)); moveHero(sx/sl*k,sz/sl*k); msg('It shoves you toward the stone !',1.2); } }
+    if(c.t<=0){ c.state='recover'; c.t=.8; c.pcd=P.cd_s; } return [P.speed_mps,.3]; }
+  if(see||vBusy(c)||c.state==='recover'){ c.seen=true; c.angry=true;
+    if(c.fcd<=0&&!vBusy(c)){ c.fcd=M.flour.every_s; BLIND.t=M.flour.blind_s; BLIND.col.set(0xe8e2d4); BLIND.dens=.11; for(let i=0;i<60;i++) SMOKEP.spawn(c.pos.x+vRS(-4,4),c.pos.y+vRS(.5,3),c.pos.z+vRS(-4,4),vRS(-2,2),vRS(.5,2),vRS(-2,2),1.6,1.4,new THREE.Color(0xe8e2d4),.8,3,1.5,.9);
+      msg('Flour sacks burst : you can hardly see !',1.6); beep(160,.4,'triangle',.04,0,1); }
+    if(!vBusy(c)&&c.state!=='recover'&&c.pcd<=0&&d<12&&d>2.5){ c.state='pwind'; c.t=P.wind_s; beep(500,.3,'sawtooth',.04,0,1.4); return [0,-.7]; }   // it lowers its head and scrapes 0.8 s, then charges
+    return [bMelee(c,dt,{speed:M.speed_mps,reach:M.mandibles.reach_m,wind:M.mandibles.wind_s,strike:.24,dmg:B.attacks.mandibles,min:B.minimum.mandibles,cd:M.mandibles.cd_s,lunge:2.5,rec:.55,turn:4,onWind:o=>beep(800,.15,'square',.04,0,.6)},dx,dz,d),c.state==='wind'?.5:0]; }
+  c.angry=false; if(vHome(c,dt,M.speed_mps)>2) return [M.speed_mps,0]; c.state='idle'; c.hp=Math.min(c.max,c.hp+c.max*.03*dt); c.seen=false; vFace(c,MILLSTONE.x-c.pos.x,MILLSTONE.z-c.pos.z,dt,2); return [0,.15]; }
+CREATURE_UPDATE.millgrinder=(c,dt,t)=>{ if(c.dead) bBossBar(c,false); antTick(c,dt,t,grinderBrain); };
+
+// ---------- The Stone Shepherd (Scroll Master, 42) : a tall bent man who pushes map-carved stones. Beat him and he gives you the Moor's map
+const SHEP_M={cloak:new THREE.MeshLambertMaterial({color:0x4a4640,flatShading:true}),skin:new THREE.MeshLambertMaterial({color:0x8a8478,flatShading:true}),eye:glowMat(0x202020,0xc8d0e0,1.2)};
+function makeShepherd(){ const g=new THREE.Group(), body=new THREE.Group(), u=g.userData; g.add(body); u.body=body; u.phase=0;
+  part(G('shCloak',()=>jitter(new THREE.ConeGeometry(.75,2.6,9,3,true),.08)),SHEP_M.cloak,0,1.3,0,body);
+  const head=new THREE.Group(); head.position.set(0,2.55,.35); body.add(head); u.head=head; part(G('shHead',()=>jitter(new THREE.SphereGeometry(.26,8,6),.04)),SHEP_M.skin,0,0,0,head);
+  part(G('shHood',()=>new THREE.ConeGeometry(.36,.7,8,1,true)),SHEP_M.cloak,0,.12,-.05,head).rotation.x=-.35; for(const s of[-1,1]) part(G('shEye',()=>new THREE.SphereGeometry(.04,5,4)),SHEP_M.eye,s*.09,.02,.22,head);
+  part(G('shHump',()=>new THREE.SphereGeometry(.55,8,6)),SHEP_M.cloak,0,2.2,-.1,body).scale.set(1,.8,.9);
+  const arm=new THREE.Group(); arm.position.set(.5,2.1,.2); body.add(arm); u.arm=arm; part(G('shArm',()=>{ const c=new THREE.CylinderGeometry(.09,.11,1,5); c.translate(0,-.5,0); return c; }),SHEP_M.cloak,0,0,0,arm).rotation.x=-.3;
+  const staff=new THREE.Group(); staff.position.set(0,-.95,.3); arm.add(staff); part(G('shStaff',()=>jitter(new THREE.CylinderGeometry(.05,.06,3.2,6,4),.04)),MAT.beam,0,.4,0,staff); part(G('shCrook',()=>new THREE.TorusGeometry(.22,.05,5,10,Math.PI)),MAT.beam,0,2.05,.2,staff).rotation.y=Math.PI/2;
+  g.scale.setScalar(1.05); return g; }
+function animShepherd(g,speed,dt,t,pose){ const u=g.userData; u.phase+=dt*(1.2+speed*1.6); u.body.rotation.x=lerp(u.body.rotation.x,.12+pose*.35,Math.min(1,dt*6)); u.body.position.y=Math.abs(Math.sin(u.phase))*.06*Math.min(1,speed/2);
+  u.body.rotation.z=Math.sin(u.phase)*.05*Math.min(1,speed/2); u.arm.rotation.x=lerp(u.arm.rotation.x,-pose*1.6,Math.min(1,dt*8)); u.head.rotation.y=Math.sin(t*.4)*.2; }
+const ROLLERS=[];   // the rolling stones in flight
+function shepTick(c,dt,t){ const g=c.g, B=VB('stoneshepherd'), M=B.moves;
+  for(let i=ROLLERS.length-1;i>=0;i--){ const R=ROLLERS[i]; R.t+=dt; const k=R.t*M.rolling_stones.speed_mps; if(k>M.rolling_stones.length_m+2){ scene.remove(R.m); ROLLERS.splice(i,1); continue; }
+    const x=R.x+R.dx*k, z=R.z+R.dz*k; R.m.position.set(x,hAt(x,z)+.8,z); R.m.rotation.x+=dt*9; if(!R.hit&&Math.hypot(player.pos.x-x,player.pos.z-z)<M.rolling_stones.width_m+.4&&!player.iframe){ R.hit=true; hurtPlayer(B.attacks.rolling_stones,R.m.position,B.minimum.rolling_stones); } }
+  if(c.state==='wait'||c.state==='yield'){ c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); g.rotation.y=c.h; animShepherd(g,0,dt,t,0); bBossBar(c,false); return; }
+  c.t-=dt; c.cd-=dt; c.rcd=(c.rcd??3)-dt; c.scd=(c.scd??5)-dt; c.fcd=(c.fcd??8)-dt;
+  const dx=player.pos.x-c.pos.x, dz=player.pos.z-c.pos.z, d=Math.hypot(dx,dz); let sp=0, pose=0; const fight=!player.dead&&GAME.state==='play'&&dxz(player.pos,c.home)<M.leash_m;
+  bBossBar(c,fight); bTickAoe(c,dt);
+  if(!fight){ bClearAoe(c); if(vHome(c,dt,M.speed_mps)>1.5) sp=M.speed_mps; else { c.state='fight'; c.hp=Math.min(c.max,c.hp+c.max*.05*dt); } }
+  else if(c.state==='stagger'){ if(c.t<=0) c.state='chase'; }
+  else if(c.state==='rwind'){ vFace(c,c.rdx,c.rdz,dt,3); pose=1; if(c.t<=0){ c.state='recover'; c.t=.6; const m=new THREE.Mesh(G('shRoll',()=>jitter(new THREE.IcosahedronGeometry(.8,1),.15)),MOORMAT.standing); scene.add(m);
+      ROLLERS.push({m,x:c.pos.x,z:c.pos.z,dx:c.rdx,dz:c.rdz,t:0,hit:false}); SFX.growl(); } }
+  else if(c.state==='swind'){ pose=.8; if(c.t<=0){ c.state='recover'; c.t=.5; } }
+  else if(!vBusy(c)&&c.state!=='recover'&&c.fcd<=0){ c.fcd=M.fog.every_s; BLIND.t=M.fog.lasts_s; BLIND.col.set(0xa8a8ac); BLIND.dens=.2; msg('The Shepherd calls the fog.',1.6); beep(120,1.4,'sine',.05,0,2); }
+  else if(!vBusy(c)&&c.state!=='recover'&&c.rcd<=0&&d>4){ const R=M.rolling_stones; c.rcd=R.cd_s; c.state='rwind'; c.t=R.wind_s; c.rdx=dx/(d||1); c.rdz=dz/(d||1);   // three rings along the line : roll aside
+    for(let k=1;k<=3;k++){ const s=k/3*R.length_m; bAoe(c,c.pos.x+c.rdx*s,c.pos.z+c.rdz*s,R.width_m,R.wind_s,0,0,{col:0xb8c0d0}); } }
+  else if(!vBusy(c)&&c.state!=='recover'&&c.scd<=0){ const R=M.standing_stone; c.scd=R.cd_s; c.state='swind'; c.t=R.wind_s;   // a standing stone tips over onto you
+    const x=player.pos.x, z=player.pos.z; bAoe(c,x,z,R.radius_m,R.wind_s,B.attacks.standing_stone,B.minimum.standing_stone,{col:0xff8a4a,then:A=>{ const fr=new THREE.Mesh(G('mstone0',()=>null),MOORMAT.standing); fr.scale.set(1.4,4.4,.8); fr.position.set(A.x,hAt(A.x,A.z)+.4,A.z); fr.rotation.set(Math.PI/2,vRS(0,6),0); scene.add(fr); setTimeout(()=>scene.remove(fr),6000); }}); }
+  else sp=bMelee(c,dt,{speed:M.speed_mps,reach:M.staff.reach_m,wind:M.staff.wind_s,strike:.24,dmg:B.attacks.staff,min:B.minimum.staff,cd:M.staff.cd_s,lunge:1.5,rec:.5,turn:6},dx,dz,d);
+  if(c.state==='wind') pose=1; if(c.state==='strike') pose=-.6;
+  vShove(c,d,dx,dz); c.pos.y=hAt(c.pos.x,c.pos.z); g.position.copy(c.pos); g.rotation.y=c.h; animShepherd(g,sp,dt,t,pose); }
+CREATURE_UPDATE.stoneshepherd=shepTick;
+
+// =====================================================================================================================
+// ---------- the spawn (this file sorts after 11_stats.js : BAL, CREATURES and the player exist)
+function spawnMoor(){ const dep=(x,z)=>bDepth(x,z,{x0:MOOR.x0,x1:MOOR_SEA_X,z0:EAST_SEA_Z,z1:MOOR.z1});
+  // workers : three round each small hill, four at the Queen's gate
+  for(const H of MOOR8.hills){ for(let i=0;i<3;i++){ const a=i*2.1+H.x, x=H.x+Math.sin(a)*(H.r+3), z=H.z+Math.cos(a)*(H.r+3);
+      const c=bSpawn('workerant','workerant',makeAnt({s:.66,col:0x6a3a1e}),x,z,{rad:.55,lockY:.5,fadeC:0x8a5a34,diff:bDiff('workerant',dep(x,z))}); c.hill=H; MOOR8.workers.push(c); } }
+  const Q=QUEENHILL, gx=Q.x+Math.sin(Q.gate)*(Q.r+4), gz=Q.z+Math.cos(Q.gate)*(Q.r+4), QH={x:Q.x,z:Q.z,r:Q.r};
+  for(let i=0;i<4;i++){ const c=bSpawn('workerant','workerant',makeAnt({s:.66,col:0x6a3a1e}),gx+vRS(-5,5),gz+vRS(-5,5),{rad:.55,lockY:.5,fadeC:0x8a5a34,diff:36}); c.hill=QH; MOOR8.workers.push(c); }
+  // soldiers : in threes. Two groups round Greyfell Tower (38), one at the Queen's gate (42)
+  const trio=(x,z,diff)=>{ for(let i=0;i<3;i++){ const a=i*2.1, c=bSpawn('soldierant','soldierant',makeAnt({s:.95,col:0x3a1e10,sheen:0x5a0a06}),x+Math.sin(a)*3,z+Math.cos(a)*3,{rad:.85,lockY:.7,fadeC:0x6a2a14,diff}); MOOR8.soldiers.push(c); } };
+  trio(GREYFELL.x-24,GREYFELL.z+8,38); trio(GREYFELL.x+18,GREYFELL.z-22,38); trio(gx+Math.sin(Q.gate)*8,gz+Math.cos(Q.gate)*8,42);
+  // Wingguards : more rare. One over the Queen's hill, one over the Shepherd's ring
+  for(const [x,z,dd] of [[Q.x-30,Q.z+20,44],[SHEPHERD_RING.x+30,SHEPHERD_RING.z+20,40]]){ const c=bSpawn('wingguard','wingguard',makeAnt({s:.87,col:0x1a1020,sheen:0x3a0a5a,wings:true,eye:0xb07cff}),x,z,{rad:.7,lockY:3.6,fadeC:0xb07cff,diff:dd}); c.fly=VM('wingguard').fly_m; }
+  // The Ant Queen, in her crater, among her eggs ; her brood (3 workers, pooled)
+  { const q=bSpawn('antqueen','antqueen',makeAnt({s:3.4,col:0x4a2410,sheen:0x6a2a06,crown:true,eye:0xffa040}),Q.x,Q.z,{rad:3,lockY:2.4,tall:6,fadeC:0xff9a2e,state:'sleep',state0:'sleep',noFlinch:true,away:60});
+    q.onHit=bStaggerOnCharged; q.onDie=c=>{ bBossBar(c,false); st8().queen=true; burst(c.pos.clone().add(V3(0,3,0)),0xff9a2e,220,12,2); SFX.mythic(); msg('<b>The Ant Queen</b> falls. The hill goes still.<br>(She is sacred : her piece will bring her to your side. Step 9.)',4); return false; };
+    MOOR8.queen=q; MOOR8.queenBrood=[];
+    for(let i=0;i<3;i++){ const w=bSpawn('workerant','workerant',makeAnt({s:.66,col:0x6a3a1e}),Q.x+2,Q.z+2,{rad:.55,lockY:.5,fadeC:0x8a5a34,diff:38,pool:true,dead:true,hold:'away'}); w.g.visible=false; w.hill=QH; MOOR8.queenBrood.push(w); }
+    const eggs=new Frame(Q.x,hAt(Q.x,Q.z),Q.z,0); for(let i=0;i<22;i++){ const a=RS(0,6.28), r=RS(4,Q.r*.45); eggs.geo(G('egg',()=>new THREE.SphereGeometry(.45,7,5)),MC(0xd8ccb0),Math.sin(a)*r,.3,Math.cos(a)*r,0,0,0,1,1.4,1); } }
+  // The Millgrinder, on its stone
+  { const S0=MILLSTONE, a=Math.atan2(MILL.x-S0.x,MILL.z-S0.z)+Math.PI, x=S0.x+Math.sin(a)*(S0.r+3), z=S0.z+Math.cos(a)*(S0.r+3);
+    const m=bSpawn('millgrinder','millgrinder',makeAnt({s:2.1,col:0x3a2414,sheen:0x4a1a06,eye:0xffe0a0}),x,z,{rad:1.8,lockY:1.6,tall:3,fadeC:0xe8e0c8,noFlinch:true,away:50});
+    m.onHit=bStaggerOnCharged; m.onDie=c=>{ bBossBar(c,false); st8().grinder=true; msg('<b>The Millgrinder</b> goes down. The stone keeps turning.',3); return false; }; MOOR8.grinder=m; }
+  // The Stone Shepherd : waits in his ring until you speak to him
+  { const R=SHEPHERD_RING, c=vSpawn('stoneshepherd','stoneshepherd',makeShepherd(),R.x,R.z,{rad:.7,lockY:2,tall:3,fadeC:0x9a9aa0,state:'wait',calm:true,noFlinch:true}); MOOR8.shepherd=c;
+    c.h=Math.atan2(MOORROAD_PTS[12][0]-R.x,MOORROAD_PTS[12][1]-R.z); c.onHit=(c,sw)=>{ if(c.state==='wait'){ c.state='fight'; c.calm=false; } else if(c.state!=='yield') bStaggerOnCharged(c,sw); };
+    c.onDie=c=>{ if(c.state==='yield'){ c.hp=c.max; return true; } c.hp=c.max; c.state='yield'; c.calm=true; bClearAoe(c); bBossBar(c,false); BLIND.t=0; const S8=st8(); const first=!S8.shepherd; S8.shepherd=true; S8.maps.moor=true;
+      say('The Stone Shepherd',first?['Enough. Enough ! The stones remember you now.','Take it : every stone of the Moor, every hill, every path. Carved small.','(The Moor\'s map is yours.)']:['You again. The stones are already yours.']); return true; };
+    if(st8().shepherd){ c.state='yield'; }
+    addInteract({pos:V3(R.x,hAt(R.x,R.z),R.z),r:3.2,when:()=>c.state==='wait'||c.state==='yield',label:()=>c.state==='yield'?'Talk to the Stone Shepherd':'Speak to the Stone Shepherd',
+      act:()=>{ if(c.state==='yield'){ say('The Stone Shepherd',['The mist lies on the stones. The stones lie on the map.','Go. The Mire is doc north, past the end of the road.']); return; }
+        say('The Stone Shepherd',['Who walks in my ring ? Every stone here carries a piece of the Moor.','You want the map ? Then push me like I push the stones.'],()=>{ c.state='fight'; c.calm=false; c.angry=true; c.seen=true; SFX.growl(); }); }}); } }
+try{ spawnMoor(); }catch(e){ console.error('[21] the Moor creatures could not spawn',e); }
+
+// ---------- every frame : the sails, the millstone (it hurts), the crows, the mist on the Moor
+const MOOR_STONE_HIT={t:0};
+function moorTick(dt,t){ if(MOOR8.sails) MOOR8.sails.rotation.z-=dt*.55;
+  if(MOOR8.stone){ const M=VM('millgrinder').millstone; MOOR8.stone.rotation.y+=dt*M.turns_per_s*6.28; MOOR_STONE_HIT.t-=dt;
+    if(MOOR_STONE_HIT.t<=0&&Math.hypot(player.pos.x-MILLSTONE.x,player.pos.z-MILLSTONE.z)<MILLSTONE.r+.95&&GAME.state==='play'){ const B=VB('millgrinder');
+      if(hurtPlayer(B.attacks.millstone,MOOR8.stone.position,B.minimum.millstone)){ MOOR_STONE_HIT.t=M.hit_every_s; sparks(player.pos.clone().add(V3(0,1,0)),14,0xd8d2c4,4); } } }
+  if(MOOR8.crows&&dxz(player.pos,GREYFELL)<160) for(const c of MOOR8.crows.children){ const u=c.userData; u.a+=dt*u.s*.6; c.position.set(Math.sin(u.a)*u.r,u.y+Math.sin(t*.8+u.ph)*.8,Math.cos(u.a)*u.r); c.rotation.y=u.a+(u.s>0?Math.PI/2:-Math.PI/2);
+    c.children[1].rotation.z=Math.sin(t*9+u.ph)*.5; c.children[2].rotation.z=-Math.sin(t*9+u.ph)*.5; }
+  const w=boxK(player.pos.x,player.pos.z,MOOR,30); if(w>.3&&Math.random()<dt*8*w){ const a=Math.random()*6.28, r=vRS(8,30), x=player.pos.x+Math.sin(a)*r, z=player.pos.z+Math.cos(a)*r;   // pale mist low on the heather
+    SMOKEP.spawn(x,hAt(x,z)+vRS(.2,1.2),z,vRS(-.4,.4),vRS(0,.15),vRS(-.4,.4),vRS(5,8),vRS(3,6),new THREE.Color(0x9a9aa0),.22,3,1.4,.95); } }
+{ const _ul=updateLights; updateLights=function(dt,focus){ if(GAME.state==='play'&&!GAME.hold) moorTick(dt,GAME.t); return _ul(dt,focus); }; }
 
 // ----- 99_start.js
 // ===================== 99 START : always the last file. Everything above is loaded, so the loop can start

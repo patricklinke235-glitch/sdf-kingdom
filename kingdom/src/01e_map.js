@@ -9,7 +9,7 @@ const FRAME={north:{x:-1,z:0},south:{x:1,z:0},east:{x:0,z:-1},west:{x:0,z:1}};
 function docDir(dx,dz){ const n=-dx, e=-dz, a=Math.atan2(e,n); const W=['north','north-east','east','south-east','south','south-west','west','north-west'];
   return W[((Math.round(a/(Math.PI/4))%8)+8)%8]; }
 // ---------- world bounds (metres). The terrain grid, the hero clamp, the creature net and the minimap all follow these
-const WX0=-620, WX1=300, WZ0=-820, WZ1=215, CELL=2;
+const WX0=-1000, WX1=300, WZ0=-1300, WZ1=215, CELL=2;   // step 8 : grown doc north (x) and doc east (z) for the Moor, the Mire, the Random Forest and the Underground
 // ---------- the northern chain and the Peak (doc north = world -x). The ridge line is a heightfield ridge about 110 m high ;
 // its walkable foot is about 48 m inside the line. The Peak's summit stands just past the west edge of the grid
 const PEAK={x:-640,z:-200,h:240};
@@ -38,6 +38,30 @@ const WOODHUT={x:125,z:-625,w:9,d:8,ry:0};      // The Woodcutter's Hut, on the 
 const THORNHOLLOW={x:245,z:-770,w:8,d:6,ry:-.4};// Thornhollow Cottage, a hidden corner across the brook
 const HOUND_HOMES=[[40,-640],[150,-700],[-40,-700],[220,-600],[-130,-705]];   // the last one is nearest GCAMP : the Pack Mother's den
 const IMP_HOMES=[[0,-580],[190,-660],[-90,-770]];
+// ---------- step 8 (00.8, 7.2 to 7.14) : the rest of the island, biome by biome. Boxes in world metres (x0<x1, z0<z1).
+// The land past Blackwood is closed rock (about 75 m) except these boxes ; the passes below are the only ways between them.
+// 20_world8.js shapes the ground (biomeH, called by 02_terrain.js) ; the biome files (21_ to 29_) build what stands on it
+const MOOR={x0:-118,x1:330,z0:-1340,z1:-834};    // The Moor (7.2) : doc east of Blackwood, by the sea doc south and doc east
+const MOOR_SEA_X=246, EAST_SEA_Z=-1238;         // where the Moor slides into the sea
+const MIRE={x0:-600,x1:-146,z0:-1262,z1:-838};   // The Mire (7.5) : doc north of the Moor, in the middle of the island
+const RFOREST={x0:-962,x1:-618,z0:-1150,z1:-250};// The Random Forest (7.13) : doc north of the Mire, toward the Blood Quarter
+const UNDERGROUND={x0:-960,x1:-660,z0:-120,z1:140}; // The Underground (7.14) : a sealed hollow past the Peak, entered by fading in (never seen from outside)
+// the passes : a straight cut through the rock between two places (a and b, width w each side). h0/h1 : floor heights, or null = the ground at that end
+const BIOME_PASSES=[
+  {id:'bwgap',a:[126,-808],b:[128,-866],w:6,h0:17,h1:null},   // the one gap in Blackwood's doc east wall : the Moor road goes through
+];
+// the Moor's places
+const GREYFELL={x:100,z:-1068,r:6};             // Greyfell Tower : round, ruined, 18 m, black ivy, crows. The Bog Brute guards it
+const QUEENHILL={x:136,z:-1118,r:22,h:15,gate:-.62};   // the Queen's big anthill : a ring of earth (radius r, h high), open on one side (angle 'gate'), her crater inside
+const ANTHILLS=[[205,-1010,7],[-48,-1078,6],[62,-1192,8],[182,-1182,6],[-58,-890,6]];   // [x,z,height] the smaller anthills, worker ants round each
+const BLIGHTFIELD={x:194,z:-924,w:11,d:8,ry:.35}; // Blightfield Farm, by the road : a merchant
+const MILL={x:-46,z:-944,r:5,hill:5};           // Creakwind Mill, on a low butte near the old bridge
+const MILLSTONE={x:-34,z:-955,r:3.2};           // the big millstone, rolled out in front of the mill : the Millgrinder's nest
+const MOORBRIDGE={x:-8,z:-990};                 // the old stone bridge : the Moor road over the stream
+const SHEPHERD_RING={x:-72,z:-1172,r:12};       // a ring of standing stones in the mist ; one leans : the Stone Shepherd (Scroll Master)
+const MOORROAD_PTS=[[150,-575],[168,-612],[158,-662],[140,-722],[128,-778],[126,-826],[132,-872],[155,-905],[160,-945],[132,-984],[82,-1002],[30,-1000],[-8,-990],[-50,-1006],[-92,-1022]];   // out of Blackwood, doc east
+const MOORSTREAM_A=[[-100,-902],[-64,-934],[-30,-966],[-11.5,-985]];            // the stream, cut in two under the bridge
+const MOORSTREAM_B=[[-4.5,-995],[14,-1040],[28,-1100],[48,-1170],[88,-1228],[128,-1278]];
 // ---------- Dunmere (00.8, 5.2). Pads are reserved in 02_terrain.js before the house and shack loops
 const LOWMKT={x:16,z:102,w:16,d:13,ry:0};       // the Low market (reuses the old Rag Hut yard)
 const HOARD={x:-36,z:88,w:16,d:12,ry:.1};       // Mother Agathe's Hoard House
@@ -55,6 +79,7 @@ const HUTSPUR_PTS=[[150,-575],[134,-600],[WOODHUT.x+2,WOODHUT.z+5]];            
 const BROOK_PTS=[[-300,-650],[-150,-630],[0,-660],[120,-640],[280,-670]];           // the black brook : a 1.2 m groove, kind 'brook' (no ribbon)
 // ---------- step-4 story state : ONE namespace, S.st (08_game.js copies these in)
 const S_ST_DEFAULTS={scene:false,base:'cave',machine:'none',hobb:0,gateOpen:false,thornFound:false,thornhollowFound:false,bramNote:false,binSpins:0,firstFurOk:false,agatheGift:false,patterns:{ember:false},cultOpen:false};
+S_ST_DEFAULTS.step8={maps:{},queen:false,grinder:false,shepherd:false};   // step 8 : the biomes' story state (one sub-object, so the other steps' fields stay apart)
 function freshSt(){ return JSON.parse(JSON.stringify(S_ST_DEFAULTS)); }
 // ---------- new fabrics and the Ember Coat (one id each)
 FABRICS.oldfur={n:'Old Fur',c:0x6e5a48,r:0,say:'Stiff, smells of attic. Still warm.'};
