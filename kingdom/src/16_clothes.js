@@ -106,8 +106,10 @@ S.wear=wearingSDF(); dressHero(); S.hp=heroMaxHp(); renderLife();
   const n=S.pieces.filter(p=>!p.given&&!Object.values(S.worn).includes(p)).length;
   if(n) e.insertAdjacentHTML('beforeend',`<div class="chip panel" style="color:#e8c070"><i></i><span style="color:var(--cream)">${n} piece${n>1?'s':''} in the bag <kbd>I</kbd></span></div>`); }; }
 // ---------- test hooks (the console) : __sdf.give('fur',3), __sdf.piece('hoodie',1.1)
-setTimeout(()=>{ const T=window.__sdf; if(!T) return; T.give=(k,n=1)=>{ S.mat[k]=(S.mat[k]||0)+n; seeFabric(k); renderInv(); }; T.piece=(id,q=1,logo=false)=>{ const p=makePiece(id,{q,logo}); S.pieces.push(p); renderInv(); return p; };
-  T.level=n=>{ S.level=n; S.xp=0; if(typeof renderLevel==='function') renderLevel(); }; T.wear=wear; T.stats=()=>heroStats(); },0);
+// the test hooks (__sdf) : 99_start makes __sdf after every file has loaded, so wait for it
+function sdfHook(f){ const t=()=>window.__sdf?f(window.__sdf):setTimeout(t,50); setTimeout(t,0); }
+sdfHook(T=>{ T.give=(k,n=1)=>{ S.mat[k]=(S.mat[k]||0)+n; seeFabric(k); renderInv(); }; T.piece=(id,q=1,logo=false)=>{ const p=makePiece(id,{q,logo}); S.pieces.push(p); renderInv(); return p; };
+  T.level=n=>{ S.level=n; S.xp=0; if(typeof renderLevel==='function') renderLevel(); }; T.wear=wear; T.stats=()=>heroStats(); });
 // the demo's hunt goal counted 2 furs for the mantle ; the mantle now takes 6 (choice E5-7)
 { const _l=QUEST.list.bind(QUEST); QUEST.list=function(){ const need=(CLOTHES.mantle.recipe.fur||6); return _l().map(g=>{ const m=/\((\d+)\/2 fur\)/.exec(g.t||''); if(!m) return g;
   const n=Math.min(need,(S.mat.fur||0)+S.pieces.filter(p=>p.id==='mantle').length*need); return {...g,t:g.t.replace(m[0],`(${n}/${need} fur)`)}; }); }; }

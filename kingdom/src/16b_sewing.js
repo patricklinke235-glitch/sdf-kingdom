@@ -267,7 +267,7 @@ function drawMini(G){ const g=G.g, W=G.W, H=G.H, sd=G.side, cx=G.x0+sd/2, cy=G.y
 // ---------- keys : the bench and the mini-game take every key while they are open (no punch, no roll behind them)
 { const _ok=onKey; onKey=function(code,e){ if(SEWUI.game){ miniKey(code); return; } if(SEWUI.open){ benchKey(code); return; } return _ok(code,e); }; }
 // ---------- test hook : __sdf.sewSim({cut,stitch,finish}) sews the selected bench entry without the game ; __sdf.machine('master')
-setTimeout(()=>{ const T=window.__sdf; if(!T) return;
+sdfHook(T=>{
   T.sewSim=(sc={cut:50,stitch:50,finish:50},id)=>{ if(id){ const i=benchEntries().findIndex(e=>entryPieceId(e)===id); if(i<0) return 'not on the bench : '+id; SEWUI.sel=i; } SEWUI.list=benchEntries(); const e=SEWUI.list[SEWUI.sel], why=lockReason(e); if(why) return why; const d=entryDef(e);
     const r=finishSew({id:entryPieceId(e),d,logo:entryLogo(e,d),pick2:SEWUI.fab2[entryKey(e)]},sc); return r&&{id:r.p.id,q:r.p.q,xp:r.xp}; };
-  T.machine=k=>{ S.st.machine='placed'; S.sew.machine=k; return MACHINES[k]; }; T.sewQ=sewQuality; },0);
+  T.machine=k=>{ S.st.machine='placed'; S.sew.machine=k; return MACHINES[k]; }; T.sewQ=sewQuality; });
