@@ -94,3 +94,17 @@ try{ peddlerPlace((st8().nightN||0)%PEDDLER_SPOTS.length); }catch(e){ console.er
   const n=npc8('Sister Carmine',{female:true,skin:0xd8c0b0,hair:0x0a0808,hairStyle:'long',top:'robe',topC:0x5a0a10,bottom:'hose',botC:0x1a0808,age:2},P.x+Math.sin(1.2)*5.2,P.z+Math.cos(1.2)*5.2,1.2+Math.PI);
   n.talk.act=()=>say('Sister Carmine',['Blessed be the ones who bleed. Sit, child, the mist cannot reach you by the candles.','My bins hold Blood Silk, Blackbark, the Khemdeck\'s red leathers. The deep ones open for the worthy.']);
   binRow('carmine',P.x+Math.sin(1.2)*6.4+Math.cos(1.2)*-1.5,P.z+Math.cos(1.2)*6.4,1.2,1.5); }
+// ---------- (the Whitepeaks, 7.6) Ulfen's Den : a cabin buried in the snow, only a smoking chimney shows. Down the ladder : furs in mountains,
+// a red cast-iron stove in the middle, and Grandpa Ulfen, a bearded giant rolled in ten furs. Bins 4 to 7 (furs above all)
+{ const P=ULFEN, g=landH(P.x,P.z,true), y=hAt(P.x,P.z), fr=new Frame(P.x,g,P.z,0), FUR=[0x8a7a64,0x6a5040,0xd8d0c0,0x4a3a2a];
+  fr.box(7.4,.3,5.6,MC(0x3a2a20),0,.05,-.9,1); fr.geo(G('ulMound',()=>new THREE.SphereGeometry(1,10,6,0,Math.PI*2,0,Math.PI/2)),MC(0xe8eef6),0,.2,-.9,0,0,0,4.2,1.1,3.4,false);   // the roof under the snow
+  fr.box(.8,1.8,.8,MC(0x5a5e68),2.4,1.1,-2.4,1); WP8.smoke.push(V3(P.x+2.4,g+2.4,P.z-2.4)); fr.box(1.6,.12,1.4,MC(0x3a2a20),0,.1,2.6,0); for(let i=0;i<6;i++) fr.box(1,.06,.08,MC(0x6a5040),0,-i*.55,3.2,0);   // the chimney, the hatch, the ladder
+  for(let i=0;i<9;i++) fr.box(RS(.8,1.4),RS(.3,.7),RS(.6,1),MC(pickS(FUR)),RS(-3,3),y-g+.25,RS(-3,1.5),0,0,RS(0,3),0);   // furs in mountains
+  fr.box(.9,1.1,.9,MC(0x7a1810),0,y-g+.55,-.5,1); fr.box(.5,.3,.05,glowMat(0x3a0a04,0xff6a20,2.4),0,y-g+.5,-.04,0); fr.box(.16,2.6,.16,MC(0x2a2a2a),0,y-g+2.2,-.5,0); lightSrc(P.x,y+1.2,P.z,0xff7a30,22,1.3);   // the red stove
+  for(const [x,z,w,d] of [[0,-3.6,7.6,.6],[0,3.6,7.6,.6],[-3.6,0,.6,7.6],[3.6,0,.6,7.6]]) addSolid(P.x+x,P.z+z,w,d,0,g+1);
+  WP8.warm.push({x:P.x,z:P.z,r:3.6});
+  addInteract({pos:V3(P.x,g,P.z+4.4),r:1.6,label:()=>'Climb down the ladder',act:()=>{ player.pos.set(P.x,hAt(P.x,P.z+2.4),P.z+2.4); player.h=Math.PI; cam.yaw=Math.PI; beep(220,.1,'square',.02); }});
+  addInteract({pos:V3(P.x,y,P.z+2.6),r:1.3,label:()=>'Climb up the ladder',act:()=>{ player.pos.set(P.x,hAt(P.x,P.z+4.6),P.z+4.6); player.h=0; cam.yaw=0; beep(260,.1,'square',.02); }});
+  const n=npc8('Grandpa Ulfen',{skin:0xd8b8a0,hair:0xc8c0b0,beard:'full',hairStyle:'long',build:'big',top:'robe',topC:0x6a5040,bottom:'hose',botC:0x3a2a20,age:2,dirt:2},P.x-1.8,P.z+.6,1.2);
+  n.talk.act=()=>say('Grandpa Ulfen',['<i>(He is rolled in ten furs and still says he\'s cold.)</i> Close the hatch, young one.','Furs. Frost Fur, thick hides, mountain wool. Dig, the stove keeps you warm.']);
+  binRow('ulfen',P.x+.6,P.z-2.6,0,1.4); }

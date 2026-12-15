@@ -47,6 +47,7 @@ const MIRE={x0:-600,x1:-146,z0:-1262,z1:-838};   // The Mire (7.5) : doc north o
 const RFOREST={x0:-962,x1:-618,z0:-1150,z1:-250};// The Random Forest (7.13) : doc north of the Mire, toward the Blood Quarter
 const UNDERGROUND={x0:-960,x1:-660,z0:-120,z1:140}; // The Underground (7.14) : a sealed hollow past the Peak, entered by fading in (never seen from outside)
 const BLOODQ={x0:-1335,x1:-992,z0:-760,z1:-210};    // The Blood Quarter (7.7) : doc north of the Random Forest, behind its fortifications
+const WPEAKS={x0:-1342,x1:-1004,z0:-188,z1:140};   // The Whitepeaks (7.6) : past the col, doc west of the Blood Quarter (the map has no room doc east of it)
 // the passes : a straight cut through the rock between two places (a and b, width w each side). h0/h1 : floor heights, or null = the ground at that end
 const BIOME_PASSES=[
   {id:'bwgap',a:[126,-808],b:[128,-866],w:6,h0:17,h1:null},   // the one gap in Blackwood's doc east wall : the Moor road goes through
@@ -55,6 +56,7 @@ const BIOME_PASSES=[
   {id:'mireforest',a:[-574,-1030],b:[-664,-1040],w:7,h0:6.2,h1:null},   // a muddy track climbs from the Mire's bank into the Random Forest
   {id:'barrageA',a:[-936,-560],b:[-1016,-560],w:7,h0:null,h1:null},   // the two barrages : the only ways from the Random Forest into the Blood Quarter
   {id:'barrageB',a:[-936,-330],b:[-1016,-330],w:7,h0:null,h1:null},
+  {id:'col',a:[-1150,-236],b:[-1150,-160],w:6,h0:null,h1:null},     // the col : a road that climbs between two cliffs, from the Blood Quarter into the snow
 ];
 // the Moor's places
 const GREYFELL={x:100,z:-1068,r:6};             // Greyfell Tower : round, ruined, 18 m, black ivy, crows. The Bog Brute guards it
@@ -88,6 +90,11 @@ const UG_BORER={x:-840,z:10,r:26};                 // where the 3 paths meet : T
 const UG_PITS=[[-900,60,7],[-880,-40,6],[-945,10,6]];   // the black pits : bottomless (a fall sends you back up hurt)
 const DUNNA_CART={x:-736,z:128};                  // Old Dunna : an overturned mine cart at the end of an old gallery, behind a rockslide
 // the Blood Quarter (7.7) : red earth, black trees, red mist. The fortification runs along BQ_WALL_X with two guarded gates (the barrages)
+// the Whitepeaks (7.6) : the frozen lake and the white firs, the Frostmage Spire deep in, Coldwatch Post where the mountains start toward the Peak
+const FROZEN_LAKE={x:-1175,z:-35,r:34}, WP_ICE_Y=57.4;
+const SNOWDRIFT={x:-1122,z:-72}, FROSTSPIRE={x:-1292,z:78,r:9}, COLDWATCH={x:-1046,z:92}, FROSTHOLD={x:-1318,z:-92}, ULFEN={x:-1074,z:-128};
+const WP_CAVES=[{id:'hearth',name:'Old Hearth Hollow',x:-1128,z:-166,ry:0,shelter:true},{id:'frostbite',name:'Frostbite Den',x:-1262,z:-146,ry:1.2,lair:'snowmaw'},
+  {id:'wyrmglass',name:'Wyrmglass Cave',x:-1222,z:-4,ry:.9,shelter:true,lair:'mixed'},{id:'mitts',name:'The Mitts\' Burrow',x:-1066,z:26,ry:-1.6,lair:'mitt'}];
 const BQ_WALL_X=-990, BQ_GATES=[-560,-330];
 const KHEMCAMP={x:-1112,z:-600,r:40};             // the Khemdeck camp : rusted sheet and black logs, tank carcasses welded into towers ; Rusk's ring of tanks in the middle
 const RUSK_RING={x:-1112,z:-600,r:15};
