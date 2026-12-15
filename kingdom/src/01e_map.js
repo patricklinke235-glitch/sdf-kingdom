@@ -56,6 +56,16 @@ const PK={r_foot:112,r_cone:80,h_edge:150,h_foot:166,ramp_r0:78,ramp_r1:26,ramp_
 const SROAD=[[-1002,-168,64],[-972,-186,74],[-940,-204,88],[-908,-206,104],[-884,-196,116]];   // x, z, height of the road
 const SR_HILLS=[[-952,-238,40,205],[-900,-152,38,196],[-1004,-230,30,150],[-930,-160,26,160]];   // x, z, r, height : the mountains beside it
 const SR_GORGE={x0:-880,x1:-756,z0:-246,z1:-152,floor:40,cloud:100};
+// The Ruins (7.12) : the doc north-east corner, old technology left to rot. Entered from the Random Forest (forestruins below)
+const RUINS={x0:-1340,x1:-985,z0:-1290,z1:-790};
+const RU_CITY={x0:-1250,x1:-1012,z0:-1128,z1:-862};    // the dead city : cracked concrete streets, ivy
+const RU_FACTORY={x0:-1326,x1:-1240,z0:-962,z1:-818};   // the old factory : stopped lines, vats
+const RU_FIELDS={x0:-1110,x1:-1000,z0:-1282,z1:-1150};  // the old fields : the Harvesters
+const RU_CHAPEL={x:-1112,z:-936,ry:0};                  // The Static Chapel, in the dead city
+const RU_SPIRE={x:-1214,z:-1182,h:42};                  // The Antenna Spire
+const RU_DEPOT={x:-1238,z:-1108,ry:Math.PI/2};          // Rustgate Depot, at the city's edge, about 120 m from the portal
+const RU_HANGAR={x:-1046,z:-1150};                      // Rivet's Hangar : a container on a scrap heap
+const RU_PORTAL={x:-1312,z:-1244,r:4};                  // the hidden point behind the tower : the portal and the Warden Engine
 const SR_ISLES=[[-876,-197,6,116],[-859,-213,5,121],[-844,-196,6,124],[-828,-178,5,127],[-812,-195,6,131],[-796,-214,5,135],[-780,-200,6,140],[-766,-200,7,146]];   // x, z, r, top
 // the passes : a straight cut through the rock between two places (a and b, width w each side). h0/h1 : floor heights, or null = the ground at that end
 const BIOME_PASSES=[
@@ -66,6 +76,7 @@ const BIOME_PASSES=[
   {id:'barrageA',a:[-936,-560],b:[-1016,-560],w:7,h0:null,h1:null},   // the two barrages : the only ways from the Random Forest into the Blood Quarter
   {id:'barrageB',a:[-936,-330],b:[-1016,-330],w:7,h0:null,h1:null},
   {id:'col',a:[-1150,-236],b:[-1150,-160],w:6,h0:null,h1:null},     // the col : a road that climbs between two cliffs, from the Blood Quarter into the snow
+  {id:'forestruins',a:[-944,-1096],b:[-1004,-1096],w:6,h0:null,h1:null},   // from the Random Forest's doc north edge into the Ruins : bent power poles
 ];
 // the Moor's places
 const GREYFELL={x:100,z:-1068,r:6};             // Greyfell Tower : round, ruined, 18 m, black ivy, crows. The Bog Brute guards it

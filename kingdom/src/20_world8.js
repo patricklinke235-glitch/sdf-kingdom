@@ -44,6 +44,11 @@ function landH(x,z,pass){
     { const d=Math.hypot(x-FROZEN_LAKE.x,z-FROZEN_LAKE.z); if(d<FROZEN_LAKE.r+16) m=lerp(WP_ICE_Y-.06,m,smooth((d-FROZEN_LAKE.r)/16)); }   // the frozen lake : flat ice (the mesh is 26_whitepeaks.js's)
     for(const P of [FROSTSPIRE,SNOWDRIFT,COLDWATCH]){ const d=Math.hypot(x-P.x,z-P.z); if(d<40) m=lerp(Math.min(m,66),m,smooth((d-18)/22)); }
     h=lerp(h,m,k); }
+  if((k=boxK(x,z,RUINS,16))>0){ let m=30+(n-.5)*5+(n2-.5)*1.2;   // the Ruins : flat old concrete, a little broken
+    if(boxK(x,z,RU_CITY,10)>0||boxK(x,z,RU_FACTORY,10)>0) m=lerp(m,30+(n2-.5)*.4,.85);
+    { const d=Math.hypot(x-RU_HANGAR.x,z-RU_HANGAR.z); if(d<12) m+=5*(1-smooth((d-2)/10)); }   // Rivet's scrap heap
+    { const d=Math.hypot(x-RU_PORTAL.x,z-RU_PORTAL.z); if(d<26) m=lerp(30,m,smooth((d-16)/10)); }
+    h=lerp(h,m,k); }
   if(pass) for(const P of BIOME_PASSES){ const [d,t]=segDT(x,z,P.a,P.b); if(d>P.w+10) continue;
     if(P._h0==null){ P._h0=P.h0??landH(P.a[0],P.a[1],false); P._h1=P.h1??landH(P.b[0],P.b[1],false); }
     const ph=lerp(P._h0,P._h1,smooth(t)), kk=1-smooth((d-P.w)/10); if(ph<h) h=lerp(h,ph,kk); }
@@ -85,13 +90,15 @@ function biomeTint(c,x,z,h,n,n2){ if(Math.hypot(x-PEAK.x,z-PEAK.z)<PK.r_foot+8||
   if((k=boxK(x,z,RFOREST,16))>0) c.lerp(n2>.55?T.leaf2:T.leaf,k*.9);
   if((k=boxK(x,z,UNDERGROUND,18))>0) c.lerp(n2>.5?T.ug:T.ug2,k*.95);
   if((k=boxK(x,z,BLOODQ,14))>0) c.lerp(n2>.66?T.sap:n2>.45?T.blood:T.blood2,k*.95);
+  if((k=boxK(x,z,RUINS,16))>0){ if(!T.ruC){ T.ruC=new THREE.Color(0x6e6a62); T.ruC2=new THREE.Color(0x5a5650); T.ruR=new THREE.Color(0x6a5444); T.ruI=new THREE.Color(0x3e5230); }
+    c.lerp(n2>.66?T.ruI:n>.68?T.ruR:n2>.42?T.ruC:T.ruC2,k*.97); }
   if((k=boxK(x,z,WPEAKS,16))>0){ c.lerp(n2>.58?T.snow2:T.snow,k*.97); if(Math.hypot(x-FROZEN_LAKE.x,z-FROZEN_LAKE.z)<FROZEN_LAKE.r+2) c.lerp(T.ice,k*.8); }
   if(h<3.2&&(x>200||z<-1200)) c.lerp(T.sand,smooth((3.2-h)/1.6)); }
 // the minimap's ground colour past the old valley (07_ui.js) : null = keep the usual one
 function biomeMapC(x,z,h){ if(Math.hypot(x-PEAK.x,z-PEAK.z)<PK.r_foot+4||(x>-1012&&x<-750&&z>-262&&z<-140)) return h>260?[214,220,232]:h>166?[120,110,100]:h>104?[150,150,140]:[200,206,214];
   if(!farLand(x,z)||h<.2) return null;
   if(boxK(x,z,MOOR,14)>.5) return [78,62,70]; if(boxK(x,z,MIRE,16)>.5) return [34,52,30]; if(boxK(x,z,RFOREST,16)>.5) return [30,56,30];
-  if(boxK(x,z,UNDERGROUND,18)>.5) return [20,16,14]; if(boxK(x,z,BLOODQ,14)>.5) return [96,26,28]; if(boxK(x,z,WPEAKS,16)>.5) return Math.hypot(x-FROZEN_LAKE.x,z-FROZEN_LAKE.z)<FROZEN_LAKE.r?[120,190,206]:[206,216,228]; return [44,40,46]; }
+  if(boxK(x,z,UNDERGROUND,18)>.5) return [20,16,14]; if(boxK(x,z,BLOODQ,14)>.5) return [96,26,28]; if(boxK(x,z,RUINS,16)>.5) return boxK(x,z,RU_CITY,4)>.5?[92,88,80]:[74,70,62]; if(boxK(x,z,WPEAKS,16)>.5) return Math.hypot(x-FROZEN_LAKE.x,z-FROZEN_LAKE.z)<FROZEN_LAKE.r?[120,190,206]:[206,216,228]; return [44,40,46]; }
 // ---------- the far mountains (02) had cones standing where the new land is : rebuilt past the new edge of the grid
 (function farMountains8(){ const geos=[], top=new THREE.Color(1,1,1), base=new THREE.Color(.62,.6,.7), RSd=(i)=>((i*7919)%97+97)%97/97;
   const cone=(x,z,r,h,seg=9)=>{ const g=new THREE.ConeGeometry(r,h,seg,6,true); jitter(g,r*.12); g.translate(x,h/2-30,z); const p=g.attributes.position, cl=new Float32Array(p.count*3), cc=new THREE.Color();
