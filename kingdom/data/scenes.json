@@ -1,0 +1,2576 @@
+{
+ "_about": "The 13 story scenes (design document 15.4 and 15.5). Each scene : the event that starts it (storyEvent('name')), where it happens (anchor), where the hero stands, the people in it (cast), and its shots. A shot : how long (dur, seconds), the camera (cam -> to, look -> lookTo, in metres around the anchor : [right, up, forward]), the lines ([who, text, at second]) and the actions (do). who '' = a line in parentheses : the hero never speaks. Everything here is [PROPOSE] : change freely, the code reads it as it is.",
+ "skip_hold_s": 1,
+ "letterbox": true,
+ "line_default_s": 3.6,
+ "scenes": [
+  {
+   "n": 1,
+   "key": "descent",
+   "title": "The Descent",
+   "trigger": "newGame",
+   "length_s": 90,
+   "impl": "scene1",
+   "_note": "Built by step 4 in 15_start.js (scene1()). The system only starts it."
+  },
+  {
+   "n": 2,
+   "key": "firstSale",
+   "title": "The First Sale",
+   "trigger": "firstSale",
+   "length_s": 30,
+   "anchor": "market",
+   "music": "theme",
+   "hero": [
+    0,
+    0,
+    0
+   ],
+   "cast": [
+    {
+     "id": "p1",
+     "look": "passerMan",
+     "at": [
+      -6,
+      3
+     ],
+     "face": "hero"
+    },
+    {
+     "id": "p2",
+     "look": "passerWoman",
+     "at": [
+      6,
+      4
+     ],
+     "face": "hero"
+    },
+    {
+     "id": "p3",
+     "look": "passerOld",
+     "at": [
+      -5,
+      6
+     ],
+     "face": "hero"
+    },
+    {
+     "id": "tobin",
+     "look": "tobin",
+     "at": [
+      5,
+      7
+     ],
+     "face": "hero"
+    }
+   ],
+   "shots": [
+    {
+     "dur": 6,
+     "cam": [
+      -1.2,
+      2.1,
+      -2.2
+     ],
+     "to": [
+      -1.0,
+      2.0,
+      -1.6
+     ],
+     "look": [
+      0.4,
+      1.4,
+      3
+     ],
+     "do": [
+      {
+       "a": "walk",
+       "id": "p1",
+       "to": [
+        -1.4,
+        1.6
+       ],
+       "dur": 2.2
+      },
+      {
+       "a": "walk",
+       "id": "p1",
+       "to": [
+        -7,
+        1
+       ],
+       "dur": 2.4,
+       "at": 3.4
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(You hold out your first tuque. Gloomfur. You say nothing.)",
+       0.3
+      ],
+      [
+       "A passer-by",
+       "Nice rags. Everybody in the Low wears rags.",
+       2.6
+      ]
+     ]
+    },
+    {
+     "dur": 5,
+     "cam": [
+      1.4,
+      2.0,
+      -2.0
+     ],
+     "look": [
+      -0.4,
+      1.4,
+      3
+     ],
+     "do": [
+      {
+       "a": "walk",
+       "id": "p2",
+       "to": [
+        1.3,
+        1.7
+       ],
+       "dur": 2.0
+      },
+      {
+       "a": "walk",
+       "id": "p2",
+       "to": [
+        7,
+        2
+       ],
+       "dur": 2.4,
+       "at": 3.0
+      }
+     ],
+     "lines": [
+      [
+       "A passer-by",
+       "You want me to follow... a guy in Jute Shorts?",
+       1.6
+      ]
+     ]
+    },
+    {
+     "dur": 4,
+     "cam": [
+      -1.2,
+      2.1,
+      -2.2
+     ],
+     "look": [
+      0,
+      1.4,
+      3
+     ],
+     "do": [
+      {
+       "a": "walk",
+       "id": "p3",
+       "to": [
+        -1.2,
+        1.8
+       ],
+       "dur": 1.6
+      },
+      {
+       "a": "walk",
+       "id": "p3",
+       "to": [
+        -6,
+        5
+       ],
+       "dur": 2.0,
+       "at": 2.2
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(A third one shakes his head and keeps walking.)",
+       0.8
+      ]
+     ]
+    },
+    {
+     "dur": 9,
+     "cam": [
+      1.6,
+      1.9,
+      -1.6
+     ],
+     "to": [
+      1.1,
+      1.8,
+      -0.9
+     ],
+     "look": [
+      0,
+      1.5,
+      1.6
+     ],
+     "do": [
+      {
+       "a": "walk",
+       "id": "tobin",
+       "to": [
+        0.2,
+        1.5
+       ],
+       "dur": 2.2
+      }
+     ],
+     "lines": [
+      [
+       "Tobin",
+       "My whole life in Grey Wool. How much?",
+       2.4
+      ],
+      [
+       "",
+       "(You open his hand, palm up.)",
+       5.4
+      ]
+     ]
+    },
+    {
+     "dur": 6,
+     "cam": [
+      0,
+      1.7,
+      2.6
+     ],
+     "look": [
+      0,
+      1.5,
+      0
+     ],
+     "do": [
+      {
+       "a": "coins",
+       "at": 1.2
+      },
+      {
+       "a": "cashGlow",
+       "at": 1.4
+      }
+     ],
+     "lines": [
+      [
+       "Tobin",
+       "(emptying his pockets) ...You drive a hard bargain for a guy who says nothing.",
+       0.6
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "n": 3,
+   "key": "oldMoss",
+   "title": "Old Moss",
+   "trigger": "mossJoined",
+   "length_s": 45,
+   "anchor": "moss",
+   "music": "theme",
+   "night": 1,
+   "hero": null,
+   "_note": "The demo already plays the giving (08_game.js talkMoss). This scene is what comes after : the glow, the long look toward the castle, the line by the fire (15.5).",
+   "shots": [
+    {
+     "dur": 8,
+     "cam": [
+      -3.5,
+      0.6,
+      5.5
+     ],
+     "to": [
+      -3.0,
+      0.4,
+      4.6
+     ],
+     "look": [
+      0,
+      4.2,
+      0
+     ],
+     "do": [
+      "mossGlow"
+     ],
+     "lines": [
+      [
+       "",
+       "(The moss on his shoulders starts to glow.)",
+       1.2
+      ],
+      [
+       "",
+       "(For the first time, a creature wears SDF.)",
+       4.6
+      ]
+     ]
+    },
+    {
+     "dur": 9,
+     "cam": [
+      0,
+      7,
+      14
+     ],
+     "to": [
+      3,
+      8,
+      18
+     ],
+     "look": [
+      0,
+      3,
+      0
+     ],
+     "do": [
+      "mossGlow"
+     ],
+     "lines": [
+      [
+       "Old Moss",
+       "Hmmm.",
+       1.5
+      ],
+      [
+       "",
+       "(He looks a long time, past the trees.)",
+       4.4
+      ]
+     ]
+    },
+    {
+     "dur": 14,
+     "cam": [
+      -1.6,
+      4.6,
+      -1.8
+     ],
+     "to": [
+      -1.2,
+      4.4,
+      -1.0
+     ],
+     "lookAt": "castle",
+     "lookUp": 30,
+     "lines": [
+      [
+       "",
+       "(Far off, small as a thumbnail : the castle. A grey banner.)",
+       1.2
+      ],
+      [
+       "Old Moss",
+       "The King wears a beast too. The oldest of them all.",
+       6
+      ],
+      [
+       "Old Moss",
+       "It is still hungry.",
+       10.4
+      ]
+     ]
+    },
+    {
+     "dur": 6,
+     "cam": [
+      4,
+      2.4,
+      6
+     ],
+     "to": [
+      5,
+      3,
+      8
+     ],
+     "look": [
+      0,
+      2.6,
+      0
+     ],
+     "lines": [
+      [
+       "",
+       "(He settles back by his fire, and sleeps.)",
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "n": 4,
+   "key": "thornhollow",
+   "title": "Thornhollow Cottage",
+   "trigger": "thornhollowSigned",
+   "length_s": 40,
+   "anchor": "landOffice",
+   "music": "theme",
+   "hero": [
+    0,
+    0,
+    -1.6
+   ],
+   "shots": [
+    {
+     "dur": 8,
+     "cam": [
+      0.5,
+      1.9,
+      -0.4
+     ],
+     "to": [
+      0.3,
+      1.6,
+      0
+     ],
+     "look": [
+      0,
+      1.05,
+      0.7
+     ],
+     "do": [
+      "bills"
+     ],
+     "lines": [
+      [
+       "",
+       "(Your money on the counter. Small bills. Dirty ones.)",
+       0.5
+      ],
+      [
+       "Master Quill",
+       "Heh. Heh heh heh.",
+       4.2
+      ]
+     ]
+    },
+    {
+     "dur": 9,
+     "cam": [
+      -1.4,
+      2.2,
+      -2.8
+     ],
+     "look": [
+      0,
+      1.6,
+      0.8
+     ],
+     "lines": [
+      [
+       "Master Quill",
+       "A house. Four walls, three that stand, and a blue stone in the floor.",
+       0.4
+      ],
+      [
+       "Master Quill",
+       "I ask no questions. Neither do you, by the look of it.",
+       4.6
+      ],
+      [
+       "",
+       "(He signs.)",
+       7.6
+      ]
+     ]
+    },
+    {
+     "dur": 11,
+     "at": "thornhollow",
+     "cam": [
+      1.6,
+      2.4,
+      -1.8
+     ],
+     "to": [
+      1.1,
+      2.1,
+      -1.2
+     ],
+     "look": [
+      0,
+      0.1,
+      0.2
+     ],
+     "cut": true,
+     "do": [
+      {
+       "a": "stone",
+       "at": 2.2
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(Thornhollow Cottage. Empty. Cold.)",
+       0.8
+      ],
+      [
+       "",
+       "(In the middle of the floor, a carved stone plate lights up, blue.)",
+       3.4
+      ],
+      [
+       "",
+       "(Your first teleporter.)",
+       7.4
+      ]
+     ]
+    },
+    {
+     "dur": 8,
+     "at": "thornhollow",
+     "cam": [
+      1.1,
+      2.1,
+      -1.2
+     ],
+     "look": [
+      0,
+      0.1,
+      0.2
+     ],
+     "do": [
+      {
+       "a": "mapDot",
+       "at": 0.2
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(On the map, a first dot lights up. The rest of the kingdom is still black.)",
+       1.2
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "n": 5,
+   "key": "pocketKing",
+   "title": "The Fall of the Pocket King",
+   "trigger": "pocketKingTaken",
+   "length_s": 30,
+   "anchor": "gcamp",
+   "music": "theme",
+   "hero": [
+    0,
+    0,
+    -4
+   ],
+   "cast": [
+    {
+     "id": "king",
+     "look": "pocketKing",
+     "at": [
+      0,
+      0.5
+     ],
+     "face": "hero"
+    },
+    {
+     "id": "g1",
+     "look": "goblin",
+     "at": [
+      -3,
+      2
+     ],
+     "face": "hero"
+    },
+    {
+     "id": "g2",
+     "look": "goblin",
+     "at": [
+      3,
+      2.4
+     ],
+     "face": "hero"
+    },
+    {
+     "id": "g3",
+     "look": "goblin",
+     "at": [
+      -1.4,
+      3.6
+     ],
+     "face": "hero"
+    }
+   ],
+   "variants": {
+    "beat": [
+     {
+      "dur": 10,
+      "cam": [
+       3.2,
+       1.6,
+       -2.4
+      ],
+      "look": [
+       0,
+       0.8,
+       0.5
+      ],
+      "do": [
+       {
+        "a": "fall",
+        "id": "king",
+        "at": 2.4
+       }
+      ],
+      "lines": [
+       [
+        "The Pocket King",
+        "Blackwood is MINE. The trees, the beasts, and everything lying around.",
+        0.3
+       ],
+       [
+        "",
+        "(He topples back into his heap of stolen things.)",
+        3.6
+       ],
+       [
+        "The Pocket King",
+        "...You're nothing but a hole in the mountain.",
+        6.6
+       ]
+      ]
+     }
+    ],
+    "buy": [
+     {
+      "dur": 10,
+      "cam": [
+       1.0,
+       1.4,
+       -1.6
+      ],
+      "look": [
+       0,
+       0.8,
+       0.6
+      ],
+      "do": [
+       {
+        "a": "coins",
+        "at": 0.6
+       }
+      ],
+      "lines": [
+       [
+        "",
+        "(He counts your money. He bites a coin, to see if it's real.)",
+        0.4
+       ],
+       [
+        "The Pocket King",
+        "It's real. My goblins are yours. The pockets, I keep.",
+        4.6
+       ],
+       [
+        "",
+        "(He signs with a cross.)",
+        8
+       ]
+      ]
+     }
+    ],
+    "assimilate": [
+     {
+      "dur": 10,
+      "cam": [
+       1.0,
+       1.4,
+       -1.6
+      ],
+      "look": [
+       0,
+       0.8,
+       0.6
+      ],
+      "lines": [
+       [
+        "",
+        "(He tries the Epic piece on. He looks at himself in a stolen shard of mirror.)",
+        0.4
+       ],
+       [
+        "The Pocket King",
+        "...It's warm, your contraption. Damn, it's warm.",
+        4.8
+       ],
+       [
+        "",
+        "(He will never take it off again.)",
+        8
+       ]
+      ]
+     }
+    ]
+   },
+   "shots": [
+    {
+     "dur": 12,
+     "cam": [
+      0,
+      3.4,
+      -7
+     ],
+     "to": [
+      0,
+      2.6,
+      -5.5
+     ],
+     "look": [
+      0,
+      0.8,
+      1.5
+     ],
+     "do": [
+      {
+       "a": "tuques",
+       "at": 1.5
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(His goblins pull on SDF tuques. Much too big for them.)",
+       1.8
+      ]
+     ]
+    },
+    {
+     "dur": 8,
+     "cam": [
+      -3,
+      1.2,
+      -1
+     ],
+     "look": [
+      0,
+      0.7,
+      2
+     ],
+     "lines": [
+      [
+       "A goblin",
+       "Hee. Hee hee.",
+       1.5
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "n": 6,
+   "key": "veneur",
+   "title": "The Huntsman",
+   "trigger": "packMotherFirstFight",
+   "length_s": 45,
+   "anchor": "packMother",
+   "music": "tension",
+   "night": 1,
+   "hero": [
+    0,
+    0,
+    -7
+   ],
+   "cast": [
+    {
+     "id": "aldric",
+     "look": "veneur",
+     "at": [
+      9,
+      9
+     ],
+     "face": "anchor",
+     "hidden": true
+    }
+   ],
+   "shots": [
+    {
+     "dur": 6,
+     "cam": [
+      -2.2,
+      1.6,
+      -9.5
+     ],
+     "to": [
+      -1.6,
+      1.4,
+      -8.6
+     ],
+     "look": [
+      0,
+      1,
+      0
+     ],
+     "lines": [
+      [
+       "",
+       "(The Pack Mother. At last. You raise your arm to strike.)",
+       0.6
+      ]
+     ]
+    },
+    {
+     "dur": 5,
+     "cam": [
+      2,
+      1.2,
+      -2
+     ],
+     "look": [
+      0,
+      0.8,
+      0
+     ],
+     "do": [
+      {
+       "a": "arrow",
+       "from": "aldric",
+       "at": 0.8
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(An arrow, out of the dark.)",
+       1.6
+      ]
+     ]
+    },
+    {
+     "dur": 9,
+     "cam": [
+      3,
+      2.2,
+      -4
+     ],
+     "look": [
+      6,
+      1.6,
+      6
+     ],
+     "do": [
+      {
+       "a": "show",
+       "id": "aldric"
+      },
+      {
+       "a": "walk",
+       "id": "aldric",
+       "to": [
+        1.8,
+        1.4
+       ],
+       "dur": 5
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(Aldric Thorne, the Huntsman, steps out of the trees. Scraps of beasts, sewn together.)",
+       1
+      ]
+     ]
+    },
+    {
+     "dur": 12,
+     "cam": [
+      -2.4,
+      1.6,
+      2.6
+     ],
+     "to": [
+      -2,
+      1.4,
+      2.2
+     ],
+     "look": [
+      0.8,
+      0.8,
+      0.8
+     ],
+     "do": [
+      {
+       "a": "skin",
+       "at": 2
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(He skins her. Right there, in front of you.)",
+       0.6
+      ],
+      [
+       "Aldric Thorne",
+       "Too slow, stitcher.",
+       5
+      ],
+      [
+       "Aldric Thorne",
+       "This one is for the King.",
+       8.4
+      ]
+     ]
+    },
+    {
+     "dur": 13,
+     "cam": [
+      0,
+      2.4,
+      -5
+     ],
+     "look": [
+      0,
+      1.4,
+      12
+     ],
+     "do": [
+      {
+       "a": "walk",
+       "id": "aldric",
+       "to": [
+        -30,
+        40
+       ],
+       "dur": 12
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(He rolls the hide on his shoulder and walks off, toward the town.)",
+       1.4
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "n": 7,
+   "key": "firstMeeting",
+   "title": "The First Meeting",
+   "trigger": "firstMeeting",
+   "length_s": 60,
+   "anchor": "temple",
+   "music": "theme",
+   "night": 1,
+   "hero": [
+    0,
+    0,
+    2.6
+   ],
+   "cast": [
+    {
+     "id": "tobin",
+     "look": "tobin",
+     "at": [
+      0.9,
+      2.2
+     ],
+     "face": "back"
+    },
+    {
+     "id": "m1",
+     "look": "member",
+     "at": [
+      -2,
+      -1
+     ],
+     "face": "anchorFwd"
+    },
+    {
+     "id": "m2",
+     "look": "member",
+     "at": [
+      -0.6,
+      -1.4
+     ],
+     "face": "anchorFwd"
+    },
+    {
+     "id": "m3",
+     "look": "member",
+     "at": [
+      1.2,
+      -1.2
+     ],
+     "face": "anchorFwd"
+    },
+    {
+     "id": "m4",
+     "look": "member",
+     "at": [
+      2.4,
+      -0.6
+     ],
+     "face": "anchorFwd"
+    }
+   ],
+   "shots": [
+    {
+     "dur": 12,
+     "cam": [
+      -3.4,
+      2.6,
+      -4
+     ],
+     "to": [
+      -2.6,
+      2.3,
+      -3
+     ],
+     "look": [
+      0,
+      1.3,
+      1.5
+     ],
+     "do": [
+      "candles"
+     ],
+     "lines": [
+      [
+       "",
+       "(The chapel side of your house, half built. Odd benches, candles, a stage of pallets.)",
+       0.8
+      ],
+      [
+       "",
+       "(Your members are here. Old Moss sits outside, his head bowed in through the window. Too big for the door.)",
+       5.6
+      ]
+     ]
+    },
+    {
+     "dur": 14,
+     "cam": [
+      0.4,
+      1.9,
+      -0.6
+     ],
+     "to": [
+      0.3,
+      1.9,
+      0
+     ],
+     "look": [
+      0.6,
+      1.6,
+      2.4
+     ],
+     "lines": [
+      [
+       "",
+       "(You climb onto the stage and hand the first chapter of SDF Fulfilled to Tobin.)",
+       0.6
+      ],
+      [
+       "Tobin",
+       "(reading aloud) The old world left us its scraps.",
+       5.4
+      ],
+      [
+       "Tobin",
+       "We sew them. We wear them. And we go on.",
+       9.4
+      ]
+     ]
+    },
+    {
+     "dur": 8,
+     "cam": [
+      3.2,
+      2.4,
+      -2.6
+     ],
+     "look": [
+      0,
+      1.4,
+      1.2
+     ],
+     "lines": [
+      [
+       "",
+       "(Nobody says a word. Somebody claps, once.)",
+       1.2
+      ]
+     ]
+    },
+    {
+     "dur": 16,
+     "at": "square",
+     "cut": true,
+     "cam": [
+      -6,
+      3,
+      -7
+     ],
+     "to": [
+      -4.6,
+      2.6,
+      -5.4
+     ],
+     "look": [
+      0,
+      2,
+      0
+     ],
+     "music": "crier",
+     "cast": [
+      {
+       "id": "crier",
+       "look": "crier",
+       "at": [
+        0,
+        0
+       ],
+       "face": "anchorBack"
+      }
+     ],
+     "do": [
+      {
+       "a": "crier",
+       "at": 0.5
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(Far off, on the square, a King's crier reads his proclamation for the first time.)",
+       0.6
+      ],
+      [
+       "The King's crier",
+       "There are people sewing lies in the Low.",
+       5.6
+      ],
+      [
+       "The King's crier",
+       "Dunmere needs nothing new.",
+       10
+      ]
+     ]
+    },
+    {
+     "dur": 10,
+     "cam": [
+      0,
+      3,
+      -3
+     ],
+     "to": [
+      0,
+      4,
+      -2
+     ],
+     "look": [
+      0,
+      1,
+      4
+     ],
+     "lines": [
+      [
+       "",
+       "(The candles burn down. Nobody goes home.)",
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "n": 8,
+   "key": "undercroft",
+   "title": "The Undercroft",
+   "trigger": "undercroftOpen",
+   "length_s": 45,
+   "anchor": "undercroft",
+   "music": "tension",
+   "night": 1,
+   "hero": [
+    0,
+    0,
+    -1.6
+   ],
+   "cast": [
+    {
+     "id": "kester",
+     "look": "kester",
+     "at": [
+      0.8,
+      0
+     ],
+     "face": "anchorFwd",
+     "candle": true
+    },
+    {
+     "id": "jory",
+     "look": "jory",
+     "at": [
+      3.5,
+      6
+     ],
+     "face": "hero",
+     "hidden": true
+    },
+    {
+     "id": "s1",
+     "look": "sharter",
+     "at": [
+      -2.5,
+      5
+     ],
+     "face": "anchorBack",
+     "hidden": true
+    },
+    {
+     "id": "s2",
+     "look": "sharter",
+     "at": [
+      -1,
+      6.4
+     ],
+     "face": "anchorBack",
+     "hidden": true
+    }
+   ],
+   "shots": [
+    {
+     "dur": 9,
+     "cam": [
+      -1.4,
+      1.7,
+      -3.6
+     ],
+     "to": [
+      -1,
+      1.6,
+      -2.6
+     ],
+     "look": [
+      0.6,
+      1.4,
+      1
+     ],
+     "do": [
+      "dark"
+     ],
+     "lines": [
+      [
+       "",
+       "(Kester leads you down into the sewers, a candle in his hand.)",
+       0.6
+      ],
+      [
+       "Kester",
+       "With this, you get in downstairs. Touch nothing you haven't paid for.",
+       4.2
+      ]
+     ]
+    },
+    {
+     "dur": 8,
+     "cam": [
+      1.6,
+      1.6,
+      -0.2
+     ],
+     "look": [
+      0.6,
+      1.5,
+      2
+     ],
+     "do": [
+      {
+       "a": "knock",
+       "at": 0.8
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(An iron door. A peephole slides open.)",
+       1.2
+      ],
+      [
+       "",
+       "(Kester shows the holed coin.)",
+       4.4
+      ],
+      [
+       "Kester",
+       "...Unless nobody's looking.",
+       6.2
+      ]
+     ]
+    },
+    {
+     "dur": 12,
+     "cam": [
+      0,
+      3.2,
+      -1
+     ],
+     "to": [
+      -1.2,
+      3,
+      0.6
+     ],
+     "look": [
+      0,
+      1,
+      5.5
+     ],
+     "do": [
+      {
+       "a": "show",
+       "id": "s1"
+      },
+      {
+       "a": "show",
+       "id": "s2"
+      },
+      {
+       "a": "show",
+       "id": "jory"
+      },
+      {
+       "a": "murmur",
+       "at": 0.5
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(Below, a cellar full of tables, lanterns and Sharters, whispering.)",
+       0.8
+      ],
+      [
+       "",
+       "(On the back table, under a sheet : a Mythic piece. Far too expensive for you.)",
+       5.4
+      ]
+     ]
+    },
+    {
+     "dur": 9,
+     "cam": [
+      2.4,
+      1.7,
+      3.4
+     ],
+     "look": [
+      3.5,
+      1.6,
+      6
+     ],
+     "lines": [
+      [
+       "",
+       "(In the corner, Jory Slate, the Cellar Rat, looks at you. And smiles.)",
+       0.6
+      ],
+      [
+       "Jory Slate",
+       "In town, everything lying around belongs to the Sharters. Your stock was lying around.",
+       4.2
+      ]
+     ]
+    },
+    {
+     "dur": 7,
+     "cam": [
+      0,
+      2.2,
+      -2.4
+     ],
+     "look": [
+      0,
+      1.4,
+      4
+     ],
+     "lines": [
+      [
+       "",
+       "(The door shuts behind you.)",
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "n": 9,
+   "key": "ragEdict",
+   "title": "The Rag Edict",
+   "trigger": "ragEdict",
+   "length_s": 40,
+   "anchor": "square",
+   "music": "crier",
+   "hero": null,
+   "cast": [
+    {
+     "id": "crier",
+     "look": "crier",
+     "at": [
+      0,
+      0
+     ],
+     "face": "anchorBack"
+    },
+    {
+     "id": "guard",
+     "look": "guard",
+     "at": [
+      3,
+      -4
+     ],
+     "face": "passer"
+    },
+    {
+     "id": "passer",
+     "look": "passerTuque",
+     "at": [
+      4.2,
+      -4.6
+     ],
+     "face": "guard"
+    }
+   ],
+   "shots": [
+    {
+     "dur": 13,
+     "cam": [
+      -5,
+      2.8,
+      -8
+     ],
+     "to": [
+      -3.6,
+      2.4,
+      -6.4
+     ],
+     "look": [
+      0,
+      2,
+      0
+     ],
+     "do": [
+      {
+       "a": "crier",
+       "at": 0.3
+      },
+      "posters"
+     ],
+     "lines": [
+      [
+       "",
+       "(In every street, the King's criers read the same proclamation. The Guard pastes the poster everywhere.)",
+       0.4
+      ],
+      [
+       "The King's crier",
+       "From tonight, whoever wears the mark of the Rags on the High Street will be arrested by my Guard.",
+       5.2
+      ]
+     ]
+    },
+    {
+     "dur": 9,
+     "cam": [
+      1.4,
+      1.8,
+      -6.6
+     ],
+     "look": [
+      3.6,
+      1.6,
+      -4.3
+     ],
+     "do": [
+      {
+       "a": "hatOff",
+       "id": "passer",
+       "at": 2.6
+      }
+     ],
+     "lines": [
+      [
+       "A guard",
+       "Take that off.",
+       1
+      ],
+      [
+       "",
+       "(He rips the SDF tuque off the man's head.)",
+       2.8
+      ]
+     ]
+    },
+    {
+     "dur": 10,
+     "cam": [
+      5.6,
+      1.7,
+      -2.6
+     ],
+     "look": [
+      4.2,
+      1.6,
+      -4.6
+     ],
+     "do": [
+      {
+       "a": "hatOn",
+       "id": "passer",
+       "at": 2.4
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(The man pulls another one out of his pocket. Puts it on.)",
+       0.6
+      ],
+      [
+       "The passer-by",
+       "Take what off?",
+       5
+      ]
+     ]
+    },
+    {
+     "dur": 8,
+     "cam": [
+      0,
+      6,
+      -12
+     ],
+     "to": [
+      0,
+      9,
+      -16
+     ],
+     "look": [
+      0,
+      2,
+      0
+     ],
+     "lines": [
+      [
+       "",
+       "(SDF is forbidden on the High Street and at the castle.)",
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "n": 10,
+   "key": "raid",
+   "title": "The Raid",
+   "trigger": "raid",
+   "length_s": 30,
+   "anchor": "temple",
+   "music": "tension",
+   "night": 1,
+   "hero": [
+    0,
+    0,
+    2.6
+   ],
+   "cast": [
+    {
+     "id": "m1",
+     "look": "member",
+     "at": [
+      -2,
+      -1
+     ],
+     "face": "anchorFwd"
+    },
+    {
+     "id": "m2",
+     "look": "member",
+     "at": [
+      1.2,
+      -1.2
+     ],
+     "face": "anchorFwd"
+    },
+    {
+     "id": "berry",
+     "look": "berry",
+     "at": [
+      0,
+      -9
+     ],
+     "face": "hero",
+     "hidden": true
+    },
+    {
+     "id": "gd1",
+     "look": "guard",
+     "at": [
+      -1.4,
+      -10
+     ],
+     "face": "hero",
+     "hidden": true
+    },
+    {
+     "id": "gd2",
+     "look": "guard",
+     "at": [
+      1.4,
+      -10
+     ],
+     "face": "hero",
+     "hidden": true
+    }
+   ],
+   "shots": [
+    {
+     "dur": 8,
+     "cam": [
+      -3,
+      2.4,
+      -3
+     ],
+     "look": [
+      0,
+      2.4,
+      2
+     ],
+     "do": [
+      {
+       "a": "drones",
+       "at": 0.6
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(In the middle of the meeting, drones come in through the windows.)",
+       0.6
+      ]
+     ]
+    },
+    {
+     "dur": 9,
+     "cam": [
+      0,
+      1.9,
+      1.4
+     ],
+     "look": [
+      0,
+      1.6,
+      -8
+     ],
+     "do": [
+      {
+       "a": "door",
+       "at": 0.5
+      },
+      {
+       "a": "show",
+       "id": "berry",
+       "at": 0.7
+      },
+      {
+       "a": "show",
+       "id": "gd1",
+       "at": 0.7
+      },
+      {
+       "a": "show",
+       "id": "gd2",
+       "at": 0.7
+      },
+      {
+       "a": "walk",
+       "id": "berry",
+       "to": [
+        0,
+        -3
+       ],
+       "dur": 3,
+       "at": 1
+      },
+      {
+       "a": "walk",
+       "id": "gd1",
+       "to": [
+        -1.6,
+        -4.4
+       ],
+       "dur": 3,
+       "at": 1
+      },
+      {
+       "a": "walk",
+       "id": "gd2",
+       "to": [
+        1.6,
+        -4.4
+       ],
+       "dur": 3,
+       "at": 1
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(Captain Berry and the Guard smash the door in.)",
+       0.8
+      ],
+      [
+       "Captain Berry",
+       "Evening, Ragstitch. The Low belongs to the Guard after dark.",
+       4.4
+      ]
+     ]
+    },
+    {
+     "dur": 13,
+     "cam": [
+      2.2,
+      1.9,
+      -0.6
+     ],
+     "look": [
+      0,
+      1.5,
+      -3
+     ],
+     "do": [
+      {
+       "a": "choice",
+       "at": 0.3
+      }
+     ]
+    }
+   ],
+   "choice": {
+    "seconds": 10,
+    "default": "defend",
+    "options": [
+     {
+      "id": "defend",
+      "key": "Digit1",
+      "label": "Defend your members",
+      "hint": "3 waves of the Guard, then Berry. A member hit 3 times is lost."
+     },
+     {
+      "id": "flee",
+      "key": "Digit2",
+      "label": "Send them through the teleporter",
+      "hint": "Nobody is lost. All the stock in the house is seized."
+     },
+     {
+      "id": "stand",
+      "key": "Digit3",
+      "label": "Stand before Berry. Don't move.",
+      "hint": "If she trusts you enough, she leaves. If not : the fight, with one more wave."
+     }
+    ],
+    "stand_trust_needed": 70,
+    "after": {
+     "defend": [
+      [
+       "",
+       "(You step between them and the Guard.)"
+      ]
+     ],
+     "flee": [
+      [
+       "",
+       "(The blue stone. One by one, your members vanish. The Guard empties the shelves.)"
+      ]
+     ],
+     "stand_ok": [
+      [
+       "Captain Berry",
+       "...Never seen a room this full for a guy who sells tuques."
+      ],
+      [
+       "",
+       "(She lowers her spear.)"
+      ],
+      [
+       "Captain Berry",
+       "We were never here."
+      ]
+     ],
+     "stand_fail": [
+      [
+       "Captain Berry",
+       "Brave. Stupid, but brave. Take him."
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "n": 11,
+   "key": "summit",
+   "title": "The Top of the Peak",
+   "trigger": "peakSummit",
+   "length_s": 50,
+   "anchor": "peak",
+   "music": "theme",
+   "hero": [
+    0,
+    0,
+    0
+   ],
+   "shots": [
+    {
+     "dur": 9,
+     "cam": [
+      -3,
+      2,
+      -5
+     ],
+     "to": [
+      -2.4,
+      1.9,
+      -4
+     ],
+     "look": [
+      0,
+      1.5,
+      2
+     ],
+     "do": [
+      "storm"
+     ],
+     "lines": [
+      [
+       "",
+       "(The top of the Peak. The storm. The guardians lie still in the snow.)",
+       0.8
+      ]
+     ]
+    },
+    {
+     "dur": 10,
+     "cam": [
+      0,
+      2.2,
+      -3
+     ],
+     "to": [
+      0,
+      3.4,
+      -1.4
+     ],
+     "look": [
+      0,
+      1.4,
+      20
+     ],
+     "do": [
+      {
+       "a": "stormClear",
+       "at": 1
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(The storm opens.)",
+       1.6
+      ]
+     ]
+    },
+    {
+     "dur": 14,
+     "cam": [
+      0,
+      6,
+      4
+     ],
+     "to": [
+      40,
+      8,
+      4
+     ],
+     "lookAt": "castle",
+     "lookTo": "town",
+     "lines": [
+      [
+       "",
+       "(Below, the whole kingdom. A banner over every place that is yours. The others stay grey.)",
+       0.6
+      ],
+      [
+       "",
+       "(Only the castle, on its hill, keeps the King's grey banner.)",
+       7
+      ]
+     ]
+    },
+    {
+     "dur": 11,
+     "cam": [
+      1.4,
+      1.8,
+      -1.2
+     ],
+     "lookAt": "cave",
+     "do": [
+      {
+       "a": "voice",
+       "who": "Tobin",
+       "at": 5.6
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(Way down, at the foot of the mountain, the small black hole of your cave. You smile.)",
+       0.6
+      ],
+      [
+       "Tobin",
+       "(out of breath, stepping off the teleporter) That's where you started? Smelled like wet dog. I remember.",
+       5.2
+      ]
+     ]
+    },
+    {
+     "dur": 6,
+     "cam": [
+      3,
+      2.4,
+      -4
+     ],
+     "look": [
+      0,
+      1.6,
+      0
+     ],
+     "lines": []
+    }
+   ]
+  },
+  {
+   "n": 12,
+   "key": "throne",
+   "title": "The King",
+   "trigger": "throneRoom",
+   "length_s": 30,
+   "anchor": "throne",
+   "music": "king",
+   "hero": [
+    0,
+    0,
+    -9
+   ],
+   "cast": [
+    {
+     "id": "king",
+     "look": "king",
+     "at": [
+      0,
+      0
+     ],
+     "face": "hero",
+     "seated": true
+    }
+   ],
+   "_note": "Step 9 builds the castle, the throne room and the fight. Without them, this plays at the castle with a stand-in King. When it ends : storyEvent('kingFightStart').",
+   "shots": [
+    {
+     "dur": 7,
+     "cam": [
+      0,
+      2.4,
+      -14
+     ],
+     "to": [
+      0,
+      2.8,
+      -10
+     ],
+     "look": [
+      0,
+      3.4,
+      0
+     ],
+     "lines": [
+      [
+       "",
+       "(The throne room. Under the great rose window, King Merrick Dunmere V sits on his throne.)",
+       0.6
+      ]
+     ]
+    },
+    {
+     "dur": 7,
+     "cam": [
+      1.6,
+      1.4,
+      -3
+     ],
+     "look": [
+      0,
+      1.8,
+      0
+     ],
+     "do": [
+      {
+       "a": "rise",
+       "id": "king",
+       "at": 1
+      },
+      {
+       "a": "cloakBreath",
+       "id": "king",
+       "at": 1.6
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(He stands. The Thousand-Hide Cloak moves on his shoulders, on its own, as if it breathed.)",
+       0.8
+      ]
+     ]
+    },
+    {
+     "dur": 9,
+     "cam": [
+      -1.2,
+      1.8,
+      -4.4
+     ],
+     "look": [
+      0,
+      1.8,
+      0
+     ],
+     "lines": [
+      [
+       "King Merrick Dunmere V",
+       "My father carried this kingdom on his back. So did I.",
+       0.4
+      ],
+      [
+       "King Merrick Dunmere V",
+       "And you come to take it from me... with rags?",
+       4.6
+      ]
+     ]
+    },
+    {
+     "dur": 7,
+     "cam": [
+      0.8,
+      1.7,
+      -7.8
+     ],
+     "look": [
+      0,
+      1.3,
+      -9
+     ],
+     "lines": [
+      [
+       "",
+       "(You open your coat. The lining is sewn from every creature that joined the cult.)",
+       0.6
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "n": 12.5,
+   "key": "kingTransform",
+   "title": "The Cloak Closes",
+   "trigger": "kingHalfLife",
+   "length_s": 22,
+   "anchor": "throne",
+   "music": "king2",
+   "hero": null,
+   "cast": [
+    {
+     "id": "king",
+     "look": "king",
+     "at": [
+      0,
+      0
+     ],
+     "face": "hero"
+    }
+   ],
+   "shots": [
+    {
+     "dur": 7,
+     "cam": [
+      2,
+      1.6,
+      -4
+     ],
+     "look": [
+      0,
+      1.8,
+      0
+     ],
+     "do": [
+      {
+       "a": "cloakBreath",
+       "id": "king"
+      }
+     ],
+     "lines": [
+      [
+       "King Merrick Dunmere V",
+       "No... not again... It is hungry...",
+       1
+      ]
+     ]
+    },
+    {
+     "dur": 8,
+     "cam": [
+      0,
+      4,
+      -12
+     ],
+     "look": [
+      0,
+      6,
+      4
+     ],
+     "do": [
+      {
+       "a": "glass",
+       "at": 0.6
+      },
+      {
+       "a": "glass",
+       "at": 2.4
+      },
+      {
+       "a": "glass",
+       "at": 4
+      },
+      {
+       "a": "grow",
+       "id": "king",
+       "at": 0.5
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(The Cloak closes over him. The stained-glass windows burst, one by one. The beast grows.)",
+       0.5
+      ]
+     ]
+    },
+    {
+     "dur": 7,
+     "cam": [
+      0,
+      3,
+      -10
+     ],
+     "look": [
+      0,
+      0,
+      0
+     ],
+     "do": [
+      {
+       "a": "collapse",
+       "at": 0.5
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(The throne room gives way. You fall with it, into the cellars of the castle.)",
+       1.2
+      ],
+      [
+       "",
+       "(Mountains of clothes. And so many dead.)",
+       4.4
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "n": 12.9,
+   "key": "kingFallen",
+   "title": "An Ordinary Man",
+   "trigger": "kingFallen",
+   "length_s": 30,
+   "anchor": "throne",
+   "music": "silence",
+   "hero": [
+    0,
+    0,
+    -2.4
+   ],
+   "cast": [
+    {
+     "id": "man",
+     "look": "fallenKing",
+     "at": [
+      0,
+      0
+     ],
+     "face": "hero",
+     "kneel": true
+    }
+   ],
+   "shots": [
+    {
+     "dur": 9,
+     "cam": [
+      -2,
+      1.2,
+      -3
+     ],
+     "look": [
+      0,
+      0.8,
+      0
+     ],
+     "lines": [
+      [
+       "",
+       "(When it falls, all that is left is an ordinary man. Thin, grey, on his knees.)",
+       0.6
+      ],
+      [
+       "",
+       "(And a scrap of cloak on the cellar stones.)",
+       5
+      ]
+     ]
+    },
+    {
+     "dur": 7,
+     "cam": [
+      1.2,
+      1.4,
+      -1.4
+     ],
+     "look": [
+      0,
+      0.3,
+      -0.8
+     ],
+     "do": [
+      {
+       "a": "scrap",
+       "at": 2
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(You pick it up. Into the bag.)",
+       2
+      ]
+     ]
+    },
+    {
+     "dur": 8,
+     "cam": [
+      0,
+      2,
+      -6
+     ],
+     "look": [
+      0,
+      1.4,
+      -2
+     ],
+     "lines": [
+      [
+       "Master Quill",
+       "(the register under his arm) Technically, the castle has no owner now. I'll write it in your name.",
+       0.4
+      ]
+     ]
+    },
+    {
+     "dur": 6,
+     "cam": [
+      3,
+      2.4,
+      -5
+     ],
+     "look": [
+      0,
+      1.6,
+      -2
+     ],
+     "lines": [
+      [
+       "Old Moss",
+       "(at the back of the hall) Hmmm. A small one, in rags. Not so small anymore.",
+       0.4
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "n": 13,
+   "key": "kingdom",
+   "title": "SDF Kingdom",
+   "trigger": "kingdomComplete",
+   "length_s": 90,
+   "anchor": "castleRoad",
+   "music": "hymn",
+   "night": 1,
+   "violet": true,
+   "hero": [
+    0,
+    0,
+    0
+   ],
+   "credits": true,
+   "crowd": {
+    "members": 18,
+    "groups": [
+     "moss",
+     "dwarves",
+     "goblins",
+     "sharters",
+     "wreckers",
+     "khemdeck",
+     "euzemageule",
+     "ants"
+    ]
+   },
+   "shots": [
+    {
+     "dur": 14,
+     "cam": [
+      -10,
+      6,
+      -18
+     ],
+     "to": [
+      -6,
+      5,
+      -12
+     ],
+     "look": [
+      0,
+      2,
+      6
+     ],
+     "do": [
+      "crowd"
+     ],
+     "lines": [
+      [
+       "",
+       "(The violet night. The whole kingdom climbs the hill at once.)",
+       1
+      ],
+      [
+       "",
+       "(Your members in SDF. Old Moss. The dwarves of Ironroot with torches. Everyone who came to you.)",
+       6
+      ]
+     ]
+    },
+    {
+     "dur": 14,
+     "cam": [
+      3,
+      1.7,
+      -4
+     ],
+     "to": [
+      2,
+      1.6,
+      -2
+     ],
+     "look": [
+      0,
+      1.6,
+      8
+     ],
+     "lines": [
+      [
+       "",
+       "(The Euzemageule clan, down from its islands, spits on the ground. For joy, for once.)",
+       1,
+       "euzemageule"
+      ],
+      [
+       "",
+       "(Nobody speaks. Everybody climbs.)",
+       6
+      ]
+     ]
+    },
+    {
+     "dur": 16,
+     "at": "kingFlag",
+     "cut": true,
+     "cam": [
+      -30,
+      -14,
+      -30
+     ],
+     "to": [
+      -22,
+      -8,
+      -24
+     ],
+     "look": [
+      0,
+      0,
+      0
+     ],
+     "do": [
+      {
+       "a": "flagDown",
+       "at": 1
+      },
+      {
+       "a": "flagUp",
+       "at": 6.5
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(The grey banner comes down the mast of the highest tower.)",
+       0.8
+      ],
+      [
+       "",
+       "(The SDF banner goes up.)",
+       7
+      ]
+     ]
+    },
+    {
+     "dur": 16,
+     "at": "castleRoad",
+     "cut": true,
+     "cam": [
+      0,
+      26,
+      -40
+     ],
+     "to": [
+      10,
+      34,
+      -50
+     ],
+     "look": [
+      0,
+      20,
+      30
+     ],
+     "do": [
+      "fireworks"
+     ],
+     "lines": [
+      [
+       "",
+       "(Fireworks.)",
+       1.6
+      ]
+     ]
+    },
+    {
+     "dur": 14,
+     "at": "townSign",
+     "cut": true,
+     "cam": [
+      0,
+      1.8,
+      5
+     ],
+     "to": [
+      0,
+      1.6,
+      3.6
+     ],
+     "look": [
+      0,
+      2,
+      0
+     ],
+     "do": [
+      {
+       "a": "signKingdom",
+       "at": 3
+      }
+     ],
+     "lines": [
+      [
+       "",
+       "(At the gate of the town, the sign changes.)",
+       0.6
+      ]
+     ]
+    },
+    {
+     "dur": 16,
+     "at": "caveMouth",
+     "cut": true,
+     "cam": [
+      2.5,
+      2,
+      9
+     ],
+     "to": [
+      1.6,
+      1.6,
+      6
+     ],
+     "look": [
+      0,
+      1,
+      0
+     ],
+     "do": [
+      "caveBanner"
+     ],
+     "lines": [
+      [
+       "",
+       "(The old cave. Empty. A small SDF banner planted in front of it.)",
+       1.2
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

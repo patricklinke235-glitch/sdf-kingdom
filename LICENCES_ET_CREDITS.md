@@ -28,4 +28,4 @@ Les modèles du pack Bestiary sont inclus **seulement comme partie du jeu**. Ils
 
 ## Tout le reste
 
-Les textures peintes par le code (tissus, visages, pierre, ciel, champignons), les sons (générés par le code), les gobelins, les nains, le Glimmerhollow, Ironroot Hold et toutes les créatures faites à la main dans le code ont été créés pour ce jeu.
+Les textures peintes par le code (tissus, visages, pierre, ciel, champignons), les sons et la musique (générés par le code, aucun fichier audio), les gobelins, les nains, le Glimmerhollow, Ironroot Hold et toutes les créatures faites à la main dans le code ont été créés pour ce jeu.

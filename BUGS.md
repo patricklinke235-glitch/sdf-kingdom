@@ -344,3 +344,21 @@ Le château de l'intérieur, les trois mini-boss et le roi (sections 6.6, 7.4, 8
 | E9-13 | Après la victoire | Le château est à toi : quand tu y retournes, il n'y a plus de gardes ni de boss. Le roi vaincu donne le **Shred of the Thousand-Hide Cloak** (Mythique), un nouveau tissu | `S.st.kingBeaten`, `FABRICS.shred` |
 | E9-14 | Les règles d'arène (10.10) | Dans un combat de boss : 3 soins au plus, 1 toutes les 15 s, la vie ne remonte pas toute seule. La riposte après 4 coups de suite (0,3 s, dégâts de l'attaque de base). Une ouverture de 1 à 2 s après 2 à 4 attaques | `castle.arena`, `castle.riposte`, `castle.opening_s` |
 | E9-15 | La phase 1 du roi s'arrête à la moitié de sa Vie (7 500) | Les coups ne peuvent pas descendre plus bas : à 7 500, le Manteau se referme, les vitraux éclatent, le sol cède et le combat continue dans les caves | `king.phase1.stop_at` |
+## Étape 10 : choix en attente
+
+Ce que le document ne dit pas, et ce qui a été choisi par défaut pour l'histoire, le son et la finition (sections 15 et 17). Tout se change dans `kingdom/data/scenes.json` et `kingdom/data/music.json`.
+
+| # | La question | Ce qui est fait | Où le changer |
+|---|---|---|---|
+| E10-1 | **Les sons** : fichiers ou faits par le code ? | Tous les sons sont faits par le code (Web Audio), aucun fichier, aucune licence à suivre. Pas, souffle, roulade, coups (chair, métal, pierre), couture, tampon, cloche, crieur, chiens, chouette, vagues, orage, feux d'artifice, pièces, sac… | `kingdom/src/40_sound.js` |
+| E10-2 | **La musique** : un air par lieu et par moment (section 17) | Faite par le code aussi. Un thème SDF sifflé, puis un air pour la Low, la High Street, la vallée, Blackwood, la grotte, le Glimmerhollow, Ironroot, le château, les boss, le roi (2 phases), la couture, l'hymne de la fin. Plus lent la nuit, plus rapide en combat. Elle baisse pendant les dialogues | `kingdom/data/music.json` |
+| E10-3 | **Deux touches ajoutées** | **G** siffle le thème SDF. **M** coupe ou remet la musique. **Esc tenu 1 s** saute une scène | `40b_music.js`, `40c_scenes.js` |
+| E10-4 | **Les gens des scènes** | Tant que les vrais personnages n'existent pas (Veneur, King Aurelian, Berry, le clan Euzemageule…), ce sont des villageois de la démo habillés en conséquence | `cast` dans `scenes.json` |
+| E10-5 | **Les lieux qui n'existent pas encore** | Le temple : 11 m devant Thornhollow. La salle du trône : devant le château. Le sous-sol (Undercroft) : la grille d'égout. Quand ces lieux seront bâtis, une ligne de code les branche (`storyAnchor('temple', …)`) | `anchorOf` dans `40c_scenes.js` |
+| E10-6 | **Le Veneur tue la Pack Mother** (scène 6) | Elle revient après 15 minutes (900 s), pour qu'on puisse encore la chasser | `storyArrow` dans `40c_scenes.js` |
+| E10-7 | **Le choix du raid** (scène 10) | 10 secondes pour choisir (touches 1, 2, 3). Sans choix : **défendre**. « Tenir tête » demande la confiance de Berry à 70 ou plus | `choice` de la scène 10 dans `scenes.json` |
+| E10-8 | **Quand les scènes arrivent** | Scène 3 : après le cadeau à Old Moss de la démo. Scène 9 (l'édit des chiffons) : à 50 % de la ville. Le raid : à la réunion après 75 %. Scène 13 : roi battu, 100 % et tout acheté. Chaque scène ne joue **qu'une fois** | `storyWatch` dans `40c_scenes.js` |
+| E10-9 | **La fin de la démo actuelle** | La bannière levée sur la place change déjà l'enseigne en « SDF KINGDOM » (démo, [DÉCIDÉ]). Elle n'est plus la vraie fin : le texte dit maintenant que l'histoire continue. La vraie fin est la scène 13 et le générique | `40d_finish.js` |
+| E10-10 | **La durée de la scène 13** | 90 s, comme le document (6 plans de 14 à 16 s) | `scenes.json`, scène 13 |
+| E10-11 | **Le générique** | Patrick, Claude Code, Quaternius, three.js, les polices, la musique faite par le code. Bouton CREDITS sur l'écran titre. À relire par Patrick | `CREDITS` dans `40d_finish.js` |
+| E10-12 | **Les messages du jeu pendant une scène** | Ils attendent la fin de la scène (sinon ils couvrent le cinéma) | fin de `40c_scenes.js` |
